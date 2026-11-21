@@ -63,6 +63,16 @@ GrowthTask.MAX_CANDIDATES = 5;
 -- the first of a pack, then another while the labs take more of it than
 -- our machines make (GrowthTask.science_module, plan 3.14).
 GrowthTask.SCIENCE_MODULES = {"RedScience", "RedScience2"};
+-- Electric smelting lanes (plan PR 12), built once each as soon as the
+-- electric drill is researched, before the research goes on: a lane makes
+-- 180 plates a minute and only needs its coal chest filled. None for now:
+-- with {"IronLane"} (and SteamPowerChest, whose boiler doesn't burn out
+-- under a lane) growth on seeds 1, 4, 42, 1234567 reached 19 of 24
+-- milestones in 30 minutes instead of 23 and used 310 plates a minute
+-- instead of 364 - the lane takes minutes to build, and its plates wait in
+-- its furnaces, as 73 % of all plates do, until something uses them. Switch
+-- POWER_MODULE to SteamPowerChest together with them.
+GrowthTask.LANES = {};
 local LOW_FUEL = 5;       -- refuel below this many (a burner drill burns 2.25 coal a minute)
 local FUEL_AMOUNT = 20;   -- and top up to this many
 local REFUEL_BELOW = 10;  -- in that round, every burner below this many too
@@ -100,13 +110,24 @@ function GrowthTask.fuel_round(player)
   for i, module in ipairs(modules(player)) do
     for j, input in ipairs(module.inputs) do
       local entity = module:entity(input.building);
-      local inventory = entity and input.slot == "fuel" and input.type == fuel and input.ongoing ~= false and entity.get_fuel_inventory();
+      -- a burner, or a fuel chest (BaseModule:chestLevels: due below `low`,
+      -- topped up to `fill` in a round once below half of that)
+      local chest = input.slot == "chest";
+      local inventory = entity and (input.slot == "fuel" or chest) and input.type == fuel and input.ongoing ~= false and
+        BaseModule.input_inventory(entity, input);
       if(inventory) then
         local count = inventory.get_item_count(fuel);
-        due = due or count < LOW_FUEL;
-        if(count < REFUEL_BELOW) then
-          stops[#stops + 1] = {building=module.buildings[input.building], position=entity.position};
-          wanted = wanted + FUEL_AMOUNT - count;
+        local low, below, fill = LOW_FUEL, REFUEL_BELOW, FUEL_AMOUNT;
+        if(chest) then
+          local levels = module:chestLevels(input);
+          low, fill = levels.low, levels.fill;
+          below = fill / 2;
+        end
+        due = due or count < low;
+        if(count < below) then
+          stops[#stops + 1] = {building=module.buildings[input.building], position=entity.position, amount=fill,
+                               slot=chest and "chest" or nil};
+          wanted = wanted + fill - count;
         end
       end
     end
@@ -141,7 +162,7 @@ function GrowthTask.fuel_round(player)
       end
     end
     local stop = table.remove(stops, best);
-    tasks[#tasks + 1] = FuelBuildingTask:new{building=stop.building, fuel=fuel, amount=FUEL_AMOUNT};
+    tasks[#tasks + 1] = FuelBuildingTask:new{building=stop.building, fuel=fuel, amount=stop.amount, slot=stop.slot};
     at = stop.position;
   end
   return tasks;
@@ -269,11 +290,27 @@ function GrowthTask.science_module(player, tech)
   return nil;
 end
 
+-- The first of LANES not built yet, not given up on and with every building
+-- craftable (the electric drill researched), or nil.
+function GrowthTask.lane(player)
+  local have = {};
+  for i, module in ipairs(modules(player)) do
+    have[module.name] = true;
+  end
+  for i, name in ipairs(GrowthTask.LANES) do
+    local module = ModuleLibrary.get(name);
+    if(module and not have[name] and not given_up(player, name) and can_make(player, module)) then
+      return module;
+    end
+  end
+  return nil;
+end
+
 -- The electricity step due now, as tasks, or nil: the power module once
--- there are ELECTRICITY_AFTER modules, then the research of RESEARCH in
--- order, each once the one before is done: first a science module for its
--- packs if one can be built, then the research while the labs lack packs
--- for it.
+-- there are ELECTRICITY_AFTER modules, the LANES once their buildings can
+-- be made, then the research of RESEARCH in order, each once the one before
+-- is done: first a science module for its packs if one can be built, then
+-- the research while the labs lack packs for it.
 function GrowthTask.electricity(player)
   local power = ModuleLibrary.get(GrowthTask.POWER_MODULE);
   if(not power or given_up(player, power.name)) then
@@ -299,6 +336,11 @@ function GrowthTask.electricity(player)
       return {BuildModuleTask:new{module=power}};
     end
     return nil;
+  end
+  local lane = GrowthTask.lane(player);
+  if(lane) then
+    log("Growing: " .. lane.name .. ", the electric drill is researched", "INFO");
+    return {BuildModuleTask:new{module=lane}};
   end
   for i, name in ipairs(Strategy.roadmap(player.force, GrowthTask.RESEARCH)) do
     local tech = player.force.technologies[name];

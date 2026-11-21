@@ -30,7 +30,12 @@
    - inputs: every burner the bot keeps fueled, i.e. that gets no fuel
      from the module; of those that do, the first gets fuel to start with.
      And the ingredients of an assembling machine that no inserter brings
-     (slot "input"): the bot carries them.
+     (slot "input"): the bot carries them. And a chest that nothing fills
+     but an inserter takes from (slot "chest"): the bot keeps it filled
+     with fuel, which goes on from there like any other item - the coal of
+     a smelting line, onto the belt the furnaces take from. Its `burns`
+     are the burners fed with fuel (no start fuel then: the chest starts
+     them).
   It also checks the layout (Blueprint.module's third result): errors make
   a blueprint useless as a module, warnings point at a weak layout.
 ]]
@@ -414,6 +419,19 @@ function Blueprint.module(spec)
       end
     end
   end
+  -- a chest nothing fills that an inserter takes from: the bot keeps it
+  -- filled with fuel
+  local filled, fuel_chests = {}, {};
+  for i, part in ipairs(parts) do
+    if(part.kind == "mining-drill" and part.drops_into) then filled[part.drops_into] = true; end
+    if(part.kind == "inserter" and part.to) then filled[part.to] = true; end
+  end
+  for i, part in ipairs(parts) do
+    if(part.kind == "container" and taken_from[i] and not filled[i]) then
+      fuel_chests[i] = true;
+      add(receives, i, FUEL);
+    end
+  end
   local changed, rounds = true, 0;
   while(changed and rounds < 100) do
     changed, rounds = false, rounds + 1;
@@ -454,7 +472,7 @@ function Blueprint.module(spec)
           outputs[#outputs + 1] = {building=i, type=product, slot="output"};
         end
       end
-    elseif(part.kind == "container") then
+    elseif(part.kind == "container" and not fuel_chests[i]) then
       for item in pairs(items) do
         outputs[#outputs + 1] = {building=i, type=item, slot="output"};
       end
@@ -501,11 +519,25 @@ function Blueprint.module(spec)
   end
 
   local inputs = {};
-  local started = false;
+  local burns = {}; -- the burners fed fuel by the module, for a fuel chest
   for i, part in ipairs(parts) do
+    if(fed[i]) then burns[#burns + 1] = i; end
+  end
+  local started = next(fuel_chests) ~= nil; -- a fuel chest starts them
+  for i, part in ipairs(parts) do
+    if(fuel_chests[i]) then
+      inputs[#inputs + 1] = {building=i, type=FUEL, slot="chest", ongoing=true, burns=burns};
+      if(#burns == 0) then
+        warnings[#warnings + 1] = label(i) .. ": its " .. FUEL .. " reaches no burner";
+      end
+    end
     if(part.prototype.burner_prototype) then
       if(not fed[i]) then
         inputs[#inputs + 1] = {building=i, type=FUEL, slot="fuel", ongoing=true};
+      elseif(part.kind == "inserter" and next(fuel_chests)) then
+        -- a burner inserter fuels itself from the fuel it carries, once it
+        -- moves: the chest can't start it
+        inputs[#inputs + 1] = {building=i, type=FUEL, slot="fuel", ongoing=false};
       elseif(not started) then
         -- the module fuels the others from it once it runs
         started = true;

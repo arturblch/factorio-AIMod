@@ -301,6 +301,52 @@ T.describe("Belts in blueprints", function()
   end)
 end)
 
+T.describe("An electric smelting lane", function()
+  local function indices(module, type)
+    local list = {}
+    for i, building in ipairs(module.buildings) do
+      if building.type == type then list[#list + 1] = i end
+    end
+    return list
+  end
+
+  T.it("takes the coal for its ten furnaces from a chest the bot fills", function()
+    local module, problem, checks = module_of("electric-lane", "iron-ore", "iron-plate")
+    T.eq(problem, nil, "read")
+    T.same(checks.errors, {}, "errors")
+    T.same(checks.warnings, {}, "warnings")
+    T.truthy(module.powered, "on our power, through its own poles")
+    T.same(module.inputs, {
+      { building = indices(module, "wooden-chest")[1], type = "coal", slot = "chest", ongoing = true,
+        burns = indices(module, "stone-furnace") },
+    }, "the chest is the only input: no furnace to fuel, none to start")
+    local outputs = {}
+    for _, output in ipairs(module.outputs) do
+      outputs[#outputs + 1] = module.buildings[output.building].type .. ":" .. output.type
+    end
+    T.eq(#outputs, 10, "ten furnaces")
+    T.eq(outputs[1], "stone-furnace:iron-plate", "the plates wait in them")
+  end)
+
+  T.it("makes 180 plates a minute for 13.5 coal", function()
+    local lane = ModuleLibrary.get("IronLane")
+    T.near(lane:productionRate("iron-plate") * 60, 180, 1e-6, "six drills of 0.5 ore a second")
+    T.near(lane:smeltingLoad(), 0.96, 1e-6, "ten furnaces of 0.3125 plates a second")
+    T.near(lane:fuelUse("coal") * 60, 13.5, 1e-6, "ten stone furnaces of 90 kW")
+    T.same(lane:fuelNeeds(), { coal = BaseModule.CHEST_FUEL.start }, "the chest's first coal")
+    T.eq(ModuleLibrary.report(lane).refuel, 1, "one stop to fuel it")
+    T.near(ModuleLibrary.get("CopperLane"):productionRate("copper-plate") * 60, 180, 1e-6, "copper the same")
+    T.truthy(lane.off, "growth doesn't build it yet")
+  end)
+
+  T.it("warns when the chest's coal reaches no burner", function()
+    local module, _, checks = check{ chest(0, 0), { name = "inserter", position = { x = 1.5, y = 0.5 }, direction = W }, chest(2, 0) }
+    T.eq(module.inputs[1].slot, "chest", "the first chest is filled by the bot")
+    T.eq(module.outputs[1].building, 3, "the second one is an output")
+    T.truthy(checks.warnings[1]:find("reaches no burner"), checks.warnings[1])
+  end)
+end)
+
 T.describe("Blueprint checks", function()
   T.it("a drill dropping on the ground is an error", function()
     local _, _, checks = check{ drill(1, 1, E) }

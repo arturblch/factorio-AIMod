@@ -56,6 +56,23 @@ T.describe("A power module from a blueprint", function()
     T.truthy(shore >= 1, "the pump's tiles: " .. shore)
   end)
 
+  T.it("with a fuel chest: the boiler takes its coal from it, two engines", function()
+    local data, problem, checks = Blueprint.module{ name = "SteamPowerChest", blueprint = LIBRARY.blueprints["steam-power-chest"], resource = "water" }
+    T.truthy(data, tostring(problem))
+    T.same(checks.errors, {}, "errors")
+    T.same(checks.warnings, {}, "warnings")
+    T.same(data.inputs, {
+      { building = 8, type = "coal", slot = "fuel", ongoing = false },
+      { building = 9, type = "coal", slot = "chest", ongoing = true, burns = { 1, 8 } },
+    }, "the boiler's coal from a chest, through a burner inserter that feeds itself once started")
+    local engines = 0
+    for _, building in ipairs(data.buildings) do
+      if building.type == "steam-engine" then engines = engines + 1 end
+    end
+    T.eq(engines, 2, "two engines")
+    T.truthy(ModuleLibrary.get("SteamPowerChest").off, "not built yet")
+  end)
+
   T.it("isn't a producer of anything", function()
     T.eq(ModuleLibrary.get("SteamPower").power, true, "in the library")
     for _, item in ipairs({ "iron-plate", "coal", "copper-plate" }) do
@@ -189,5 +206,85 @@ T.describe("GrowthTask and electricity", function()
     built(GrowthTask.ELECTRICITY_AFTER)
     storage.failed_goals = { [1] = { "SteamPower" } }
     T.eq(GrowthTask.electricity(player), nil, "given up")
+  end)
+end)
+
+T.describe("PowerLineTask", function()
+  local machine
+  T.before_each(function()
+    Lab.reset()
+    machine = GoalMachine:new()
+  end)
+  local function top() return Fakes.goals(machine)[1] end
+  -- a steam engine at x and a pole next to it: a network with a generator
+  local function network(x)
+    Lab.entity("steam-engine", { x + 0.5, 0.5 })
+    return Lab.entity("small-electric-pole", { x + 2.5, 0.5 })
+  end
+  -- a module with one pole at x (wired to whatever is in reach, or not)
+  local function module_at(x, auto_connect)
+    local pole = Lab.surface().create_entity{ name = "small-electric-pole", position = { x + 0.5, 0.5 },
+      force = "player", auto_connect = auto_connect ~= false }
+    return BaseModule:new{ name = "Lane", buildings = { { type = "small-electric-pole", position = { x = 0.5, y = 0.5 }, entity = pole } } }
+  end
+  local function player_with(items) return Fakes.player{ surface = Lab.surface(), items = items } end
+
+  T.it("is done at once for a module in wire reach", function()
+    network(-20)
+    local task = PowerLineTask:new{ module = module_at(-13) }
+    T.truthy(task:achieved{ player = player_with{} }, "the game wired it")
+  end)
+
+  T.it("wires a pole in reach that the game didn't", function()
+    network(-20)
+    local module = module_at(-13, false)
+    local task = PowerLineTask:new{ module = module }
+    local player = player_with{}
+    T.falsy(task:achieved{ player = player }, "not yet")
+    task:tick{ player = player, machine = machine }
+    T.truthy(PowerLineTask.connected(player, module), "wired")
+  end)
+
+  T.it("makes the poles first, then places one in reach, nearer the network", function()
+    network(-20)
+    local module = module_at(10)
+    local task = PowerLineTask:new{ module = module }
+    task:tick{ player = player_with{}, machine = machine }
+    T.same({ getmetatable(top()), top().recipe }, { CraftRecipeTask, "small-electric-pole" }, "craft them")
+    machine = GoalMachine:new()
+    task:tick{ player = player_with{ ["small-electric-pole"] = 10 }, machine = machine }
+    T.eq(getmetatable(top()), BuildBuildingTask, "place one")
+    local spot, from = top().position, module.buildings[1].entity.position
+    T.truthy(util.distance(spot, from) <= 7.5, "in wire reach")
+    T.truthy(spot.x < from.x - 5, "towards the network")
+  end)
+
+  T.it("puts up the whole line, pole after pole", function()
+    network(-20)
+    local module = module_at(20)
+    local task = PowerLineTask:new{ module = module }
+    local player = player_with{ ["small-electric-pole"] = 20 }
+    local placed = 0
+    for i = 1, 12 do
+      if task:achieved{ player = player } then break end
+      machine = GoalMachine:new()
+      task:tick{ player = player, machine = machine }
+      local build = top()
+      if build and getmetatable(build) == BuildBuildingTask then
+        build.building.entity = Lab.surface().create_entity{ name = build.type, position = build.position, force = "player" }
+        placed = placed + 1
+      end
+    end
+    T.truthy(PowerLineTask.connected(player, module), "on the network")
+    T.truthy(placed >= 5 and placed <= 7, placed .. " poles for 38 tiles")
+  end)
+
+  T.it("gives up when there is no network with power", function()
+    Lab.entity("small-electric-pole", { -17.5, 0.5 })
+    local task = PowerLineTask:new{ module = module_at(10) }
+    local player = player_with{ ["small-electric-pole"] = 10 }
+    task:tick{ player = player, machine = machine }
+    T.truthy(task:achieved{ player = player }, "nothing to wire to")
+    T.eq(top(), nil, "nothing pushed")
   end)
 end)

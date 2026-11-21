@@ -209,6 +209,29 @@ T.describe("GrowthTask", function()
     T.same({ #tasks, getmetatable(tasks[1]), getmetatable(tasks[2]) }, { 2, FuelBuildingTask, FuelBuildingTask }, "straight to the burners")
   end)
 
+  T.it("tops up a lane's coal chest in the round", function()
+    local lane = built(ModuleLibrary.get("IronLane"), "iron-ore", 0)
+    local chest = lane.inputs[1].building
+    local tasks = GrowthTask.fuel_round(player)
+    local last = tasks[#tasks]
+    T.same({ getmetatable(last), last.building, last.slot, last.amount },
+      { FuelBuildingTask, lane.buildings[chest], "chest", 270 }, "the chest, with 20 minutes of 13.5 coal")
+    T.same(lane:chestLevels(lane.inputs[1]), { low = 41, fill = 270 }, "due with 3 minutes left")
+    lane:entity(chest).insert{ name = "coal", count = 135 }
+    T.eq(GrowthTask.fuel_round(player), nil, "half full: not due")
+  end)
+
+  T.it("puts the coal into the chest, not a fuel slot", function()
+    local lane = built(ModuleLibrary.get("IronLane"), "iron-ore", 0)
+    local chest = lane.inputs[1].building
+    player = Fakes.player{ surface = Lab.surface(), items = { coal = 300 } }
+    local task = FuelBuildingTask:new{ building = lane.buildings[chest], fuel = "coal", amount = 200, slot = "chest" }
+    task:tick{ player = player, machine = machine }
+    T.eq(lane:entity(chest).get_item_count("coal"), 200, "in the chest")
+    T.eq(player.get_main_inventory().get_item_count("coal"), 100, "out of the inventory")
+    T.truthy(task:achieved{ player = player }, "done")
+  end)
+
   T.it("waits for no round while every burner has enough", function()
     local module = built(BurnerToFurnaceModule, "iron-ore", 0)
     fuel_all(module, 6)

@@ -6,6 +6,7 @@ require 'controllers/tasks/craftRecipeTask'
 require 'controllers/managers/module_resource_source'
 require 'controllers/managers/research_resource_source'
 require 'controllers/tasks/research_trigger_task'
+require 'controllers/tasks/power_line_task'
 require 'util/inventories'
 require 'util/recipes'
 require 'controllers/modules/library'
@@ -576,6 +577,12 @@ function BuildModuleTask:tick (args)
                                                 position=building_position,
                                                 direction=building.direction or defines.direction.north}
     end
+  end
+  -- a module on our power out of wire reach (a smelting lane on its ore):
+  -- a line of poles to the network (plan PR 12); one placed in reach is
+  -- wired by the game, and the task is done at once
+  if(module.powered) then
+    tasks[#tasks + 1] = PowerLineTask:new{module=module};
   end
   -- light it up right away so it produces while the bot does other things
   for i, task in ipairs(module:startTasks()) do

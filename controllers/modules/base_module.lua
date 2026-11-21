@@ -9,6 +9,8 @@ require 'controllers/tasks/gatherResourcesTask'
   (blueprints/library.lua, util/blueprint.lua).
    - buildings[i].entity is set by PlaceBuildingTask once the building stands
    - inputs: {building=i, type="coal", slot="fuel"} - fuel the bot keeps topped up
+       slot "chest": a chest the bot keeps filled with fuel, which the module
+       takes on to the burners `burns` (the furnaces of a smelting line)
    - outputs: {building=i, type="iron-plate", slot="output"|"fuel", keep=n}
        slot "output" (default) is the building's result inventory (a chest's
        own inventory); slot "fuel" takes surplus fuel, leaving `keep` behind
@@ -17,6 +19,22 @@ BaseModule = {}
 
 local LOW_FUEL = 2; -- refuel when fewer items than this are left
 local FUEL_AMOUNT = 5;
+-- A fuel chest: `start` when built; then BaseModule:chestLevels by what the
+-- module burns - due once it holds less than `low_minutes` of it, topped up
+-- to `minutes` of it, between `min` and `max`. Ten stone furnaces burn 13.5
+-- coal a minute (270 a fill), a boiler 13.5 an engine at full power but only
+-- 1 while the power module feeds a lab: a fill of 400 for that had the bot
+-- mining coal by hand a fifth of its time.
+BaseModule.CHEST_FUEL = {start=50, minutes=20, min=50, max=400, low_minutes=3, low_min=10};
+
+-- {low=, fill=} of a fuel chest input, by what the module burns now.
+function BaseModule:chestLevels(input)
+  local c = BaseModule.CHEST_FUEL;
+  local per_minute = self:fuelUse(input.type) * 60;
+  local fill = math.min(math.max(math.ceil(per_minute * c.minutes / 10) * 10, c.min), c.max);
+  local low = math.min(math.max(math.ceil(per_minute * c.low_minutes), c.low_min), fill / 2);
+  return {low=low, fill=fill};
+end
 
 function BaseModule:new(o)
   o = o or {};
@@ -298,18 +316,42 @@ function BaseModule:fuelUse(fuel)
   for i, input in ipairs(self.inputs) do
     if(input.slot == "fuel" and input.type == fuel and input.ongoing ~= false) then
       total = total + fuel_burn_rate(self.buildings[input.building], fuel);
+    elseif(input.slot == "chest" and input.type == fuel) then
+      for j, index in ipairs(input.burns or {}) do
+        total = total + fuel_burn_rate(self.buildings[index], fuel);
+      end
     end
   end
   return total;
 end
 
--- A fuel input that has burnt out: nothing in the slot, nothing burning.
+local function burnt_out(entity)
+  local burner = entity and entity.burner;
+  return burner ~= nil and burner.inventory.is_empty() and burner.remaining_burning_fuel <= 0;
+end
+
+-- The inventory of `entity` an input fills: a chest's own or the fuel slot.
+local function input_inventory(entity, input)
+  if(input.slot == "chest") then
+    return entity.get_inventory(defines.inventory.chest);
+  end
+  return entity.get_fuel_inventory();
+end
+BaseModule.input_inventory = input_inventory;
+
+-- A fuel input that has burnt out: nothing in the slot, nothing burning; a
+-- fuel chest: empty, and every burner it feeds burnt out.
 function BaseModule:isStarved()
   for i, input in ipairs(self.inputs) do
     local entity = self:entity(input.building);
-    local burner = entity and entity.burner;
-    if(input.slot == "fuel" and burner and burner.inventory.is_empty() and burner.remaining_burning_fuel <= 0) then
+    if(input.slot == "fuel" and burnt_out(entity)) then
       return true;
+    elseif(input.slot == "chest" and entity and input_inventory(entity, input).is_empty()) then
+      local all = true;
+      for j, index in ipairs(input.burns or {}) do
+        all = all and burnt_out(self:entity(index));
+      end
+      if(all) then return true; end
     end
   end
   return false;
@@ -338,6 +380,8 @@ function BaseModule:fuelNeeds()
   for i, input in ipairs(self.inputs) do
     if(input.slot == "fuel") then
       totals[input.type] = (totals[input.type] or 0) + FUEL_AMOUNT;
+    elseif(input.slot == "chest") then
+      totals[input.type] = (totals[input.type] or 0) + BaseModule.CHEST_FUEL.start;
     end
   end
   return totals;
@@ -348,10 +392,17 @@ function BaseModule:fuelTasks()
   local tasks = {};
   for i, input in ipairs(self.inputs) do
     local entity = self:entity(input.building);
-    if(input.slot == "fuel" and entity) then
-      local fuel = entity.get_fuel_inventory();
-      if(fuel and fuel.get_item_count() < LOW_FUEL) then
+    local inventory = entity and (input.slot == "fuel" or input.slot == "chest") and input_inventory(entity, input);
+    if(inventory) then
+      local count = inventory.get_item_count(input.type);
+      if(input.slot == "fuel" and count < LOW_FUEL) then
         tasks[#tasks + 1] = FuelBuildingTask:new{building=self.buildings[input.building], fuel=input.type, amount=FUEL_AMOUNT};
+      elseif(input.slot == "chest") then
+        local levels = self:chestLevels(input);
+        if(count < levels.low) then
+          tasks[#tasks + 1] = FuelBuildingTask:new{building=self.buildings[input.building], fuel=input.type,
+                                                   amount=levels.fill, slot="chest"};
+        end
       end
     end
   end
@@ -366,6 +417,9 @@ function BaseModule:startTasks()
   for i, input in ipairs(self.inputs) do
     if(input.slot == "fuel") then
       tasks[#tasks + 1] = FuelBuildingTask:new{building=self.buildings[input.building], fuel=input.type, amount=FUEL_AMOUNT};
+    elseif(input.slot == "chest") then
+      tasks[#tasks + 1] = FuelBuildingTask:new{building=self.buildings[input.building], fuel=input.type,
+                                               amount=BaseModule.CHEST_FUEL.start, slot="chest"};
     end
   end
   return gather_fuel_first(tasks);

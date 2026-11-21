@@ -63,6 +63,15 @@ local BLUEPRINTS = {
   --  LLLSSS   pole (p) reaching the engine and the lab (L)
   --  LLLOOO>W
   ["steam-power"] = "0eNp9kNFqwzAMRX/F6FkpxHMy6t/Y4yjDSdVW4NjGcdaW4n8fSdotrNnebKRzdKUbNHagENkl0DewpiELGt4SmU4Ef6YozpxOwghrGi2ME/5w6E8+kghDF1AY0Xi2FMdXP1HkjuwIEDhRB3oxAIFb73rQ7zfo+eiMHWc60xFomODiDmcEdnu6gC4zrjRb0yx6ZN4hkEucmGb79Ll+uKFrKIIu8QHOYQEh+J4TezdKL6DVpkK4gq7zOO8XLr/xx/LFuPyzpX5YNlVG2HOkdq6qFesLrq7+ZzS5qdbCqR9NZ6wtyFKbIrdF8HbFJv+3Vbg88RNd3mk10juET4r9VK1qua2UVNttXapXmfMXCevE+A==",
+  --     SSS   the same with a fuel chest and two engines (1.8 MW, what a boiler
+  --    pSSS   feeds): a burner inserter (v) feeds the boiler from a chest (c)
+  --     SSS   the bot keeps filled, as the boiler with a slot of its own burnt
+  --    pSSS   out within two minutes under a smelting lane (plan PR 12). Off
+  --  LLLSSS   until growth builds lanes: without that load the second engine
+  --  LLLOOO>W  and the chest only cost time (45 min of growth: milestones
+  --     v      402.9 min against 386.9)
+  --     c
+  ["steam-power-chest"] = "0eNqdk91ugzAMhV/F8nVSCQa0zWvscqqmAKaNFBKUhNGq4t0nYP1Rm07aLiP7fDnHTs5Y6p46p0xAcUYtS9Io8D2QbKGzAzkYVDiABC1LAdKAbRp/sI6g69uOgYTSKk0OGqqhcbYFCZWVGqoD+cAgDBb8TCOzV4Y8MlSBWhR3NzNUlTUexccZvdobqSczRraEAmc1X9Q4MlSmpiOKZGSRZi3Lu5503DEkE1RQtNDnw+nT9G1JDkXCLsIlBTLsrFdBWTNBjyiyVc7whKIYp/se5OlVfpkKn6byTCkulFU+MqyVo2qpZhHqG4tGf2ktXeUxc9kN00qtOWmqglMV76yO0NLfaTm7H/GTOvlRZ3F18cdI/IWL9f8y8SSO29zW3ztDjivjyYXf3sH6cYObCHd75Q7W1mT4/BleQzeTvR3DL3J+ruZFus2zNNtuiyRbp+P4Dc4fM1o=",
   --  AAApLLL   red science: an assembling machine (A) making automation
   --  AAA<LLL   science packs, an inserter taking them into a lab (L), a pole (p)
   --  AAA LLL   reaching all three and wired to the power module's
@@ -74,6 +83,14 @@ local BLUEPRINTS = {
   --  AAA
   ["red-science-south"] = "0eNp9kNtuwyAQRH8F7TOOasdOG97yHVVVYbxNVoXFAlw1ivj3CueiqLk8IVhmzuwcoLcTjoE4gTqA1T1aULAREY3nQQQcRDSEbFA4bXbEqIRmoWNE11vi7flZRD+lnfBfQgure1l+EUcMCYMgTl5QAgmU0IG6okog4zmCej9ApC1rW4KwdggK9JS804k8V6cU1ajNN2QJxAP+gqqzvKe7xKtO8ar6StTkDwnIiRLhkTxf9p88uR4DqFqenazuQcLoI5UUBVGgi07Cfj5z4f9TNxf1uYDHFstFlyUMFNAcp293DJfy6WIPzbvZPKCh8XmbN8T2QoxOW1uhRZMCmWr0Fm+BL1fblG5/MMR52q2addc27Xq9qtvXJuc/RlnQeg==",
   ["belt-line"] ="0eNqV1tFugjAUBuBXac51NWtpQXiAvcRiFtCzpQkW0xajMbz7As5MN6bnXEKb72+hf+AMTdvjPjifoDpDWzfYQgWv7oCi6YPHILbBtW0UnU+dqEWDbZLio+uDcD5iSBiicOPYdC+mzqP46IOvNxhBgku4g+omRYLbdD5C9XaG6D593Y7Bvt4hVJBC7eO+C2kx5sAgwfktHqFSg5yZPqUtvtNuZuthLQF9csnhJWm6OL37ftdggErJK3HZ5GLnvPOfi2mvIGHfRZdc58es4zT9NK0Bti7g5jKyGpf0y9U8N6O6Gc+1VNfw3ILqWp5bUt1c/nNS/r6y5eUh6KW9Z80MW5BZzWFXZDbjsCWZNRxWvZBdy3IV2c1Zria7BcvNyO6K5RqyW7JcSy/FCwtmtI1VN0Xvm2IVTtEbp1iVU/TOKVbpNL10itU6TW+dYtVO//nGXf8DHpy3bGmHOStjWPqJZRiWeWJZhpU/sX5adP+7MlOiyZlXCrKSPVBWZMU+UEqyUlyVtYQDhjgN2VyX1mhTlrkyhR6GL0ngeso=",
+  --  FF>b<FF   an electric smelting lane (plan 3.13, the guide's half lane
+  --  FFpb FF   made smaller): six electric drills (E) facing east drop ore on
+  --  ...       the belt's west lane, an inserter takes coal from a chest (c)
+  --  EEEb      onto its east lane, and inserters take both into ten stone
+  --  E>Ebp     furnaces (F). Poles (p) reach every drill and inserter. 180
+  --  ...       plates a minute; the bot only keeps the chest filled (13.5
+  --  ..c<bp    coal a minute). blueprints/src/electric-lane.json
+  ["electric-lane"] = "0eNqdl92O2jAQRl/F8nWCMv4Lyf0+RbWqQvBuLRkHJabtCuXdK0JZ2K5n68klBM58fBzC+Mx3/mSPowuRt2fuu531vOVP3vZxdD3zXbAtM8zentiPzvuJDSEOrGM762PB+qHz7GUcDqxj/Q87xYJBxaY4BMteTmPoejvxgrtoD7x9GFhw1w9h4u23M5/ca+j8JUPoDpa3/DaxPLjgwmu5DOZzwV3Y29+8hblIvGsZWv4d+vBqMT8X3IboorPXgcuDt+/hdNjZkbdQfD244MdhctEN4TLtMn+jC/7GW4CNngu+d6Ptr5fVJdk/eLEar3LwcjW+zsGrtXhR5eD1arzMwZvVeJODr9/xcezCdBzGWF5+F5+58sbdbvScIG3ppDpNaugkkyZBRUdpBAV0lEJQgo6SCErSUQJBKToKEJSmoyoEZcgoaBAU3XVAXAe67IDIDnTbAbFd0G0HxHZBtx0Q2wXddkBsF3TbAbFd0G0HxHZBtx0Q2wXddkR2QZcdcV3QXUdUF3TVEdMl3XREdEkXHfFc0j1HNJcrbuoIaYXlCIkuOeK4vDv+axj2NpTL1v3FIoOIKe+KuzDZMdrxM0Q8Qj5sQyBSzLvsH5fxz+mubSWDNYRgWTumqnJjGTyWgoxYCouVrEsJWl0ymUtSvsesuhStrnQsTahL5NVlaHUltVcU7bPOX2pLqysdqyHUpbLq0hWtrjqVSwOhrqwjkxa0utKxJKEuk1eXotXVJHNpQl3brLoMra50rJpQV96tXj9Yf+i8L9/P18fBW/xDI3+QulmHQ/YSU63DIeugARpO/Wd9NmIlD/kvN3IdDztiG7WSt+R7LvhPO07LZW1Eo5VQTWNA1WKe/wAi8LNn",
 };
 
 return {
@@ -98,6 +115,7 @@ return {
     -- power: built by GrowthTask once the burner base runs (plan 3.4); it
     -- makes no items, so no goal ever picks it
     {name="SteamPower", blueprint="steam-power", resource="water"},
+    {name="SteamPowerChest", blueprint="steam-power-chest", resource="water", off=true},
     -- research: red science packs from an assembling machine, once
     -- automation is researched; GrowthTask builds it with its pole in reach
     -- of ours (it needs no resource, only our electric network; plan 3.5)
@@ -121,5 +139,9 @@ return {
     {name="IronColumn8", blueprint="furnace-column8", resource="iron-ore", product="iron-plate", off=true},
     {name="CopperColumn8", blueprint="furnace-column8", resource="copper-ore", product="copper-plate", off=true},
     {name="CoalRing8", blueprint="coal-ring8", resource="coal", product="coal", off=true},
+    -- off until growth builds them (plan PR 12): electric smelting lanes, on
+    -- our power with their own poles, the coal brought to one chest
+    {name="IronLane", blueprint="electric-lane", resource="iron-ore", product="iron-plate", off=true},
+    {name="CopperLane", blueprint="electric-lane", resource="copper-ore", product="copper-plate", off=true},
   },
 };

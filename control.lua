@@ -84,6 +84,7 @@ local persistent_classes = {
   MakeRoomTask = MakeRoomTask,
   ProductionGoalTask = ProductionGoalTask,
   PlanTask = PlanTask,
+  PowerLineTask = PowerLineTask,
 }
 for name, class in pairs(persistent_classes) do
   class.__index = class
