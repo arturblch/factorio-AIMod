@@ -17,6 +17,15 @@
   drills stop first (unit.dead) and must be picked up and placed again. A
   patch an electric drill first stands on is hooked up: a belt and a pole
   line to the base, as long as the patch is far.
+
+  Construction robots (options.robots > 0, once construction-robotics is
+  researched and the stock holds D.MAP.robotsMin of them): where a
+  roboport stands, the bot puts a build down as a blueprint from the map
+  view in D.MAP.ghostSeconds and goes on; its hand-crafts go into the craft
+  queue, and once they are done the robots build it, each building a
+  flight from the base and back (robotSeconds), all robots in parallel
+  over the builds waiting (world.robotJobs). What waits for robots counts
+  as standing for the strategy (pendingUnits) but makes nothing yet.
 */
 const D = require('./data');
 
@@ -201,12 +210,18 @@ function placement(world, method, item) {
   // water: an offshore pump by the lake, a pipe to the base
   if (item === 'water') return {loc: 'lake', extra: {}, distance: world.map.lake};
   const ore = m.kind === 'lane' ? laneOre(item) : item;
+  // what robots are still to build holds its tiles already
+  const waiting = (id, lane) => (world.robotJobs || []).filter(j => j.action.loc === id &&
+    (lane ? j.action.method === 'lane' : j.action.method === method)).length;
   let best = null;
   for (const p of world.map.patches) {
     if (p.resource !== ore) continue;
     if (m.kind === 'lane') {
-      if ((p.used['electric-drill'] || 0) + m.drills > slots(p, 'electric-drill')) continue;
-    } else if (p.freed.length === 0 && (p.used[method] || 0) >= slots(p, method)) continue;
+      if ((p.used['electric-drill'] || 0) + m.drills * (1 + waiting(p.id, true)) > slots(p, 'electric-drill')) continue;
+    } else {
+      const w = waiting(p.id, false);
+      if (p.freed.length <= w && (p.used[method] || 0) + w - p.freed.length >= slots(p, method)) continue;
+    }
     const hook = m.kw && !p.connected;
     const extra = hook ? {[m.hook || 'transport-belt']: p.distance,
       'small-electric-pole': Math.ceil(p.distance / D.MAP.poleReach)} : {};
@@ -243,6 +258,7 @@ function newWorld(options) {
     connections: {},    // belts and poles that hook patches and the lake up
     reserve: {},        // what the bot keeps for a build (stepBase)
     queue: [],          // hand-crafts under way: [{action, left}]
+    robotJobs: [],      // builds waiting for robots: [{action, work (robot-seconds), ready}]
     flow: {},           // item -> who takes it -> a minute (moving average)
     botUse: {},         // what the bot took since the last step: item -> {bot: n}
     idle: {},           // group (product) -> reason -> building-seconds standing, time -> building-seconds
@@ -341,7 +357,7 @@ function stepBase(world, dt) {
   for (const u of units) {
     const m = D.METHODS[u.method];
     u.why = {};
-    if (m.kind === 'power' || m.kind === 'research') continue;
+    if (m.kind === 'power' || m.kind === 'research' || m.kind === 'robots') continue;
     let f = u.count;
     const pf = m.kw ? satisfaction : 1;
     const sf = isServiced(world, u) ? serviceFactor : 1;
@@ -577,11 +593,19 @@ function start(world, action) {
       f.bot = (f.bot || 0) + action.plan.consume[item];
     }
     action.seconds = action.plan.seconds;
+    if (action.type === 'place' && action.robots) {
+      // a blueprint from the map view: the robots build it once its crafts are done
+      const job = {action, work: buildingCount(action) * robotSeconds(world, action.loc),
+        ready: !parallel || action.plan.craft <= 0};
+      world.robotJobs.push(job);
+      if (!job.ready) world.queue.push({action: {type: 'robot-craft', job}, left: action.plan.craft});
+      const ghost = {type: 'ghost', seconds: D.MAP.ghostSeconds + (parallel ? 0 : action.plan.craft)};
+      ghost.left = ghost.seconds;
+      world.bot.action = ghost;
+      return;
+    }
     if (action.type === 'place') {
-      const cost = D.METHODS[action.method].cost;
-      const buildings = Object.values(cost).reduce((a, b) => a + b, 0) +
-        Object.values(action.extra || {}).reduce((a, b) => a + b, 0);
-      const body = walk(world, action.loc) + D.MAP.placeSeconds * buildings;
+      const body = walk(world, action.loc) + D.MAP.placeSeconds * buildingCount(action);
       // the craft queue works while the character walks, mines and places
       action.seconds = parallel ? Math.max(action.plan.craft + queueLeft(world), action.plan.mine + body)
         : action.plan.seconds + body;
@@ -601,8 +625,68 @@ function start(world, action) {
   world.bot.action = action;
 }
 
+// the buildings a place action puts down: the unit's, its hook-up, a roboport
+function buildingCount(action) {
+  const sum = (map) => Object.values(map || {}).reduce((a, b) => a + b, 0);
+  return sum(D.METHODS[action.method].cost) + sum(action.extra) + (action.roboport ? 1 : 0);
+}
+
+// --- construction robots (see the top of the file)
+
+function robotCount(world) { return Math.floor(world.stock['construction-robot'] || 0); }
+
+function robotsReady(world) {
+  return !!(world.options && world.options.robots > 0) && world.unlocked.has('construction-robot') &&
+    robotCount(world) >= D.MAP.robotsMin;
+}
+
+// roboports `loc` takes: one a patch or the lake, the base one per
+// D.MAP.roboportBuildings units (those robots are still to build too)
+function roboportsNeeded(world, loc) {
+  if (loc !== 'base') return 1;
+  let n = 0;
+  for (const u of Object.values(world.units)) if (u.loc === 'base' && u.method !== 'roboport') n += u.count;
+  for (const j of world.robotJobs) if (j.action.loc === 'base') n++;
+  return Math.max(1, Math.ceil(n / D.MAP.roboportBuildings));
+}
+
+function covered(world, loc) {
+  const u = world.units[unitKey('roboport', 'robots', loc)];
+  return (u ? u.count : 0) >= roboportsNeeded(world, loc);
+}
+
+// robot-seconds a building at `loc` takes: the flight from the base and back
+function robotSeconds(world, loc) {
+  return 2 * Math.max(D.MAP.robotBase, distance(world, loc)) / D.MAP.robotSpeed * D.MAP.robotOverhead;
+}
+
+// the units robots are still to build, as units of one (for the strategy)
+function pendingUnits(world) {
+  return (world.robotJobs || []).map(j => ({method: j.action.method, item: j.action.item, loc: j.action.loc,
+    count: 1, pending: true}));
+}
+
+// `dt` seconds of the robots: all of them on the builds whose crafts are done, in order
+function stepRobots(world, dt) {
+  let left = robotCount(world) * dt;
+  for (const job of world.robotJobs) {
+    if (left <= 1e-9) break;
+    if (!job.ready) continue;
+    const spend = Math.min(left, job.work);
+    job.work -= spend;
+    left -= spend;
+    world.robotTime = (world.robotTime || 0) + spend;
+  }
+  const done = world.robotJobs.filter(j => j.ready && j.work <= 1e-9);
+  if (done.length === 0) return;
+  world.robotJobs = world.robotJobs.filter(j => !(j.ready && j.work <= 1e-9));
+  for (const j of done) finish(world, j.action);
+}
+
 function finish(world, action) {
   const add = (item, n) => { world.stock[item] = (world.stock[item] || 0) + n; };
+  if (action.type === 'robot-craft') { action.job.ready = true; return; }
+  if (action.type === 'ghost') return;
   if (action.plan) {
     for (const item in action.plan.mined) world.made[item] = (world.made[item] || 0) + action.plan.mined[item];
     for (const item in action.plan.crafted) world.made[item] = (world.made[item] || 0) + action.plan.crafted[item];
@@ -644,6 +728,12 @@ function finish(world, action) {
       }
     }
     if (m.kind === 'power') world.map.lakeConnected = true;
+    if (action.roboport) {
+      const key = unitKey('roboport', 'robots', action.loc);
+      const r = world.units[key] = world.units[key] ||
+        {method: 'roboport', item: 'robots', loc: action.loc, count: 0, dead: 0, working: 0};
+      r.count++;
+    }
     for (const item in action.extra || {}) world.connections[item] = (world.connections[item] || 0) + action.extra[item];
     if (action.stageName !== undefined) {
       world.builds = world.builds || [];
@@ -654,8 +744,9 @@ function finish(world, action) {
       world.phaseBuilt = world.phaseBuilt || {};
       world.phaseBuilt[action.phaseKey] = (world.phaseBuilt[action.phaseKey] || 0) + 1;
     }
-    if (action.why) event(world, 'построено: ' + action.method + ' → ' + action.item +
-      (action.loc !== 'base' ? ' @' + action.loc + ' (' + distance(world, action.loc) + ' кл.)' : '') + ' (' + action.why + ')');
+    if (action.why) event(world, 'построено' + (action.robots ? ' роботами' : '') + ': ' + action.method + ' → ' +
+      action.item + (action.loc !== 'base' ? ' @' + action.loc + ' (' + distance(world, action.loc) + ' кл.)' : '') +
+      (action.roboport ? ', с робопортом' : '') + ' (' + action.why + ')');
   }
   if (action.type === 'remove') {
     const unit = world.units[action.key];
@@ -691,6 +782,7 @@ function stepBot(world, dt, free, decide) {
     world.crafting = (world.crafting || 0) + spend;
     if (q.left <= 1e-9) { world.queue.shift(); finish(world, q.action); }
   }
+  stepRobots(world, dt);
   world.botTime.service = (world.botTime.service || 0) + dt * (1 - free);
   let left = dt * free;
   let guard = 0;
@@ -768,5 +860,5 @@ function invested(world) {
   return {total, by: raw};
 }
 
-module.exports = {rname, laneOre, depth, techFor, unitRate, isServiced, methodUsable, rawCost, makeMap, distance, walk, placement,
+module.exports = {robotsReady, covered, pendingUnits, rname, laneOre, depth, techFor, unitRate, isServiced, methodUsable, rawCost, makeMap, distance, walk, placement,
   newWorld, event, unitKey, craftPlan, start, run, clone, invested, queueLeft};

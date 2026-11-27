@@ -147,6 +147,16 @@ METHODS.lane = {kind: 'lane', building: 'electric-mining-drill', drills: 15, rat
   kw: 15 * 90 + 48 * 13.2, needs: ['inserter', 'small-electric-pole', 'stone-furnace'], hook: 'transport-belt',
   cost: {'electric-mining-drill': 15, 'stone-furnace': 24, inserter: 48, 'transport-belt': 60, 'small-electric-pole': 12}};
 
+/*
+  A roboport (--robots, sim.js robot builds): the construction robots of
+  its network build what the bot puts down as a blueprint from the map
+  view (2.x remote view). The bot places it by hand, with the first build
+  where it stands; it makes nothing (unit item 'robots'). Its draw is a
+  guess: 50 kW of its own and the robots it charges.
+*/
+METHODS.roboport = {kind: 'robots', building: 'roboport', kw: 200, needs: ['small-electric-pole'],
+  cost: {roboport: 1}};
+
 // the method to use first, if it can be used (a lane only for a large
 // shortfall: strategy.js laneShare); a craft method only for the recipe
 // categories it makes
@@ -272,6 +282,25 @@ const MAP = {
   },
   lake: [20, 90],        // the steam engines stand by the water
   trees: [5, 20],        // wood
+  // construction robots (--robots): a robot flies 0.06 tiles a tick (3.6 a
+  // second, the speed researches left out) from the network's storage in
+  // the base to the building and back, at least robotBase tiles each way,
+  // robotOverhead for charging; a roboport covers about roboportBuildings
+  // units of the base (its 110 x 110 construction area) and a patch or the
+  // lake (placed by hand with the first build there, from roboportStock
+  // made ahead); the bot puts a blueprint down in ghostSeconds without walking,
+  // once it has robotsMin robots, with no more than robotJobs builds
+  // waiting for robots and robotQueue seconds in its craft queue
+  robotSpeed: 3.6,
+  robotBase: 30,
+  robotOverhead: 1.25,
+  roboportBuildings: 80,
+  ghostSeconds: 3,
+  robotsMin: 10,
+  robotJobs: 10,
+  robotQueue: 60,
+  roboportStock: 1,      // roboports kept in hand for the next places
+  robotMinutes: 20,      // robots and roboports wanted are made over this long (few assemblers of frames)
 };
 
 module.exports = {RECIPES, START_RECIPES, TECHS, HAND_MINE, ORES, METHODS, PREFER, START_STOCK, MAP, RECIPE_SETS,

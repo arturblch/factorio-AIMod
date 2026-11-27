@@ -50,6 +50,7 @@ const DEFAULTS = {
   search: 1,            // builds tried ahead at each choice (1: the plain rule)
   horizon: 5,           // minutes each is run ahead
   rolloutDt: 2,         // seconds a step when running ahead
+  robots: 0,            // construction robots to keep (0: none, the bot builds everything itself)
 };
 
 const all = () => true;
@@ -84,9 +85,11 @@ function unreachable() {
   return bad;
 }
 
-function roadmap(goals, preferred) {
+function roadmap(goals, preferred, extra = []) {
   const out = unreachable();
   const techs = goals.length === 0 ? new Set(Object.keys(D.TECHS).filter(t => !out.has(t))) : needed(goals);
+  // tools of the bot itself (construction robots): researched like the goal's own
+  for (const tech of extra) closure(tech, techs);
   const order = [];
   const placed = new Set();
   const place = (tech) => {
@@ -273,7 +276,8 @@ function solve(world, spec, o) {
 }
 
 function expand(world, spec, budget, has, o) {
-  const units = world ? Object.values(world.units).filter(u => u.count > 0) : [];
+  // what robots are still to build stands already, as far as the plan goes
+  const units = world ? [...Object.values(world.units).filter(u => u.count > 0), ...S.pendingUnits(world)] : [];
   const replacing = world && !o.all && world.service > o.replaceLoad;
   // rates wanted, why, and who takes them (Helmod's flows: a group of
   // buildings by its product, 'research', 'goal', 'триггер', 'bot' for
@@ -563,26 +567,42 @@ function craftAction(world, item, n, why) {
 */
 function builds(world, plan, limit) {
   const result = {found: [], reserved: new Set(), reserve: {}, failed: []};
-  for (const d of plan.deficits) {
+  // what robots are still to build will draw power too
+  const pendingKw = S.pendingUnits(world).reduce((a, u) => a + (D.METHODS[u.method].kw || 0), 0);
+  const robots = S.robotsReady(world);
+  // the robots have enough to do: the next build waits (by hand it would
+  // wait for the same craft queue)
+  const robotsBusy = world.robotJobs.length >= D.MAP.robotJobs || S.queueLeft(world) > D.MAP.robotQueue;
+  deficits: for (const d of plan.deficits) {
     if (result.found.length >= limit) break;
     const kind = D.METHODS[d.method].kind;
     // a simpler method stands in only to start a link: while none of the
     // preferred kind stands, it waits for what it takes
     // preferred kind stands; and never a burner while burners already take
     // too much of the bot's time
-    const started = Object.values(world.units).some(u => u.method === d.method && u.item === d.item && u.count > 0);
+    const started = [...Object.values(world.units), ...S.pendingUnits(world)]
+      .some(u => u.method === d.method && u.item === d.item && u.count > 0);
     const dear = world.service > world.options.replaceLoad;
     const methods = [d.method, ...(started || d.phase || d.method === 'lane' ? [] : (D.PREFER[kind] || []).filter(m => m !== d.method && m !== 'hand' && m !== 'lane' &&
       !(dear && D.METHODS[m].serviced) && S.methodUsable(m, d.item, i => world.unlocked.has(i))))];
     for (const method of methods) {
       // an electric building waits for the power to run it (built first)
       const kw = D.METHODS[method].kw;
-      if (kw && (world.power.capacity - world.power.mw) * 1000 < kw) break;
+      if (kw && (world.power.capacity - world.power.mw) * 1000 - pendingKw < kw) break;
       const where = S.placement(world, method, d.item);
       if (!where) continue;  // no patch has room
+      // with robots: a blueprint where a roboport stands, else by hand with
+      // a roboport for the next ones
+      let byRobots = robots && S.covered(world, where.loc);
+      if (byRobots && robotsBusy) break deficits;
+      let roboport = robots && !byRobots;
       const cost = {...D.METHODS[method].cost};
       for (const item in where.extra) cost[item] = (cost[item] || 0) + where.extra[item];
-      const p = S.craftPlan(world, cost);
+      let p = S.craftPlan(world, roboport ? {...cost, roboport: 1} : cost);
+      // no roboport to be had yet: by hand without it
+      if (roboport && p.fail) { roboport = false; p = S.craftPlan(world, cost); }
+      // ore to mine by hand: the bot goes itself
+      if (byRobots && p.mine > 0) byRobots = false;
       if (p.fail) {
         result.failed.push(p.fail);
         // what a unit makes comes in time; a locked item never does
@@ -599,7 +619,7 @@ function builds(world, plan, limit) {
         d.item + ': ' + e.have.toFixed(1) + ' из ' + e.rate.toFixed(1) + (d.item === 'power' ? ' МВт' : '/мин') +
           (method !== d.method ? ', пока ' + d.method + ' не собрать' : '');
       result.found.push({type: 'place', method, item: d.item, loc: where.loc, extra: where.extra, plan: p, why,
-        phaseKey: d.phaseKey});
+        phaseKey: d.phaseKey, robots: byRobots, roboport});
       break;
     }
   }
@@ -693,11 +713,28 @@ function decide(world) {
       '/мин; дальше ×' + o.expand);
     for (const g of world.goals) g.rate *= o.expand;
   }
-  const plan = solve(world, merge(list.slice(0, 1 + o.ahead)), o);
+  // construction robots, once they can be made: o.robots in the stock
+  // within about 5 minutes (they aren't used up, so the demand ends there)
+  // within about 5 minutes (they aren't used up, so the demand ends there),
+  // and D.MAP.roboportStock roboports in hand for the places still to cover
+  const robotsOn = o.robots > 0 && world.unlocked.has('construction-robot');
+  const robotsLack = robotsOn ? Math.max(0, o.robots - (world.stock['construction-robot'] || 0)) : 0;
+  const roboportsLack = robotsOn ? Math.max(0, D.MAP.roboportStock - (world.stock.roboport || 0)) : 0;
+  const withRobots = (spec) => {
+    const add = (item, n) => {
+      if (n <= 0) return;
+      spec.rates[item] = (spec.rates[item] || 0) + n / D.MAP.robotMinutes;
+      spec.who[item] = 'bot';
+    };
+    add('construction-robot', robotsLack);
+    add('roboport', roboportsLack);
+    return spec;
+  };
+  const plan = solve(world, withRobots(merge(list.slice(0, 1 + o.ahead))), o);
   // the current stage first: what it lacks itself goes before what is built
   // ahead for the next ones (a big next stage - the rocket's parts - would
   // otherwise keep the bot on boilers and coal for it while the labs wait)
-  const now = o.ahead > 0 ? solve(world, merge([stage]), o) : plan;
+  const now = o.ahead > 0 ? solve(world, withRobots(merge([stage])), o) : plan;
   const first = now.deficits;
   const firstKeys = new Set(first.map(d => d.method + ':' + d.item));
   plan.deficits = [...phaseDeficits(world), ...first, ...plan.deficits.filter(d => !firstKeys.has(d.method + ':' + d.item))];
@@ -750,6 +787,27 @@ function decide(world) {
   };
   const hand = handCrafts(false, null);
   if (hand) return hand;
+  // the robots themselves, by hand from frames (made by assemblers for the
+  // demand above), ten at a time
+  if (robotsLack > queued('construction-robot') && (o.serialCraft || S.queueLeft(world) <= 30)) {
+    const action = craftAction(world, 'construction-robot', Math.min(10, Math.ceil(robotsLack - queued('construction-robot'))),
+      'строительные роботы');
+    if (!action.fail) return action;
+    failed.push(action.fail);
+  }
+  // a roboport in hand for the next place to cover; what it lacks (the
+  // advanced circuits every module takes too) is kept from the assemblers
+  // meanwhile, as for a build
+  let robotReserve = {};
+  if (robotsLack <= 0 && roboportsLack > queued('roboport') && (o.serialCraft || S.queueLeft(world) <= 30)) {
+    const action = craftAction(world, 'roboport', 1, 'робопорт');
+    if (!action.fail) return action;
+    failed.push(action.fail);
+    if (world.unlocked.has(action.fail)) {
+      const rich = {...world, stock: {...world.stock, [action.fail]: 1e9}};
+      robotReserve = {[action.fail]: S.craftPlan(rich, {roboport: 1}, true).consume[action.fail] || 0};
+    }
+  }
 
   // 4. burners the base can do without, while servicing takes too much:
   // the farthest first, its rounds cost the most (while servicing is
@@ -757,7 +815,7 @@ function decide(world) {
   // the whole demand and the burners go as they come)
   if (world.service > o.replaceLoad) {
     for (const e of Object.values(plan.entries)) {
-      const serviced = e.groups.filter(u => u.count > 0 && S.isServiced(world, u))
+      const serviced = e.groups.filter(u => u.count > 0 && !u.pending && S.isServiced(world, u))
         .sort((a, b) => S.distance(world, b.loc) - S.distance(world, a.loc));
       const total = e.groups.filter(u => u.count > 0)
         .reduce((a, u) => a + u.count * S.unitRate(u.method, e.item), 0);
@@ -775,6 +833,7 @@ function decide(world) {
   const searching = o.search > 1 && !world.rollout;
   const b = builds(world, plan, searching ? o.search : 1);
   world.reserve = b.reserve;
+  for (const item in robotReserve) world.reserve[item] = (world.reserve[item] || 0) + robotReserve[item];
   failed.push(...b.failed);
   if (b.found.length > 0) {
     const action = b.found.length > 1 ? search(world, b.found, o) : b.found[0];

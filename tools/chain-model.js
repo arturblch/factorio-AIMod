@@ -13,7 +13,7 @@
   node tools/chain-model.js [--goal engine-unit:10[,item:rate...]] [--minutes 120] [--every 10]
                             [--seed 1 | --seeds 1,2,3] [--ahead 1] [--research 5] [--hand 4]
                             [--replace 0.4] [--lanes 0.5] [--recipes speedrun] [--search 1] [--horizon 5]
-                            [--quiet] [--no-vision] [--check]
+                            [--robots 0] [--quiet] [--no-vision] [--check]
 
    --goal      items and rates a minute (they grow by half each time all are met)
    --minutes   how long to run
@@ -26,6 +26,9 @@
    --lanes     a half-lane once a plate lacks this share of one (0: no half-lanes)
    --recipes   follow the build order of a set in D.RECIPE_SETS (speedrun: the burner
                set before power, the personal assembling machines after automation)
+   --robots    construction robots to keep: construction-robotics joins the roadmap, and
+               where a roboport stands the bot puts builds down as blueprints for the robots
+               instead of walking there (0: none)
    --serial-craft  the bot waits for its hand-crafts (the real bot's CraftRecipeTask) instead of
                walking and building while the craft queue works, as the game allows
    --search    builds tried ahead at each choice (1: the plain rule)
@@ -40,7 +43,8 @@ const Strategy = require('./chain/strategy');
 function parse(argv) {
   const args = {goal: 'engine-unit:10', minutes: null, every: 10, quiet: false, vision: true, seeds: [1], options: {}};
   const opt = {'--ahead': 'ahead', '--research': 'researchMinutes', '--hand': 'handLimit', '--replace': 'replaceLoad',
-    '--search': 'search', '--horizon': 'horizon', '--lanes': 'laneShare', '--expand': 'expand'};
+    '--search': 'search', '--horizon': 'horizon', '--lanes': 'laneShare', '--expand': 'expand',
+    '--robots': 'robots'};
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     const value = () => argv[++i];
@@ -293,7 +297,7 @@ function mapText(world) {
 function share(part, total) { return total > 0 ? Math.round(part / total * 100) + ' %' : '-'; }
 
 const TIME_NAMES = {build: 'стройка', craft: 'крафт', mine: 'добыча руками', service: 'обслуживание', wait: 'ожидание',
-  remove: 'снятие', idle: 'простой'};
+  remove: 'снятие', idle: 'простой', ghost: 'чертежи роботам'};
 function timeText(spent) {
   const total = Object.values(spent).reduce((a, b) => a + b, 0);
   return Object.keys(spent).filter(k => spent[k] > 0.5).sort((a, b) => spent[b] - spent[a])
@@ -376,7 +380,7 @@ function main() {
   const options = {...Strategy.DEFAULTS, ...args.options};
   const set = options.recipes && D.RECIPE_SETS[options.recipes];
   if (options.recipes && !set) { console.error('unknown recipe set ' + options.recipes); process.exit(2); }
-  const road = Strategy.roadmap(args.goals, set && set.research);
+  const road = Strategy.roadmap(args.goals, set && set.research, options.robots > 0 ? ['construction-robotics'] : []);
   if (args.vision) vision(args.goals, road);
   console.log('');
   const single = args.seeds.length === 1;
@@ -390,6 +394,15 @@ function main() {
       for (const m of r.milestones) console.log('  ' + clock(m.t) + '  ' + m.text);
       console.log('  ' + line.text);
       console.log('  бот за всё время: ' + timeText(r.botTime));
+      if (options.robots > 0) {
+        const w = r.world;
+        const byRobots = (w.events || []).filter(e => /^построено роботами/.test(e.text));
+        const first = byRobots[0];
+        const roboports = Object.values(w.units).filter(u => u.method === 'roboport').reduce((a, u) => a + u.count, 0);
+        console.log('  роботы: ' + Math.floor(w.stock['construction-robot'] || 0) + ' шт., робопортов ' + roboports +
+          ', построено роботами ' + byRobots.length + (first ? ' (первое на ' + num(first.t / 60) + ' мин)' : '') +
+          ', работа роботов ' + num((w.robotTime || 0) / 3600) + ' робото-ч');
+      }
       console.log('  простой зданий: ' + idleSummary(r.world));
       const built = Object.values(r.world.units).filter(u => u.count > 0)
         .map(u => u.method + '→' + u.item + (u.loc !== 'base' ? '@' + u.loc : '') + ' ' + u.count);
