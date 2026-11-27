@@ -283,14 +283,14 @@ if ($Peaceful) { $mode += " -Peaceful" }
 $tally = "$($ok.Count) of $($runs.Count) seeds completed, $(if ($total) { $total } else { 0 }) ticks in total"
 # the score of every seed, completed or not
 if ($Score) { $tally += ", score $(($runs | Measure-Object -Property Score -Sum).Sum) in total" }
-# growth: the evaluations added up (milestones, minutes and used summed,
-# surplus and idle averaged) - what PLAN.md compares growth by
+# growth: the evaluations added up (milestones, minutes, invested and used
+# summed, surplus and idle averaged) - what PLAN.md compares growth by
 $evaluated = @($runs | Where-Object { $_.Evaluation })
 if ($Grow -and $evaluated.Count -gt 0) {
   function Sum-Of($key) { ($evaluated | ForEach-Object { $_.Evaluation[$key] } | Measure-Object -Sum).Sum }
   $inv = [Globalization.CultureInfo]::InvariantCulture
   $tally += ", evaluation: milestones $(Sum-Of 'reached') of $(Sum-Of 'of') (" + (Sum-Of 'minutes').ToString("0.0", $inv) +
-    " min in all), used " + (Sum-Of 'used').ToString("0.0", $inv) + "/min, surplus " +
+    " min in all), invested " + (Sum-Of 'invested').ToString("0.0", $inv) + "/min, used " + (Sum-Of 'used').ToString("0.0", $inv) + "/min, surplus " +
     ((Sum-Of 'surplus') / $evaluated.Count * 100).ToString("0", $inv) + " %, idle drills " +
     ((Sum-Of 'idle') / $evaluated.Count * 100).ToString("0", $inv) + " %, bot short " + (Sum-Of 'short').ToString("0.0", $inv) + " min"
 }
@@ -313,13 +313,13 @@ if ($Grow -and $timed.Count -gt 0) {
 }
 if ($runs.Count -gt 1) { Write-Host $tally -ForegroundColor $(if ($failed -gt 0) { "Red" } else { "Green" }) }
 foreach ($r in $runs) { if ($r.Result -ne "OK") { Write-Annotation "$mode seed $($r.Seed)" $r.Result } }
-$header = if ($Grow) { @("| seed | result | milestones | min in all | used/min | surplus | idle |", "|---:|---|---:|---:|---:|---:|---:|") }
+$header = if ($Grow) { @("| seed | result | milestones | min in all | invested/min | used/min | surplus | idle |", "|---:|---|---:|---:|---:|---:|---:|---:|") }
   elseif ($Score) { @("| seed | result | ticks | score |", "|---:|---|---:|---:|") } else { @("| seed | result | ticks |", "|---:|---|---:|") }
 Write-JobSummary (@("### $mode", "", $tally, "") + $header +
   @($runs | ForEach-Object {
     $e = $_.Evaluation
     if ($Grow -and $e) {
-      "| $($_.Seed) | $($_.Result -replace '\|', '/') | $($e['reached']) of $($e['of']) | $($e['minutes']) | $($e['used']) | $([math]::Round($e['surplus'] * 100)) % | $([math]::Round($e['idle'] * 100)) % |"
+      "| $($_.Seed) | $($_.Result -replace '\|', '/') | $($e['reached']) of $($e['of']) | $($e['minutes']) | $($e['invested']) | $($e['used']) | $([math]::Round($e['surplus'] * 100)) % | $([math]::Round($e['idle'] * 100)) % |"
     } else {
       "| $($_.Seed) | $($_.Result -replace '\|', '/') | $($_.Ticks) |" + $(if ($Score) { " $($_.Score) |" } else { "" })
     }
