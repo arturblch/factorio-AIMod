@@ -232,6 +232,40 @@ T.describe("GrowthTask", function()
     T.truthy(task:achieved{ player = player }, "done")
   end)
 
+  T.it("fills a mall's plate chests once one is low", function()
+    local mall = ModuleLibrary.get("Mall"):instantiate()
+    for _, building in ipairs(mall.buildings) do
+      building.entity = Lab.entity(building.type, { building.position.x, building.position.y })
+    end
+    storage.resource_managers[1]:register_source(ModuleResourceSource:new{ module = mall })
+    local tasks = GrowthTask.stock_round(player)
+    local fills = {}
+    for _, task in ipairs(tasks or {}) do
+      if getmetatable(task) == FuelBuildingTask then fills[#fills + 1] = task.fuel .. " " .. task.amount .. " " .. task.slot end
+    end
+    table.sort(fills)
+    T.same(fills, { "copper-plate 200 chest", "iron-plate 200 chest" }, "both empty: each chest to 200")
+    T.eq(GrowthTask.fuel_round(player), nil, "plates aren't the coal round's")
+    mall:entity(mall.inputs[1].building).insert{ name = "iron-plate", count = 60 }
+    mall:entity(mall.inputs[2].building).insert{ name = "copper-plate", count = 60 }
+    T.eq(GrowthTask.stock_round(player), nil, "60 of each: not due")
+  end)
+
+  T.it("builds a mall once its buildings can be made", function()
+    local malls = GrowthTask.MALLS
+    GrowthTask.MALLS = { "Mall" }
+    T.eq(GrowthTask.mall(player), nil, "not before automation")
+    local recipes = player.force.recipes
+    local locked = {}
+    for _, name in ipairs({ "assembling-machine-1", "inserter", "small-electric-pole" }) do
+      if not recipes[name].enabled then locked[#locked + 1] = name; recipes[name].enabled = true end
+    end
+    local mall = GrowthTask.mall(player)
+    for _, name in ipairs(locked) do recipes[name].enabled = false end
+    GrowthTask.MALLS = malls
+    T.eq(mall and mall.name, "Mall", "then the mall")
+  end)
+
   T.it("waits for no round while every burner has enough", function()
     local module = built(BurnerToFurnaceModule, "iron-ore", 0)
     fuel_all(module, 6)

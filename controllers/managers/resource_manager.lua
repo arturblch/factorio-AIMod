@@ -182,12 +182,19 @@ end
 -- for the iron module needs iron plates). `wanted`: how many more the
 -- inventory should get, to pick the module that has them.
 function ResourceManager:best_resource_source(player, type, optional, machine, wanted)
-  local source = self:module_source(type, true, player, wanted)
-    or self:find_natural_source(player, type);
+  local craft_source = CraftResourceSource:new{player=player}
+  local source = self:module_source(type, true, player, wanted);
+  -- what the bot can hand-craft (the gears and circuits of a mall) comes from
+  -- a module only when it holds all that is lacking: waiting there for the
+  -- rest kept the bot standing by a mall for a red science machine's gears
+  -- to the end of the run (plan 4.9)
+  if(source and player and ready_count(source, type) < (wanted or 1) and craft_source:provides_type(type)) then
+    source = nil;
+  end
+  source = source or self:find_natural_source(player, type);
   if(source) then
     return source;
   end
-  local craft_source = CraftResourceSource:new{player=player}
   if(craft_source:provides_type(type)) then
     return craft_source;
   end

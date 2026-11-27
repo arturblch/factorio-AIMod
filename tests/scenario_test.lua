@@ -93,17 +93,23 @@ local function snapshot(tick, player, machine)
     tiles[#tiles + 1] = tile.name
   end
   log("[test]   around: " .. table.concat(around, " ") .. " | tiles N/E/S/W: " .. table.concat(tiles, " "))
+  -- assembling machines (with their recipe) and chests too: a mall stands
+  -- for want of plates or with its output full
   local built = player.surface.find_entities_filtered{
-    name = {"burner-mining-drill", "stone-furnace"}, force = player.force}
+    name = {"burner-mining-drill", "stone-furnace", "assembling-machine-1", "wooden-chest"}, force = player.force}
   for _, e in pairs(built) do
+    local crafter = e.type == "furnace" or e.type == "assembling-machine"
     local fuel = e.get_fuel_inventory()
-    local src = e.type == "furnace" and e.get_inventory(defines.inventory.crafter_input)
-    local out = e.type == "furnace" and e.get_output_inventory()
-    log("[test]   " .. e.name .. " " .. pos(e.position) .. " dir=" .. e.direction ..
+    local src = crafter and e.get_inventory(defines.inventory.crafter_input)
+    local out = crafter and e.get_output_inventory()
+    local chest = e.type == "container" and e.get_inventory(defines.inventory.chest)
+    local recipe = e.type == "assembling-machine" and e.get_recipe()
+    log("[test]   " .. e.name .. (recipe and ("(" .. recipe.name .. ")") or "") .. " " .. pos(e.position) .. " dir=" .. e.direction ..
       " status=" .. tostring(status_names[e.status]) ..
-      " fuel={" .. (fuel and contents(fuel) or "") .. "}" ..
+      (fuel and (" fuel={" .. contents(fuel) .. "}") or "") ..
       (src and (" in={" .. contents(src) .. "}") or "") ..
-      (out and (" out={" .. contents(out) .. "}") or ""))
+      (out and (" out={" .. contents(out) .. "}") or "") ..
+      (chest and (" holds={" .. contents(chest) .. "}") or ""))
   end
 end
 

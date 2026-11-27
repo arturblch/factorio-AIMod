@@ -347,6 +347,73 @@ T.describe("An electric smelting lane", function()
   end)
 end)
 
+T.describe("A mall", function()
+  T.it("makes gears and circuits from plates the bot keeps in two chests", function()
+    local module, problem, checks = module_of("mall")
+    T.eq(problem, nil, "read")
+    T.same(checks.errors, {}, "errors")
+    T.same(checks.warnings, {}, "warnings")
+    T.truthy(module.powered, "on our power, through its own poles")
+    local inputs, outputs = {}, {}
+    for _, input in ipairs(module.inputs) do
+      inputs[#inputs + 1] = module.buildings[input.building].type .. " " .. input.type .. " " .. input.slot ..
+        (input.burns and " burns" or "")
+    end
+    for _, output in ipairs(module.outputs) do
+      local building = module.buildings[output.building]
+      outputs[#outputs + 1] = building.type .. " " .. output.type .. " bar " .. tostring(building.bar)
+    end
+    T.same(inputs, { "wooden-chest iron-plate chest", "wooden-chest copper-plate chest" },
+      "a chest of each plate, nothing to burn; the machines get the rest from each other")
+    T.same(outputs, { "wooden-chest iron-gear-wheel bar 1", "wooden-chest electronic-circuit bar 1" },
+      "the bot takes gears and circuits from chests of one stack; the cable goes on to the circuits")
+  end)
+
+  T.it("is off in the library, and fills its chests with plates, not coal", function()
+    local mall = ModuleLibrary.get("Mall")
+    T.truthy(mall and mall.off, "growth builds it by name")
+    local start = BaseModule.CHEST_STOCK.start
+    T.same(mall:fuelNeeds(), { ["iron-plate"] = start, ["copper-plate"] = start }, "the first plates of each chest")
+    T.same(mall:chestLevels(mall.inputs[1]), { low = BaseModule.CHEST_STOCK.low, fill = BaseModule.CHEST_STOCK.fill }, "levels")
+    T.eq(mall:fuelUse("coal"), 0, "burns nothing")
+    local tasks = mall:startTasks()
+    T.same({ getmetatable(tasks[#tasks]), tasks[#tasks].slot, tasks[#tasks].amount }, { FuelBuildingTask, "chest", start },
+      "filled when built")
+  end)
+
+  T.it("in the game, its inserters take from the chests and the cable machine and put into the machines", function()
+    Lab.reset()
+    local mall = ModuleLibrary.get("Mall"):instantiate()
+    local surface = Lab.surface()
+    for _, building in ipairs(mall.buildings) do
+      building.entity = surface.create_entity{ name = building.type, position = { building.position.x, building.position.y },
+        direction = building.direction, recipe = building.recipe, force = "player" }
+    end
+    local function at(position)
+      for _, entity in ipairs(surface.find_entities_filtered{ position = position }) do
+        if entity.type ~= "inserter" then return entity.type == "assembling-machine" and entity.get_recipe().name or entity.name end
+      end
+      return "nothing"
+    end
+    local moves = {}
+    for _, building in ipairs(mall.buildings) do
+      if building.type == "inserter" then
+        moves[#moves + 1] = at(building.entity.pickup_position) .. " -> " .. at(building.entity.drop_position)
+      end
+    end
+    T.same(moves, { "wooden-chest -> iron-gear-wheel", "wooden-chest -> electronic-circuit",
+      "copper-cable -> electronic-circuit", "wooden-chest -> copper-cable", "iron-gear-wheel -> wooden-chest",
+      "electronic-circuit -> wooden-chest" }, "as the blueprint was read")
+  end)
+
+  T.it("a chest the machines would need two items from is an error", function()
+    -- circuits from a chest with no cable machine: iron plates and cable
+    local _, _, checks = check{ chest(0, 1), { name = "inserter", position = { x = 1.5, y = 1.5 }, direction = W },
+      { name = "assembling-machine-1", position = { x = 3.5, y = 1.5 }, recipe = "electronic-circuit" } }
+    T.truthy(table.concat(checks.errors, "; "):find("one item a chest"), table.concat(checks.errors, "; "))
+  end)
+end)
+
 T.describe("Blueprint checks", function()
   T.it("a drill dropping on the ground is an error", function()
     local _, _, checks = check{ drill(1, 1, E) }

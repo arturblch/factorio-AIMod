@@ -96,6 +96,11 @@ function PlaceBuildingTask:tick (args)
             recipe=self.building and self.building.recipe or nil
           };
           if(entity) then
+            local bar = self.building and self.building.bar;
+            if(bar and entity.type == "container") then
+              -- the blueprint's open slots: a mall's chest of gears holds a stack
+              entity.get_inventory(defines.inventory.chest).set_bar(bar + 1);
+            end
             inv.remove({name=self.type, count=1});
             self.placed = entity;
             if(self.building ~= nil) then

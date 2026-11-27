@@ -9,8 +9,10 @@ require 'controllers/tasks/gatherResourcesTask'
   (blueprints/library.lua, util/blueprint.lua).
    - buildings[i].entity is set by PlaceBuildingTask once the building stands
    - inputs: {building=i, type="coal", slot="fuel"} - fuel the bot keeps topped up
-       slot "chest": a chest the bot keeps filled with fuel, which the module
-       takes on to the burners `burns` (the furnaces of a smelting line)
+       slot "chest": a chest the bot keeps filled, which the module takes
+       on: fuel to the burners `burns` (the furnaces of a smelting line), or
+       an item its assembling machines take (the plates of a mall; no
+       `burns`)
    - outputs: {building=i, type="iron-plate", slot="output"|"fuel", keep=n}
        slot "output" (default) is the building's result inventory (a chest's
        own inventory); slot "fuel" takes surplus fuel, leaving `keep` behind
@@ -26,9 +28,18 @@ local FUEL_AMOUNT = 5;
 -- 1 while the power module feeds a lab: a fill of 400 for that had the bot
 -- mining coal by hand a fifth of its time.
 BaseModule.CHEST_FUEL = {start=50, minutes=20, min=50, max=400, low_minutes=3, low_min=10};
+-- A chest of an item that isn't fuel (the plates of a mall): `start` when
+-- built, topped up to `fill` once below `low`. The machines stop with a
+-- stack of their product waiting, so what they take is what the bot takes
+-- out: a gear machine makes at most 60 a minute of 120 plates.
+BaseModule.CHEST_STOCK = {start=100, fill=200, low=50};
 
--- {low=, fill=} of a fuel chest input, by what the module burns now.
+-- {low=, fill=} of a chest input: a fuel chest's by what the module burns
+-- now, another's CHEST_STOCK.
 function BaseModule:chestLevels(input)
+  if(not input.burns) then
+    return {low=BaseModule.CHEST_STOCK.low, fill=BaseModule.CHEST_STOCK.fill};
+  end
   local c = BaseModule.CHEST_FUEL;
   local per_minute = self:fuelUse(input.type) * 60;
   local fill = math.min(math.max(math.ceil(per_minute * c.minutes / 10) * 10, c.min), c.max);
@@ -374,6 +385,11 @@ local function gather_fuel_first(fuel_tasks)
   return tasks;
 end
 
+-- What a chest input gets when the module is built.
+function BaseModule.chestStart(input)
+  return input.burns and BaseModule.CHEST_FUEL.start or BaseModule.CHEST_STOCK.start;
+end
+
 -- Fuel for one round of fueling every fuel input, {fuel = amount}.
 function BaseModule:fuelNeeds()
   local totals = {};
@@ -381,7 +397,7 @@ function BaseModule:fuelNeeds()
     if(input.slot == "fuel") then
       totals[input.type] = (totals[input.type] or 0) + FUEL_AMOUNT;
     elseif(input.slot == "chest") then
-      totals[input.type] = (totals[input.type] or 0) + BaseModule.CHEST_FUEL.start;
+      totals[input.type] = (totals[input.type] or 0) + BaseModule.chestStart(input);
     end
   end
   return totals;
@@ -419,7 +435,7 @@ function BaseModule:startTasks()
       tasks[#tasks + 1] = FuelBuildingTask:new{building=self.buildings[input.building], fuel=input.type, amount=FUEL_AMOUNT};
     elseif(input.slot == "chest") then
       tasks[#tasks + 1] = FuelBuildingTask:new{building=self.buildings[input.building], fuel=input.type,
-                                               amount=BaseModule.CHEST_FUEL.start, slot="chest"};
+                                               amount=BaseModule.chestStart(input), slot="chest"};
     end
   end
   return gather_fuel_first(tasks);

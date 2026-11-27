@@ -81,6 +81,25 @@ T.describe("ResourceManager", function()
     T.eq(manager:best_resource_source(player, "iron-plate", false, nil, 50), near, "the gather asks for what it lacks")
   end)
 
+  T.it("takes what it can hand-craft from a module only when it holds all that is lacking", function()
+    -- a mall with a few gears: waiting there for the rest kept the bot standing to the end of the run
+    local function mall(count)
+      local source = fake_module_source("iron-gear-wheel", count > 0)
+      source.module = {
+        outputCount = function(self, t) return count end,
+        entity = function(self, i) return { position = { x = 5, y = 0 } } end,
+      }
+      return source
+    end
+    local few = mall(5)
+    manager:register_source(few)
+    T.eq(getmetatable(manager:best_resource_source(player, "iron-gear-wheel", false, nil, 50)), CraftResourceSource,
+      "5 of 50: crafted by hand")
+    local plenty = mall(60)
+    manager:register_source(plenty)
+    T.eq(manager:best_resource_source(player, "iron-gear-wheel", false, nil, 50), plenty, "60 of 50: taken from the mall")
+  end)
+
   T.it("hand-crafts what can't be found on the map", function()
     T.eq(getmetatable(manager:best_resource_source(player, "stone-furnace")), CraftResourceSource, "source class")
   end)

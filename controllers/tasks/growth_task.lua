@@ -73,6 +73,18 @@ GrowthTask.SCIENCE_MODULES = {"RedScience", "RedScience2"};
 -- its furnaces, as 73 % of all plates do, until something uses them. Switch
 -- POWER_MODULE to SteamPowerChest together with them.
 GrowthTask.LANES = {};
+-- Malls (plan 4.9), built once each when automation is researched, while
+-- the labs work on a research (or once there is nothing left to research):
+-- gears and circuits from plates the bot brings, which it takes for its
+-- hand-crafts (picking them up on the way, util/pickup.lua) and for the
+-- red science machines. None for now: with {"Mall"} growth on seeds 1, 4,
+-- 42, 1234567 invested the same (30 minutes: 359.3 plates a minute against
+-- 356.7, 45 minutes: 311.6 against 309.9) - the plates went into gears and
+-- circuits (used 474 a minute against 355) that the burner base has little
+-- use for: 256 circuits in the inventory at the end, the bot's time still
+-- 70 % walking. Worth trying with something that takes them, the electric
+-- drills of LANES.
+GrowthTask.MALLS = {};
 local LOW_FUEL = 5;       -- refuel below this many (a burner drill burns 2.25 coal a minute)
 local FUEL_AMOUNT = 20;   -- and top up to this many
 local REFUEL_BELOW = 10;  -- in that round, every burner below this many too
@@ -187,10 +199,30 @@ local function upkeep(player, module)
   return nil;
 end
 
--- The upkeep due now, or nil: the refuel round, else emptying the nearest
--- coal module whose output is half full.
+-- Tasks that fill the chests of the module nearest to the player whose
+-- chest of an item that isn't fuel (a mall's plates) is below its `low`
+-- (BaseModule:chestLevels), or nil when none is.
+function GrowthTask.stock_round(player)
+  local best, best_distance;
+  for i, module in ipairs(modules(player)) do
+    for j, input in ipairs(module.inputs) do
+      local entity = input.slot == "chest" and input.type ~= GrowthTask.FUEL and module:entity(input.building);
+      if(entity) then
+        local count = BaseModule.input_inventory(entity, input).get_item_count(input.type);
+        local distance = util.distance(player.position, entity.position);
+        if(count < module:chestLevels(input).low and (not best_distance or distance < best_distance)) then
+          best, best_distance = module, distance;
+        end
+      end
+    end
+  end
+  return best and best:fuelTasks() or nil;
+end
+
+-- The upkeep due now, or nil: the refuel round, else filling a mall's
+-- chests, else emptying the nearest coal module whose output is half full.
 function GrowthTask.upkeep(player)
-  local round = GrowthTask.fuel_round(player);
+  local round = GrowthTask.fuel_round(player) or GrowthTask.stock_round(player);
   if(round) then
     return round;
   end
@@ -290,14 +322,14 @@ function GrowthTask.science_module(player, tech)
   return nil;
 end
 
--- The first of LANES not built yet, not given up on and with every building
--- craftable (the electric drill researched), or nil.
-function GrowthTask.lane(player)
+-- The first module of `list` (names) not built yet, not given up on and
+-- with every building craftable, or nil.
+local function first_to_build(player, list)
   local have = {};
   for i, module in ipairs(modules(player)) do
     have[module.name] = true;
   end
-  for i, name in ipairs(GrowthTask.LANES) do
+  for i, name in ipairs(list) do
     local module = ModuleLibrary.get(name);
     if(module and not have[name] and not given_up(player, name) and can_make(player, module)) then
       return module;
@@ -306,11 +338,31 @@ function GrowthTask.lane(player)
   return nil;
 end
 
+-- The first of LANES to build (the electric drill researched), or nil.
+function GrowthTask.lane(player)
+  return first_to_build(player, GrowthTask.LANES);
+end
+
+-- The first of MALLS to build (automation researched), or nil.
+function GrowthTask.mall(player)
+  return first_to_build(player, GrowthTask.MALLS);
+end
+
+local function build_mall(player)
+  local mall = GrowthTask.mall(player);
+  if(mall) then
+    log("Growing: " .. mall.name .. ", gears and circuits for the bot", "INFO");
+    return {BuildModuleTask:new{module=mall}};
+  end
+  return nil;
+end
+
 -- The electricity step due now, as tasks, or nil: the power module once
 -- there are ELECTRICITY_AFTER modules, the LANES once their buildings can
 -- be made, then the research of RESEARCH in order, each once the one before
 -- is done: first a science module for its packs if one can be built, then
--- the research while the labs lack packs for it.
+-- the research while the labs lack packs for it; while they work on it, or
+-- with nothing left to research, the MALLS.
 function GrowthTask.electricity(player)
   local power = ModuleLibrary.get(GrowthTask.POWER_MODULE);
   if(not power or given_up(player, power.name)) then
@@ -354,10 +406,11 @@ function GrowthTask.electricity(player)
       if(not task:achieved{player=player}) then
         return {task};
       end
-      return nil; -- the labs are on it; the next research waits for this one
+      -- the labs are on it: a mall meanwhile; the next research waits for this one
+      return build_mall(player);
     end
   end
-  return nil;
+  return build_mall(player);
 end
 
 -- The first technology of RESEARCH not researched yet and not given up on, or nil.

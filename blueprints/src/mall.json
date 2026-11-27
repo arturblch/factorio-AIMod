@@ -1,0 +1,20 @@
+{"blueprint": {"label": "Mall: gears from iron plates, circuits from iron plates and copper cable, each into a chest of one stack; the bot fills the plate chests", "item": "blueprint",
+  "icons": [{"signal": {"name": "iron-gear-wheel"}, "index": 1}, {"signal": {"name": "electronic-circuit"}, "index": 2}],
+  "entities": [
+    {"entity_number": 1, "name": "assembling-machine-1", "position": {"x": 1.5, "y": 1.5}, "recipe": "iron-gear-wheel"},
+    {"entity_number": 2, "name": "inserter", "position": {"x": 1.5, "y": 3.5}, "direction": 8},
+    {"entity_number": 3, "name": "wooden-chest", "position": {"x": 1.5, "y": 4.5}},
+    {"entity_number": 4, "name": "inserter", "position": {"x": 1.5, "y": 5.5}, "direction": 0},
+    {"entity_number": 5, "name": "assembling-machine-1", "position": {"x": 1.5, "y": 7.5}, "recipe": "electronic-circuit"},
+    {"entity_number": 6, "name": "assembling-machine-1", "position": {"x": 5.5, "y": 7.5}, "recipe": "copper-cable"},
+    {"entity_number": 7, "name": "inserter", "position": {"x": 3.5, "y": 7.5}, "direction": 4},
+    {"entity_number": 8, "name": "wooden-chest", "position": {"x": 5.5, "y": 4.5}},
+    {"entity_number": 9, "name": "inserter", "position": {"x": 5.5, "y": 5.5}, "direction": 0},
+    {"entity_number": 10, "name": "small-electric-pole", "position": {"x": 3.5, "y": 3.5}},
+    {"entity_number": 11, "name": "small-electric-pole", "position": {"x": 3.5, "y": 6.5}},
+    {"entity_number": 12, "name": "inserter", "position": {"x": 3.5, "y": 1.5}, "direction": 12},
+    {"entity_number": 13, "name": "wooden-chest", "position": {"x": 4.5, "y": 1.5}, "bar": 1},
+    {"entity_number": 14, "name": "inserter", "position": {"x": 1.5, "y": 9.5}, "direction": 0},
+    {"entity_number": 15, "name": "wooden-chest", "position": {"x": 1.5, "y": 10.5}, "bar": 1},
+    {"entity_number": 16, "name": "small-electric-pole", "position": {"x": 2.5, "y": 9.5}}
+  ]}}

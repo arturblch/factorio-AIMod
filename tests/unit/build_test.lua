@@ -34,6 +34,14 @@ T.describe("PlaceBuildingTask", function()
     T.truthy(walk.y < SPOT.y - 2, "stands above the building, y=" .. tostring(walk and walk.y))
   end)
 
+  T.it("opens only the blueprint's slots of a chest", function()
+    local player = Fakes.player{ surface = Lab.surface(), position = { x = 10, y = 7 }, items = { ["wooden-chest"] = 1 } }
+    local task = PlaceBuildingTask:new{ type = "wooden-chest", position = { x = 10.5, y = 10.5 }, building = { bar = 1 } }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.truthy(task.placed and task.placed.valid, "placed")
+    T.eq(task.placed.get_inventory(defines.inventory.chest).get_insertable_count("iron-gear-wheel"), 100, "one stack of gears")
+  end)
+
   T.it("places the building and takes it from the inventory", function()
     Lab.patch("iron-ore", 9, 9, 10, 10)
     local player = Fakes.player{ surface = Lab.surface(), position = { x = 10, y = 7 }, items = { ["burner-mining-drill"] = 1 } }

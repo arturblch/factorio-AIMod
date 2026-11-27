@@ -91,6 +91,18 @@ local BLUEPRINTS = {
   --  ...       plates a minute; the bot only keeps the chest filled (13.5
   --  ..c<bp    coal a minute). blueprints/src/electric-lane.json
   ["electric-lane"] = "0eNqdl92O2jAQRl/F8nWCMv4Lyf0+RbWqQvBuLRkHJabtCuXdK0JZ2K5n68klBM58fBzC+Mx3/mSPowuRt2fuu531vOVP3vZxdD3zXbAtM8zentiPzvuJDSEOrGM762PB+qHz7GUcDqxj/Q87xYJBxaY4BMteTmPoejvxgrtoD7x9GFhw1w9h4u23M5/ca+j8JUPoDpa3/DaxPLjgwmu5DOZzwV3Y29+8hblIvGsZWv4d+vBqMT8X3IboorPXgcuDt+/hdNjZkbdQfD244MdhctEN4TLtMn+jC/7GW4CNngu+d6Ptr5fVJdk/eLEar3LwcjW+zsGrtXhR5eD1arzMwZvVeJODr9/xcezCdBzGWF5+F5+58sbdbvScIG3ppDpNaugkkyZBRUdpBAV0lEJQgo6SCErSUQJBKToKEJSmoyoEZcgoaBAU3XVAXAe67IDIDnTbAbFd0G0HxHZBtx0Q2wXddkBsF3TbAbFd0G0HxHZBtx0Q2wXddkR2QZcdcV3QXUdUF3TVEdMl3XREdEkXHfFc0j1HNJcrbuoIaYXlCIkuOeK4vDv+axj2NpTL1v3FIoOIKe+KuzDZMdrxM0Q8Qj5sQyBSzLvsH5fxz+mubSWDNYRgWTumqnJjGTyWgoxYCouVrEsJWl0ymUtSvsesuhStrnQsTahL5NVlaHUltVcU7bPOX2pLqysdqyHUpbLq0hWtrjqVSwOhrqwjkxa0utKxJKEuk1eXotXVJHNpQl3brLoMra50rJpQV96tXj9Yf+i8L9/P18fBW/xDI3+QulmHQ/YSU63DIeugARpO/Wd9NmIlD/kvN3IdDztiG7WSt+R7LvhPO07LZW1Eo5VQTWNA1WKe/wAi8LNn",
+  --  AAA       a mall (plan 4.9): an assembling machine making gears (A, top)
+  --  AAA<c     into a chest of one stack (c, right of it), and one making
+  --  AAA       circuits (bottom left) into a chest of one stack below it, both
+  --   v p      fed by inserters from a chest of iron plates (c, left) the bot
+  --   c   c    keeps filled; one making copper cable (bottom right) from a
+  --   ^   ^    chest of copper plates feeds the circuits. The bot takes gears
+  --  AAApAAA   and circuits from the two chests (a machine stops with three
+  --  AAA>AAA   of its product waiting), or picks them up passing by. Poles
+  --  AAA AAA   (p) reach every machine and inserter; wired to ours by a pole
+  --   ^p       line. blueprints/src/mall.json
+  --   c
+  ["mall"] = "0eNqdlN2O2yAQhV8FzTVeBcc4a/cZ+gRVVWEyiUfFYAHpdhX53Svb2yg/pLX3ykLg75yZw3CGxpyw92Qj1GcwqkEDNXxVxtTsiMoHdvCuY+SdZb1REQNnmrw+UXzcYsrumXZ9j55p1RjkDJVuGdnomGK6xRCZOzBnkYWo9M8vLLbIGhfZgYwJ02pCzWcDcKCIHdRXNjmQdjZA/e0MgY5WmdG5VR1CDaOZbPSdvbWIBgYOZPf4G2ox8MR5NKijd5Z09lHV1S/58J0D2kiRcNabFu8/7Klr0EMt+F+OCgG7xpA9Zp3SLVnMBHDoXaBIzo6Ko4cXyeF9+g4cPGrq06YflPKLEtmAPqJ/Tt9O9D151PPuawK4vQDfnNujzaaGP4cWL3JIYIoVvuS9r00CKD/Z0t1tS5O5PoiVK8VkWmy+8dl041MyuwVN2t6gr5pUJICvC8OT/w6vWuBLrglPbC7E0CljsjkG0lnvDD4vepv2J8TncOUTXL4iB3Ffr8hTyKVjVNxgG+U/HqR73pp5qhZFIlcOutj8x2K5LpT8yu34nv5CH6ZdWeaVLPKiqkpR7PJh+AMhMSeb",
 };
 
 return {
@@ -143,5 +155,8 @@ return {
     -- our power with their own poles, the coal brought to one chest
     {name="IronLane", blueprint="electric-lane", resource="iron-ore", product="iron-plate", off=true},
     {name="CopperLane", blueprint="electric-lane", resource="copper-ore", product="copper-plate", off=true},
+    -- off: built by growth by name (GrowthTask.MALLS), once automation is
+    -- researched, not as a producer of gears for a goal (plan 4.9)
+    {name="Mall", blueprint="mall", off=true},
   },
 };

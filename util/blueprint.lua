@@ -31,11 +31,13 @@
      from the module; of those that do, the first gets fuel to start with.
      And the ingredients of an assembling machine that no inserter brings
      (slot "input"): the bot carries them. And a chest that nothing fills
-     but an inserter takes from (slot "chest"): the bot keeps it filled
-     with fuel, which goes on from there like any other item - the coal of
-     a smelting line, onto the belt the furnaces take from. Its `burns`
-     are the burners fed with fuel (no start fuel then: the chest starts
-     them).
+     but an inserter takes from (slot "chest"): the bot keeps it filled,
+     and what it holds goes on from there like any other item. It holds
+     what the assembling machines its inserters feed take and no building
+     of the module makes (the plates of a mall), else fuel - the coal of a
+     smelting line, onto the belt the furnaces take from. A fuel chest's
+     `burns` are the burners fed with fuel (no start fuel then: the chest
+     starts them).
   It also checks the layout (Blueprint.module's third result): errors make
   a blueprint useless as a module, warnings point at a weak layout.
 ]]
@@ -248,7 +250,8 @@ function Blueprint.module(spec)
     end
     local part = {prototype=prototype, kind=prototype.type, position=entity.position,
                   direction=entity.direction or defines.direction.north, belt_end=entity.type,
-                  recipe=prototype.type == "assembling-machine" and entity.recipe or nil};
+                  recipe=prototype.type == "assembling-machine" and entity.recipe or nil,
+                  bar=prototype.type == "container" and entity.bar or nil};
     part.tiles = Blueprint.footprint(prototype, part.position, part.direction);
     if(part.kind == "mining-drill") then
       part.mines = mining_area(prototype, part.position);
@@ -311,6 +314,9 @@ function Blueprint.module(spec)
     end
     if(part.recipe) then
       building.recipe = part.recipe; -- an assembling machine's, set when it is placed
+    end
+    if(part.bar) then
+      building.bar = part.bar; -- a chest's open slots (the rest behind its bar), set when it is placed
     end
     buildings[i] = building;
   end
@@ -420,16 +426,37 @@ function Blueprint.module(spec)
     end
   end
   -- a chest nothing fills that an inserter takes from: the bot keeps it
-  -- filled with fuel
-  local filled, fuel_chests = {}, {};
+  -- filled with what the assembling machines it feeds take and no building
+  -- here makes (one item a chest), else with fuel
+  local filled, stocked, fuel_chests = {}, {}, {}; -- stocked: chest index -> item
+  local made_here = {};
   for i, part in ipairs(parts) do
     if(part.kind == "mining-drill" and part.drops_into) then filled[part.drops_into] = true; end
     if(part.kind == "inserter" and part.to) then filled[part.to] = true; end
+    if(part.kind == "assembling-machine") then
+      for item in pairs(recipe_items(part.recipe) or {}) do made_here[item] = true; end
+    end
   end
   for i, part in ipairs(parts) do
     if(part.kind == "container" and taken_from[i] and not filled[i]) then
-      fuel_chests[i] = true;
-      add(receives, i, FUEL);
+      local wanted = {};
+      for j, other in ipairs(parts) do
+        local target = other.kind == "inserter" and other.from == i and other.to and parts[other.to];
+        if(target and target.kind == "assembling-machine") then
+          for item in pairs(select(2, recipe_items(target.recipe)) or {}) do
+            if(not made_here[item]) then wanted[item] = true; end
+          end
+        end
+      end
+      local items = {};
+      for item in pairs(wanted) do items[#items + 1] = item; end
+      table.sort(items);
+      if(#items > 1) then
+        errors[#errors + 1] = label(i) .. " would have to hold " .. names(wanted) .. ": one item a chest";
+      end
+      stocked[i] = items[1] or FUEL;
+      if(stocked[i] == FUEL) then fuel_chests[i] = true; end
+      add(receives, i, stocked[i]);
     end
   end
   local changed, rounds = true, 0;
@@ -472,7 +499,7 @@ function Blueprint.module(spec)
           outputs[#outputs + 1] = {building=i, type=product, slot="output"};
         end
       end
-    elseif(part.kind == "container" and not fuel_chests[i]) then
+    elseif(part.kind == "container" and not stocked[i]) then
       for item in pairs(items) do
         outputs[#outputs + 1] = {building=i, type=item, slot="output"};
       end
@@ -530,6 +557,8 @@ function Blueprint.module(spec)
       if(#burns == 0) then
         warnings[#warnings + 1] = label(i) .. ": its " .. FUEL .. " reaches no burner";
       end
+    elseif(stocked[i]) then
+      inputs[#inputs + 1] = {building=i, type=stocked[i], slot="chest", ongoing=true};
     end
     if(part.prototype.burner_prototype) then
       if(not fed[i]) then
