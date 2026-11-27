@@ -176,8 +176,11 @@ const ROCKET_PARTS = machine('rocket-silo', 'rocket_parts_required');
    - the burner set before power: Zaspar's 2.x guide (slide 10) puts 14
      drills on iron, 6 on copper, 4 on stone, 20 on coal and 20 stone
      furnaces; the 2.0.77 saves had 45-53 drills by minute 8;
-   - the "personal" assembling machines once automation is researched
-     (slide 12): 2 on gears, 2 on copper cable, the plates brought by hand.
+   - then slides 12-17, one phase after the other: the mini science (the
+     'personal' assemblers on gears and cable, red packs, two boilers),
+     the iron and copper half-lanes with their assemblers, coal by electric
+     drills, the mall's gears and inserters, the station up to 14 boilers,
+     iron up to two lanes.
   Half-lanes need no phase: the strategy builds one when a plate falls a
   lane short (D.METHODS.lane).
 */
@@ -199,15 +202,45 @@ const RECIPE_SETS = {
      'rocket-silo'],
    phases: [
     {name: 'набор горелок', units: [
-      {method: 'burner-drill', item: 'coal', count: 20},
+      // iron first: the drill the game starts with goes on iron, into the furnace it starts with
       {method: 'burner-drill', item: 'iron-ore', count: 14},
       {method: 'stone-furnace', item: 'iron-plate', count: 14},
+      {method: 'burner-drill', item: 'coal', count: 20},
       {method: 'burner-drill', item: 'copper-ore', count: 6},
       {method: 'stone-furnace', item: 'copper-plate', count: 6},
       {method: 'burner-drill', item: 'stone', count: 4}]},
-    {name: 'личные автоматы', after: 'automation', units: [
+    // slide 12: 7 assembling machines by the iron burners, 2 on gears and 2
+    // on cable 'personal', the rest on red packs; the station +2 boilers
+    {name: 'мини-наука', after: 'automation', units: [
       {method: 'assembler', item: 'iron-gear-wheel', count: 2},
-      {method: 'assembler', item: 'copper-cable', count: 2}]},
+      {method: 'assembler', item: 'copper-cable', count: 2},
+      {method: 'assembler', item: 'automation-science-pack', count: 3},
+      {method: 'steam', item: 'power', count: 2}]},
+    // slide 13: the first iron half-lane; assemblers on gears and belts;
+    // the station +5 boilers
+    {name: 'полуполоса железа', after: 'electric-mining-drill', units: [
+      {method: 'lane', item: 'iron-plate', count: 1},
+      {method: 'steam', item: 'power', count: 5},
+      {method: 'assembler', item: 'iron-gear-wheel', count: 2},
+      {method: 'assembler', item: 'transport-belt', count: 1}]},
+    // slide 14: the copper half-lane, 4 assemblers of cable and circuits after them
+    {name: 'схемы', after: 'electric-mining-drill', units: [
+      {method: 'lane', item: 'copper-plate', count: 1},
+      {method: 'assembler', item: 'copper-cable', count: 4},
+      {method: 'assembler', item: 'electronic-circuit', count: 3}]},
+    // slide 15: coal by electric drills for the smelting and the station,
+    // half a lane more of iron for the mall
+    {name: 'больше добычи', after: 'electric-mining-drill', units: [
+      {method: 'electric-drill', item: 'coal', count: 15},
+      {method: 'lane', item: 'iron-plate', count: 1}]},
+    // slide 16: the mall's gears and inserters; the station +12 engines
+    {name: 'молл 2', after: 'electric-mining-drill', units: [
+      {method: 'assembler', item: 'iron-gear-wheel', count: 2},
+      {method: 'assembler', item: 'inserter', count: 2},
+      {method: 'steam', item: 'power', count: 6}]},
+    // slide 17: iron up to two lanes
+    {name: 'больше железа', after: 'electric-mining-drill', units: [
+      {method: 'lane', item: 'iron-plate', count: 2}]},
    ],
   },
 };
@@ -254,14 +287,14 @@ const START_STOCK = {'iron-plate': 8, wood: 10, 'burner-mining-drill': 1, 'stone
   bot builds from the near edge inwards, as the real bot does (the nearest
   ore tile), and a patch is richest in its middle, so the first drills run
   dry first: a slot k of n holds owned x richness x (EDGE + (2 - 2 EDGE) k/(n-1)).
-  Everything the bot does away from the base costs the walk there and back.
+  The bot walks from where it is to where it acts next, by the base (the
+  map knows only distances from the base); the next building where it
+  stands is stepTiles away.
 */
 const MAP = {
   walkSpeed: 9,          // tiles a second (running speed 0.15 a tick)
   baseWalk: 8,           // tiles to a building of the base
-  roundMinutes: 5,       // a burner is refuelled and emptied about this often...
-  visitSeconds: 2,       // ...taking this long at it, besides the walk to its place
-  placeSeconds: 1,       // to place a building
+  stepTiles: 4,          // to the next building where the bot stands
   poleReach: 7,          // small poles (wire reach 7.5) a tile of line
   owned: {'burner-drill': 4, 'electric-drill': 9, pumpjack: 1},
   edge: 0.2,
@@ -282,6 +315,11 @@ const MAP = {
   },
   lake: [20, 90],        // the steam engines stand by the water
   trees: [5, 20],        // wood
+  // rocks near the start (the speedruns' first stone and coal): a huge rock
+  // takes 3 s of mining (6 s at the character's 0.5) for 24-50 stone and
+  // 24-50 coal, a big one 2 s (4 s) for 19-25 stone (decoratives.lua); half
+  // of each, a hop of about 10 tiles between them
+  rocks: {count: [8, 20], distance: [10, 50], seconds: 5 + 10 / 9, yield: {stone: (37 + 22) / 2, coal: 37 / 2}},
   // construction robots (--robots): a robot flies 0.06 tiles a tick (3.6 a
   // second, the speed researches left out) from the network's storage in
   // the base to the building and back, at least robotBase tiles each way,
@@ -303,5 +341,29 @@ const MAP = {
   robotMinutes: 20,      // robots and roboports wanted are made over this long (few assemblers of frames)
 };
 
+/*
+  Who plays (--player): how long what the character does by hand takes,
+  besides walking. A burner standing alone (sim.js service) is visited
+  when it has burnt the coal put into it or its output is full, whichever
+  comes first; the walk to a place is paid as often as its most pressing
+  burner asks.
+   - placeSeconds: to place a building
+   - visitSeconds: at a burner to refuel and empty it
+   - fuelLoad: coal put into a burner a visit (a burner drill burns 2.25 a
+     minute, a stone furnace 1.35)
+   - furnaceHolds: plates a stone furnace's output holds before it stands
+     (100 in the game)
+   - coalMinutes: how often drills on coal, feeding each other in a ring
+     (the bot's CoalRing4, the speedruns' pairs), are emptied
+   - powerMinutes: how often boilers fed by hand are refuelled
+  'bot' is the pace the model always had (every burner about every 5
+  minutes, 2 s at it); 'speedrun' is fitted to the 2.0.77 saves by
+  chain-model --compare.
+*/
+const PLAYERS = {
+  bot: {placeSeconds: 1, visitSeconds: 2, fuelLoad: 11, furnaceHolds: 100, coalMinutes: 5, powerMinutes: 5},
+  speedrun: {placeSeconds: 0.5, visitSeconds: 0.5, fuelLoad: 50, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5},
+};
+
 module.exports = {RECIPES, START_RECIPES, TECHS, HAND_MINE, ORES, METHODS, PREFER, START_STOCK, MAP, RECIPE_SETS,
-  SPEEDRUN_REFERENCE, OIL, FLUIDS, MACHINES, ROCKET_PARTS};
+  SPEEDRUN_REFERENCE, OIL, FLUIDS, MACHINES, ROCKET_PARTS, PLAYERS};

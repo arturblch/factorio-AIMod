@@ -39,6 +39,7 @@
 const D = require('./chain/data');
 const S = require('./chain/sim');
 const Strategy = require('./chain/strategy');
+const {modelValue, compareScore} = require('./chain/compare');
 
 function parse(argv) {
   const args = {goal: 'engine-unit:10', minutes: null, every: 10, quiet: false, vision: true, seeds: [1], options: {}};
@@ -61,6 +62,7 @@ function parse(argv) {
     else if (a === '--compare') args.compare = true;
     else if (a === '--recipes') args.options.recipes = value();
     else if (a === '--serial-craft') args.options.serialCraft = true;
+    else if (a === '--player') args.options.player = value();
     else { console.error('unknown argument ' + a); process.exit(2); }
   }
   // "research": research every technology, the run ends when it is done;
@@ -249,39 +251,20 @@ function sequenceText(world) {
   return rows.join('\n');
 }
 
-// The model's value of a speedrun checkpoint (D.SPEEDRUN_REFERENCE), or null.
-function modelValue(world, ref) {
-  const history = world.history || [];
-  const at = (minute) => history.find(h => h.t >= minute * 60 - 1e-9);
-  if (ref.count) {
-    const h = at(ref.minute);
-    return h ? h.units[ref.count] || 0 : null;
-  }
-  if (ref.rate) {
-    const a = at(ref.from), b = at(ref.to);
-    return a && b ? ((b.made[ref.rate] || 0) - (a.made[ref.rate] || 0)) / (ref.to - ref.from) : null;
-  }
-  if (ref.at === 'launch') return world.launchedAt ? world.launchedAt / 60 : null;
-  const [kind, what] = ref.at.split(':');
-  if (kind === 'build') {
-    const methods = what.split('|');
-    const b = (world.builds || []).find(x => methods.includes(x.method));
-    return b ? b.t / 60 : null;
-  }
-  const field = kind === 'research' ? 'packsUsed' : 'made';
-  const h = history.find(x => (x[field][what] || 0) > 0);
-  return h ? h.t / 60 : null;
-}
-
 // The run against the speedruns' saves (D.SPEEDRUN_REFERENCE).
 function compareText(world) {
-  const rows = ['', 'Сверка со спидранами (сохранения 2.0.77; минуты ±2):',
-    '  ' + pad('показатель', 40) + lpad('1:59', 8) + lpad('3:28', 8) + lpad('модель', 9)];
-  for (const ref of D.SPEEDRUN_REFERENCE) {
+  const rows = ['', 'Сверка со спидранами (сохранения 2.0.77; минуты ±2; ошибка — ln отношения к ближнему сохранению):',
+    '  ' + pad('показатель', 40) + lpad('1:59', 8) + lpad('3:28', 8) + lpad('модель', 9) + lpad('ошибка', 8)];
+  const score = compareScore(world);
+  D.SPEEDRUN_REFERENCE.forEach((ref, i) => {
     const v = modelValue(world, ref);
     const f = (x) => x === null || x === undefined ? '—' : num(x, ref.rate || ref.count ? 0 : 1);
-    rows.push('  ' + pad(ref.name, 40) + lpad(f(ref.values[0]), 8) + lpad(f(ref.values[1]), 8) + lpad(f(v), 9));
-  }
+    rows.push('  ' + pad(ref.name, 40) + lpad(f(ref.values[0]), 8) + lpad(f(ref.values[1]), 8) + lpad(f(v), 9) +
+      lpad(num(score.rows[i], 2), 8));
+  });
+  const early = compareScore(world, 30);
+  rows.push('  ошибка сверки: до 30-й мин ' + num(early.score, 2) + ' (' + early.n + ' точек), вся ' + num(score.score, 2) +
+    ' (' + score.n + ')');
   return rows.join('\n');
 }
 
@@ -415,7 +398,8 @@ function main() {
       if (args.sequence) console.log(sequenceText(r.world));
       if (args.compare) console.log(compareText(r.world));
     } else {
-      console.log('карта ' + lpad(seed, 4) + ': ' + line.text + '; бот: ' + timeText(r.botTime) + ' (' + r.ms + ' мс)');
+      const cmp = args.compare ? '; сверка ' + num(compareScore(r.world, 30).score, 2) + ' / ' + num(compareScore(r.world).score, 2) : '';
+      console.log('карта ' + lpad(seed, 4) + ': ' + line.text + '; бот: ' + timeText(r.botTime) + cmp + ' (' + r.ms + ' мс)');
     }
   }
   if (!single) {
@@ -428,6 +412,10 @@ function main() {
     }
     console.log('\nвсего ' + results.length + ' карт: вехи ' + reached + ' из ' + results.length * (road.length + 1) +
       ' (' + num(sum) + ' мин), вложено ' + num(invested, 0) + '/мин; бот: ' + timeText(time));
+    if (args.compare) {
+      const mean = (upTo) => results.reduce((a, r) => a + compareScore(r.world, upTo).score, 0) / results.length;
+      console.log('ошибка сверки со спидранами (среднее по картам): до 30-й мин ' + num(mean(30), 2) + ', вся ' + num(mean(), 2));
+    }
   }
   if (args.check && results.some(r => r.goalMet === null)) {
     console.log('ПРОВАЛ: цель не достигнута за ' + args.minutes + ' мин на картах ' +

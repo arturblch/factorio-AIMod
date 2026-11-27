@@ -265,7 +265,7 @@ function solve(world, spec, o) {
     let seconds = 0;
     for (const d of plan.deficits) {
       seconds += d.add * (D.MAP.baseWalk * 2 / D.MAP.walkSpeed +
-        D.MAP.placeSeconds * Object.values(d.cost).reduce((a, b) => a + b, 0));
+        D.PLAYERS[o.player || 'bot'].placeSeconds * Object.values(d.cost).reduce((a, b) => a + b, 0));
     }
     const window = Math.max(o.buildWindow, seconds / 60);
     for (const d of plan.deficits) {
@@ -660,6 +660,9 @@ function phaseDeficits(world) {
   const result = [];
   for (const phase of set ? set.phases : []) {
     if (phase.after && !world.researched.has(phase.after)) continue;
+    // one phase after the other, as in the speedruns: the next once this
+    // one stands in full (what can't be built yet doesn't hold it up)
+    if (result.length > 0) break;
     for (const u of phase.units) {
       if (!S.methodUsable(u.method, u.item, i => world.unlocked.has(i))) continue;
       // built once, as in the speedruns: what is picked up later stays so
@@ -671,11 +674,14 @@ function phaseDeficits(world) {
       }
     }
   }
-  // the set grows evenly: the unit furthest behind its count first (the
-  // list order on a tie), and none more than a quarter ahead of it - else
-  // the furnaces, stone only, all stand before a drill has the plates
+  // the set grows evenly: none more than a quarter ahead of the unit
+  // furthest behind its count (else the furnaces, stone only, all stand
+  // before a drill has the plates); among those, what goes where the bot
+  // stands first - a batch a trip, as the speedrunners build -, then the
+  // furthest behind (the list order on a tie)
   const lowest = Math.min(...result.map(d => d.share));
-  return result.filter(d => d.share <= lowest + 0.25).sort((a, b) => a.share - b.share);
+  const here = (d) => { const w = S.placement(world, d.method, d.item); return w && w.loc === (world.bot.at || 'base') ? 0 : 1; };
+  return result.filter(d => d.share <= lowest + 0.25).sort((a, b) => here(a) - here(b) || a.share - b.share);
 }
 
 function stageName(stage) {

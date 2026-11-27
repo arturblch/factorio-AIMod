@@ -9,8 +9,9 @@
   The bot's time is the scarce thing, as in the game. Everything it does
   away from the base costs the walk there and back (D.MAP.walkSpeed): a
   drill on a far patch, hand-mining, the steam engines by the lake. Every
-  burner standing alone is visited about every D.MAP.roundMinutes to be
-  refuelled and emptied: visitSeconds at it plus the walk to its place.
+  burner standing alone is visited when it has burnt its coal or its output
+  is full (visitMinutes, D.PLAYERS): visitSeconds at it plus the walk to its
+  place. The bot walks from where it stands to where it acts next (travel).
 
   Patches run dry: a drill owns a few tiles of its patch, the bot builds
   from the near edge inwards and the middle is richest, so the first
@@ -158,7 +159,22 @@ function makeMap(seed) {
   const lake = Math.round(between(D.MAP.lake)), trees = Math.round(between(D.MAP.trees));
   // drawn after the lake and trees, so the maps of the ores stay as they were
   Object.keys(D.MAP.patches).filter(r => !D.ORES.includes(r)).forEach(add);
-  return {seed, patches, lake, trees, lakeConnected: false};
+  const rocks = {left: Math.round(between(D.MAP.rocks.count)), distance: Math.round(between(D.MAP.rocks.distance))};
+  return {seed, patches, lake, trees, rocks, lakeConnected: false};
+}
+
+// rocks it takes to mine `n` of `item` by hand from the rocks still
+// standing (`left`, the map's by default), 0 when they give none of it
+function rocksFor(world, item, n, left = world.map.rocks.left) {
+  const y = D.MAP.rocks.yield[item];
+  return y && left > 0 ? Math.min(left, Math.ceil(n / y - 1e-9)) : 0;
+}
+
+// what `k` rocks give: {item = n}
+function rockYield(k) {
+  const out = {};
+  for (const item in D.MAP.rocks.yield) out[item] = k * D.MAP.rocks.yield[item];
+  return out;
 }
 
 function patch(world, id) { return world.map.patches.find(p => p.id === id); }
@@ -167,11 +183,35 @@ function distance(world, loc) {
   if (loc === 'base') return D.MAP.baseWalk;
   if (loc === 'lake') return world.map.lake;
   if (loc === 'trees') return world.map.trees;
+  if (loc === 'rocks') return world.map.rocks.distance;
   const p = patch(world, loc);
   return p ? p.distance : D.MAP.baseWalk;
 }
 
 function walk(world, loc) { return 2 * distance(world, loc) / D.MAP.walkSpeed; }
+
+// The seconds from where the bot stands to `loc` (by the base, or a few
+// steps where it is); the bot is there afterwards.
+function travel(world, loc) {
+  const from = world.bot.at || 'base';
+  world.bot.at = loc;
+  if (from === loc) return D.MAP.stepTiles / D.MAP.walkSpeed;
+  return (distance(world, from) + distance(world, loc)) / D.MAP.walkSpeed;
+}
+
+// how the character does things by hand (D.PLAYERS, --player)
+function player(world) { return D.PLAYERS[(world && world.options && world.options.player) || 'bot']; }
+
+// minutes between the visits a burner standing alone asks for (D.PLAYERS)
+function visitMinutes(world, u) {
+  const P = player(world);
+  const m = D.METHODS[u.method];
+  if (m.kind === 'power') return P.powerMinutes;
+  if (m.kind === 'mine' && u.item === 'coal') return P.coalMinutes;
+  let every = m.coal > 0 ? P.fuelLoad / m.coal : Infinity;
+  if (m.kind === 'smelt') every = Math.min(every, P.furnaceHolds / unitRate(u.method, u.item));
+  return every;
+}
 
 // where the bot mines `item` by hand: the nearest patch of it, the trees
 function handSource(world, item) {
@@ -205,6 +245,13 @@ function placement(world, method, item) {
   if (m.kind === 'power') {
     const extra = world.map.lakeConnected ? {} : {'small-electric-pole': Math.ceil(world.map.lake / D.MAP.poleReach)};
     return {loc: 'lake', extra, distance: world.map.lake};
+  }
+  // a burner furnace smelts by its drills, the drill dropping the ore into
+  // it: on the nearest patch of its ore
+  const smelted = laneOre(item);
+  if (m.kind === 'smelt' && m.serviced && smelted) {
+    const p = world.map.patches.filter(x => x.resource === smelted).sort((x, y) => x.distance - y.distance)[0];
+    if (p) return {loc: p.id, extra: {}, distance: p.distance};
   }
   if (m.kind !== 'mine' && m.kind !== 'lane') return {loc: 'base', extra: {}, distance: D.MAP.baseWalk};
   // water: an offshore pump by the lake, a pipe to the base
@@ -340,11 +387,19 @@ function stepBase(world, dt) {
   const satisfaction = kw > 0 ? Math.min(1, capacity * fueled / kw) : 1;
   world.power = {mw: kw / 1000, capacity: capacity * fueled / 1000, satisfaction};
 
-  // service: a round to every place with burners standing alone
+  // service: every burner standing alone when it asks (visitMinutes), the
+  // walk to its place as often as the most pressing one there
+  const P = player(world);
   const at = {};
-  for (const u of units) if (isServiced(world, u)) at[u.loc] = (at[u.loc] || 0) + u.count;
+  for (const u of units) {
+    if (!isServiced(world, u)) continue;
+    const every = visitMinutes(world, u);
+    const a = at[u.loc] = at[u.loc] || {every: Infinity, visits: 0};
+    a.every = Math.min(a.every, every);
+    a.visits += u.count * P.visitSeconds / every;
+  }
   let seconds = 0;
-  for (const loc in at) seconds += (walk(world, loc) + at[loc] * D.MAP.visitSeconds) / D.MAP.roundMinutes;
+  for (const loc in at) seconds += walk(world, loc) / at[loc].every + at[loc].visits;
   const service = seconds / 60;
   const serviceFactor = service > 1 - MIN_FREE ? (1 - MIN_FREE) / service : 1;
   world.service = Math.min(service, 1 - MIN_FREE);
@@ -543,12 +598,29 @@ function stepBase(world, dt) {
 function craftPlan(world, need, make) {
   const avail = {...world.stock};
   // seconds: craft (the craft queue) + mine (walks to the ore and mining)
-  const plan = {seconds: 0, craft: 0, mine: 0, consume: {}, crafted: {}, mined: {}, leftover: {}};
+  const plan = {seconds: 0, craft: 0, mine: 0, consume: {}, crafted: {}, mined: {}, leftover: {}, rocks: 0};
   const inc = (map, item, n) => { map[item] = (map[item] || 0) + n; };
   function get(item, n, fresh) {
     const use = fresh ? 0 : Math.min(Math.max(0, avail[item] || 0), n);
     if (use > 0) { avail[item] -= use; inc(plan.consume, item, use); n -= use; }
     if (n <= 1e-9) return true;
+    // rocks first while they stand: stone and coal together, many times
+    // faster than the ore (what the plan doesn't take goes to the stock)
+    const k = rocksFor(world, item, n, world.map.rocks.left - plan.rocks);
+    if (k > 0) {
+      if (plan.rocks === 0) plan.mine += walk(world, 'rocks');
+      plan.rocks += k;
+      plan.mine += k * D.MAP.rocks.seconds;
+      const got = rockYield(k);
+      for (const r in got) {
+        inc(plan.mined, r, got[r]);
+        const kept = r === item ? Math.min(n, got[r]) : 0;
+        if (got[r] > kept) inc(plan.leftover, r, got[r] - kept);
+      }
+      n -= Math.min(n, got[item]);
+      plan.seconds = plan.craft + plan.mine;
+      if (n <= 1e-9) return true;
+    }
     if (D.HAND_MINE[item]) {
       // a trip to the ore brings back a batch; what is left goes to the stock
       if (!plan.mined[item]) plan.mine += walk(world, handSource(world, item));
@@ -605,7 +677,7 @@ function start(world, action) {
       return;
     }
     if (action.type === 'place') {
-      const body = walk(world, action.loc) + D.MAP.placeSeconds * buildingCount(action);
+      const body = travel(world, action.loc) + player(world).placeSeconds * buildingCount(action);
       // the craft queue works while the character walks, mines and places
       action.seconds = parallel ? Math.max(action.plan.craft + queueLeft(world), action.plan.mine + body)
         : action.plan.seconds + body;
@@ -618,9 +690,12 @@ function start(world, action) {
     }
   }
   if (action.type === 'mine') {
-    action.seconds = walk(world, handSource(world, action.item)) + action.n / D.HAND_MINE[action.item];
+    // from the rocks while they stand (stone and coal)
+    action.rocks = rocksFor(world, action.item, action.n);
+    action.seconds = action.rocks > 0 ? travel(world, 'rocks') + action.rocks * D.MAP.rocks.seconds
+      : travel(world, handSource(world, action.item)) + action.n / D.HAND_MINE[action.item];
   }
-  if (action.type === 'remove') action.seconds = walk(world, world.units[action.key].loc) + D.MAP.placeSeconds;
+  if (action.type === 'remove') action.seconds = travel(world, world.units[action.key].loc) + player(world).placeSeconds;
   action.left = Math.max(0.5, action.seconds || 0);
   world.bot.action = action;
 }
@@ -689,6 +764,7 @@ function finish(world, action) {
   if (action.type === 'ghost') return;
   if (action.plan) {
     for (const item in action.plan.mined) world.made[item] = (world.made[item] || 0) + action.plan.mined[item];
+    if (action.plan.rocks) world.map.rocks.left = Math.max(0, world.map.rocks.left - action.plan.rocks);
     for (const item in action.plan.crafted) world.made[item] = (world.made[item] || 0) + action.plan.crafted[item];
     for (const item in action.plan.leftover) add(item, action.plan.leftover[item]);
   }
@@ -696,7 +772,11 @@ function finish(world, action) {
     add(action.item, action.n);
     world.handMade[action.item] = (world.handMade[action.item] || 0) + action.n;
   }
-  if (action.type === 'mine') { add(action.item, action.n); world.made[action.item] = (world.made[action.item] || 0) + action.n; }
+  if (action.type === 'mine') {
+    const got = action.rocks > 0 ? rockYield(action.rocks) : {[action.item]: action.n};
+    if (action.rocks > 0) world.map.rocks.left = Math.max(0, world.map.rocks.left - action.rocks);
+    for (const item in got) { add(item, got[item]); world.made[item] = (world.made[item] || 0) + got[item]; }
+  }
   if (action.type === 'place') {
     const key = unitKey(action.method, action.item, action.loc);
     const u = world.units[key] = world.units[key] ||
@@ -860,5 +940,5 @@ function invested(world) {
   return {total, by: raw};
 }
 
-module.exports = {robotsReady, covered, pendingUnits, rname, laneOre, depth, techFor, unitRate, isServiced, methodUsable, rawCost, makeMap, distance, walk, placement,
+module.exports = {travel, player, visitMinutes, robotsReady, covered, pendingUnits, rname, laneOre, depth, techFor, unitRate, isServiced, methodUsable, rawCost, makeMap, distance, walk, placement,
   newWorld, event, unitKey, craftPlan, start, run, clone, invested, queueLeft};
