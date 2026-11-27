@@ -31,6 +31,8 @@
                instead of walking there (0: none)
    --map       a speedrun's own map (zaspar | derek, from its save: tools/chain/runmap.js) instead of
                one made from the seed; the bot walks straight between its places
+   --at        start where the speedrun of --against stood at this minute (tools/chain/fromrun.js:
+               its build order's phases standing by then, research, stock), --minutes more
    --teleport  a cheat: every walk of the bot is free (what walking costs)
    --serial-craft  the bot waits for its hand-crafts (the real bot's CraftRecipeTask) instead of
                walking and building while the craft queue works, as the game allows
@@ -44,6 +46,7 @@ const S = require('./chain/sim');
 const Strategy = require('./chain/strategy');
 const {modelValue, compareScore, runScore, RUNS, loadRun} = require('./chain/compare');
 const {runMap} = require('./chain/runmap');
+const {startFromRun} = require('./chain/fromrun');
 
 function parse(argv) {
   const args = {goal: 'engine-unit:10', minutes: null, every: 10, quiet: false, vision: true, seeds: [1], options: {}};
@@ -70,6 +73,7 @@ function parse(argv) {
     else if (a === '--player') args.options.player = value();
     else if (a === '--teleport') args.options.teleport = true;
     else if (a === '--map') args.map = value();
+    else if (a === '--at') args.at = Number(value());
     else { console.error('unknown argument ' + a); process.exit(2); }
   }
   // "research": research every technology, the run ends when it is done;
@@ -346,6 +350,7 @@ function runSeed(args, options, road, seed, verbose) {
     if (verbose && !args.quiet) console.log(clock(e.t) + '  ' + e.text);
   }});
   world.options = options;
+  if (args.at) startFromRun(world, args.against || args.map, args.at, options.recipes);
   if (verbose) console.log(mapText(world) + '\n');
   let last = {}, lastIdle = {};
   const snapshot = (w) => {

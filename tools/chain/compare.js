@@ -145,7 +145,7 @@ function runPoints(name) {
     if (to > end) continue;
     const run = (sum(d.made[item], to / 2) - sum(d.made[item], from / 2)) / (to - from);
     if (run <= 0) continue;
-    points.push({name: item + '/мин, ' + from + '–' + to + '-я мин', minute: to, kind: 'rate', run, model: (w) => {
+    points.push({name: item + '/мин, ' + from + '–' + to + '-я мин', minute: to, from, kind: 'rate', run, model: (w) => {
       const a = history(w, from), b = history(w, to);
       return a && b ? ((b.made[item] || 0) - (a.made[item] || 0)) / (to - from) : null;
     }});
@@ -171,12 +171,14 @@ function pointError(p, v) {
   return Math.min(PENALTY, Math.abs(Math.log(v / p.run)));
 }
 
-// {score, n, rows: [{point, value, error}]} over the points up to `upTo`
+// {score, n, rows: [{point, value, error}]} over the points up to `upTo`;
+// a world started from the run (fromrun.js) only after its start
 function runScore(world, name, upTo = Infinity) {
   let sum = 0, n = 0;
   const rows = [];
+  const after = world.startedAt || 0;
   for (const p of runPoints(name)) {
-    if (p.minute > upTo) continue;
+    if (p.minute > upTo || p.minute <= after || (p.from !== undefined && p.from < after)) continue;
     const value = p.model(world);
     const error = pointError(p, value);
     rows.push({point: p, value, error});

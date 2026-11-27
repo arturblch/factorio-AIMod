@@ -626,14 +626,19 @@ function stepBase(world, dt) {
   item can be had none of these ways (plates: only furnaces make them).
   With `make` the items of `need` are crafted anew, not taken from the stock.
 */
-function craftPlan(world, need, make) {
+function craftPlan(world, need, make, incoming) {
   const avail = {...world.stock};
+  const later = {...(incoming || {})};
   // seconds: craft (the craft queue) + mine (walks to the ore and mining)
-  const plan = {seconds: 0, craft: 0, mine: 0, consume: {}, crafted: {}, mined: {}, leftover: {}, rocks: 0};
+  const plan = {seconds: 0, craft: 0, mine: 0, consume: {}, crafted: {}, mined: {}, leftover: {}, rocks: 0, later: {}};
   const inc = (map, item, n) => { map[item] = (map[item] || 0) + n; };
   function get(item, n, fresh) {
     const use = fresh ? 0 : Math.min(Math.max(0, avail[item] || 0), n);
     if (use > 0) { avail[item] -= use; inc(plan.consume, item, use); n -= use; }
+    if (n <= 1e-9) return true;
+    // what the assemblers will have made by the time it is needed (buildPlan)
+    const due = fresh ? 0 : Math.min(Math.max(0, later[item] || 0), n);
+    if (due > 0) { later[item] -= due; inc(plan.later, item, due); n -= due; }
     if (n <= 1e-9) return true;
     // rocks first while they stand: stone and coal together, many times
     // faster than the ore (what the plan doesn't take goes to the stock)
@@ -828,6 +833,13 @@ function finish(world, action) {
     if (action.plan.rocks) world.map.rocks.left = Math.max(0, world.map.rocks.left - action.plan.rocks);
     for (const item in action.plan.crafted) world.made[item] = (world.made[item] || 0) + action.plan.crafted[item];
     for (const item in action.plan.leftover) add(item, action.plan.leftover[item]);
+    // what the assemblers made meanwhile goes in now
+    for (const item in action.plan.later || {}) {
+      const n = Math.min(Math.max(0, world.stock[item] || 0), action.plan.later[item]);
+      world.stock[item] = (world.stock[item] || 0) - n;
+      const f = world.botUse[item] = world.botUse[item] || {};
+      f.bot = (f.bot || 0) + n;
+    }
   }
   if (action.type === 'craft') {
     add(action.item, action.n);
@@ -915,6 +927,32 @@ function finish(world, action) {
     }
     if (action.why) event(world, 'снято: ' + action.key + ' (' + action.why + ')');
   }
+}
+
+/*
+  The plan of a build's crafts that counts on what the assemblers standing
+  make meanwhile (their capacity over what is used, while the crafts run):
+  the speedrunners' 'personal' assemblers of gears and cable feed the
+  hand-crafts of a half-lane as they go. Two refinements of the time.
+*/
+function buildPlan(world, need) {
+  let plan = craftPlan(world, need);
+  if (plan.fail) return plan;
+  const spare = {};
+  for (const u of Object.values(world.units)) {
+    if (u.count <= 0 || D.METHODS[u.method].kind !== 'craft') continue;
+    spare[u.item] = (spare[u.item] || 0) + u.count * unitRate(u.method, u.item);
+  }
+  for (const item in spare) spare[item] = Math.max(0, spare[item] - (world.used[item] || 0)) / 60;
+  for (let pass = 0; pass < 2; pass++) {
+    const T = plan.craft + queueLeft(world);
+    const incoming = {};
+    for (const item in spare) incoming[item] = spare[item] * T;
+    const next = craftPlan(world, need, false, incoming);
+    if (next.fail) break;
+    plan = next;
+  }
+  return plan;
 }
 
 // seconds of hand-crafting queued
@@ -1010,5 +1048,5 @@ function invested(world) {
   return {total, by: raw};
 }
 
-module.exports = {setPrecraft, travel, player, visitMinutes, robotsReady, covered, pendingUnits, rname, laneOre, depth, techFor, unitRate, isServiced, methodUsable, rawCost, makeMap, distance, walk, placement,
-  newWorld, event, unitKey, craftPlan, start, run, clone, invested, queueLeft};
+module.exports = {buildPlan, setPrecraft, travel, player, visitMinutes, robotsReady, covered, pendingUnits, rname, laneOre, depth, techFor, unitRate, isServiced, methodUsable, rawCost, makeMap, distance, walk, placement,
+  newWorld, event, unitKey, craftPlan, start, finish, complete, run, clone, invested, queueLeft};

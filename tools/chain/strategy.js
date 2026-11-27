@@ -598,9 +598,9 @@ function builds(world, plan, limit) {
       let roboport = robots && !byRobots;
       const cost = {...D.METHODS[method].cost};
       for (const item in where.extra) cost[item] = (cost[item] || 0) + where.extra[item];
-      let p = S.craftPlan(world, roboport ? {...cost, roboport: 1} : cost);
+      let p = S.buildPlan(world, roboport ? {...cost, roboport: 1} : cost);
       // no roboport to be had yet: by hand without it
-      if (roboport && p.fail) { roboport = false; p = S.craftPlan(world, cost); }
+      if (roboport && p.fail) { roboport = false; p = S.buildPlan(world, cost); }
       // ore to mine by hand: the bot goes itself
       if (byRobots && p.mine > 0) byRobots = false;
       if (p.fail) {
