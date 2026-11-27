@@ -1,0 +1,278 @@
+'use strict';
+/*
+  Data of the chain model (tools/chain-model.js).
+
+  Recipes, technologies and the numbers of the machines come from the game
+  itself: tools/chain/factorio-2.1.json, made by tools/chain/import.js from
+  `factorio --dump-data` of Steam Factorio 2.1.24, base only - the whole
+  tree, from the burner drill to the rocket silo. What is written here by
+  hand: the methods (a building with what hooks it up: inserters, belts,
+  pipes, a pole), the map, the speedruns' build orders and checkpoints.
+  Simplified on purpose: one common stock (items and fluids) instead of
+  belts, chests, pipes and tanks.
+*/
+const GAME = require('./factorio-2.1.json');
+
+// Where one item has several recipes, the one the model makes it with.
+// The oil products are made together (strategy.js oilBlock): advanced oil
+// processing and cracking, or basic oil processing before it.
+const RECIPE_CHOICE = {
+  'solid-fuel': 'solid-fuel-from-light-oil',
+  'heavy-oil': 'advanced-oil-processing',
+  'light-oil': 'advanced-oil-processing',
+  'petroleum-gas': 'advanced-oil-processing',
+};
+const OIL = ['heavy-oil', 'light-oil', 'petroleum-gas'];
+
+/*
+  RECIPES: by recipe name, and by product for every product a recipe of
+  another name makes (RECIPE_CHOICE first). {name, time, ingredients:
+  {item = n}, products: {item = n}, results: n of the main product (1 for a
+  recipe of several products), main, category, fluids: Set}.
+*/
+const RECIPES = {};
+const FLUIDS = new Set();
+function shape(name, r) {
+  const ingredients = {}, products = {}, fluids = new Set();
+  for (const x of r.ingredients) { ingredients[x.name] = (ingredients[x.name] || 0) + x.amount; if (x.fluid) fluids.add(x.name); }
+  for (const x of r.results) { products[x.name] = (products[x.name] || 0) + x.amount; if (x.fluid) fluids.add(x.name); }
+  for (const f of fluids) FLUIDS.add(f);
+  const main = r.main || (r.results.length === 1 ? r.results[0].name : null);
+  return {name, time: r.time, ingredients, products, results: main ? products[main] : 1, main, category: r.category, fluids};
+}
+for (const name in GAME.recipes) RECIPES[name] = shape(name, GAME.recipes[name]);
+for (const item in RECIPE_CHOICE) RECIPES[item] = RECIPES[RECIPE_CHOICE[item]];
+for (const name in GAME.recipes) {
+  const r = RECIPES[name];
+  if (r.main && !RECIPES[r.main]) RECIPES[r.main] = r;
+}
+FLUIDS.add('water');
+FLUIDS.add('crude-oil');
+
+// enabled at the start of a game (recipe names)
+const START_RECIPES = Object.keys(GAME.recipes).filter(n => GAME.recipes[n].enabled);
+
+/*
+  TECHS: {prerequisites, unlocks: [recipe], trigger: {item, count} | {mine:
+  [entity]} | none, count, time, packs: {pack = n}} - every technology but
+  the infinite ones and those a rocket launch triggers (space science).
+*/
+const TECHS = {};
+for (const name in GAME.technologies) {
+  const t = GAME.technologies[name];
+  if (t.infinite || (t.trigger && t.trigger.other)) continue;
+  TECHS[name] = t;
+}
+for (const name in TECHS) TECHS[name].prerequisites = TECHS[name].prerequisites.filter(p => TECHS[p]);
+
+const MACHINES = GAME.machines;
+const machine = (name, field) => MACHINES[name][field];
+// coal a minute a burner of `kw` burns (4 MJ a coal)
+const coal = (kw) => kw * 60 / 4000;
+const INSERTER_KW = 13.2;
+
+// what the character mines by hand, a second (mining time 1 at hand speed
+// 0.5; a tree gives 4 wood, walking between trees included)
+const HAND_MINE = {'iron-ore': 0.5, 'copper-ore': 0.5, coal: 0.5, stone: 0.5, wood: 1};
+// what drills mine (wood only by hand; crude oil by pumpjacks, water by pumps)
+const ORES = ['iron-ore', 'copper-ore', 'coal', 'stone'];
+
+/*
+  Methods: how an item gets made, by a building and what hooks it up.
+   - kind: mine (an ore, crude oil, water), smelt, craft, research (labs), power (steam)
+   - speed: mining speed (ore a second) or crafting speed; rate: a minute, for pumps
+   - resources: what a mining method mines (default ORES)
+   - coal: coal a minute at full work (burners; 4 MJ a coal)
+   - kw: electricity at full work, inserters included (13.2 kW each)
+   - serviced: the bot refuels it and empties it (a burner standing alone)
+   - needs: recipes that must be unlocked besides the building's
+   - cost: what one unit takes to build; hook: what hooks a far patch up (a
+     tile of it a tile of distance)
+  Speeds and energy are the game's (MACHINES); the hook-ups are guesses.
+*/
+const assembler = (building, inserters) => ({kind: 'craft', building, speed: machine(building, 'crafting_speed'),
+  kw: machine(building, 'energy_usage') + inserters * INSERTER_KW, categories: machine(building, 'crafting_categories'),
+  needs: ['inserter', 'small-electric-pole'],
+  cost: {[building]: 1, inserter: inserters, 'small-electric-pole': 1}});
+const METHODS = {
+  'burner-drill': {kind: 'mine', building: 'burner-mining-drill', speed: machine('burner-mining-drill', 'mining_speed'),
+    coal: coal(machine('burner-mining-drill', 'energy_usage')), serviced: true, cost: {'burner-mining-drill': 1}},
+  'electric-drill': {kind: 'mine', building: 'electric-mining-drill', speed: machine('electric-mining-drill', 'mining_speed'),
+    kw: machine('electric-mining-drill', 'energy_usage'), needs: ['small-electric-pole'],
+    cost: {'electric-mining-drill': 1, 'transport-belt': 2, 'small-electric-pole': 1}, hook: 'transport-belt'},
+  // a pumpjack on a well: 10 crude oil a second at 100 % yield (D.MAP.oilYield)
+  'pumpjack': {kind: 'mine', building: 'pumpjack', resources: ['crude-oil'], kw: machine('pumpjack', 'energy_usage'),
+    needs: ['small-electric-pole'], cost: {pumpjack: 1, pipe: 5, 'small-electric-pole': 1}, hook: 'pipe'},
+  // an offshore pump: 1200 water a second, no power
+  'water-pump': {kind: 'mine', building: 'offshore-pump', resources: ['water'],
+    rate: machine('offshore-pump', 'pumping_speed') * 60 * 60, cost: {'offshore-pump': 1, pipe: 10}},
+  'stone-furnace': {kind: 'smelt', building: 'stone-furnace', speed: machine('stone-furnace', 'crafting_speed'),
+    coal: coal(machine('stone-furnace', 'energy_usage')), serviced: true, cost: {'stone-furnace': 1}},
+  // on a belt with inserters, coal coming on the belt: no walks for the bot
+  'furnace-line': {kind: 'smelt', building: 'stone-furnace', speed: machine('stone-furnace', 'crafting_speed'),
+    coal: coal(machine('stone-furnace', 'energy_usage')), kw: 2 * INSERTER_KW, needs: ['inserter', 'small-electric-pole'],
+    cost: {'stone-furnace': 1, inserter: 2, 'transport-belt': 2, 'small-electric-pole': 1}},
+  'steel-furnace-line': {kind: 'smelt', building: 'steel-furnace', speed: machine('steel-furnace', 'crafting_speed'),
+    coal: coal(machine('steel-furnace', 'energy_usage')), kw: 2 * INSERTER_KW, needs: ['inserter', 'small-electric-pole'],
+    cost: {'steel-furnace': 1, inserter: 2, 'transport-belt': 2, 'small-electric-pole': 1}},
+  'electric-furnace-line': {kind: 'smelt', building: 'electric-furnace', speed: machine('electric-furnace', 'crafting_speed'),
+    kw: machine('electric-furnace', 'energy_usage') + 2 * INSERTER_KW, needs: ['inserter', 'small-electric-pole'],
+    cost: {'electric-furnace': 1, inserter: 2, 'transport-belt': 2, 'small-electric-pole': 1}},
+  'assembler': assembler('assembling-machine-1', 2),
+  'assembler-2': assembler('assembling-machine-2', 2),
+  'assembler-3': assembler('assembling-machine-3', 2),
+  'chem-plant': {...assembler('chemical-plant', 1), cost: {'chemical-plant': 1, inserter: 1, pipe: 5, 'small-electric-pole': 1}},
+  'refinery': {...assembler('oil-refinery', 0), cost: {'oil-refinery': 1, pipe: 10, 'small-electric-pole': 1}},
+  'silo': {...assembler('rocket-silo', 6), cost: {'rocket-silo': 1, inserter: 6, 'small-electric-pole': 2}},
+  'hand': {kind: 'craft', hand: true, categories: ['crafting']},
+  'lab': {kind: 'research', building: 'lab', speed: machine('lab', 'researching_speed'),
+    kw: machine('lab', 'energy_usage') + INSERTER_KW, needs: ['inserter', 'small-electric-pole'],
+    cost: {lab: 1, inserter: 1, 'small-electric-pole': 1}},
+  // a boiler (1.8 MW) and the two engines it feeds: 27 coal a minute at
+  // full load; the bot feeds the boiler until an inserter can
+  'steam': {kind: 'power', building: 'steam-engine', mw: 1.8, coal: coal(1800), needs: ['boiler', 'offshore-pump', 'small-electric-pole'],
+    cost: {boiler: 1, 'steam-engine': 2, 'offshore-pump': 1, pipe: 5, 'small-electric-pole': 1}},
+};
+
+/*
+  The speedruns' half-lane (Zaspar's 2.x guide, slides 13-15; the 2.0.77
+  saves put 15-16 electric drills down at 12-16 minutes): 15 electric drills
+  onto one side of a belt, 24 stone furnaces taking from it, coal from a
+  chest the bot fills about every 50 minutes (1600 coal). It smelts on its
+  patch: plates straight from the ore, 450 a minute (15 x 30 ore, 24 x 18.75
+  plates). Counted as one unit that mines and smelts; 48 inserters, a belt
+  along the drills and the furnaces, poles.
+*/
+METHODS.lane = {kind: 'lane', building: 'electric-mining-drill', drills: 15, rate: 450, coal: 24 * 1.35,
+  kw: 15 * 90 + 48 * 13.2, needs: ['inserter', 'small-electric-pole', 'stone-furnace'], hook: 'transport-belt',
+  cost: {'electric-mining-drill': 15, 'stone-furnace': 24, inserter: 48, 'transport-belt': 60, 'small-electric-pole': 12}};
+
+// the method to use first, if it can be used (a lane only for a large
+// shortfall: strategy.js laneShare); a craft method only for the recipe
+// categories it makes
+const PREFER = {
+  mine: ['electric-drill', 'burner-drill', 'pumpjack', 'water-pump'],
+  smelt: ['lane', 'electric-furnace-line', 'steel-furnace-line', 'furnace-line', 'stone-furnace'],
+  craft: ['assembler-3', 'assembler-2', 'assembler', 'chem-plant', 'refinery', 'silo', 'hand'],
+};
+
+// the rocket: parts the silo builds before it launches
+const ROCKET_PARTS = machine('rocket-silo', 'rocket_parts_required');
+
+/*
+  Build orders of the speedruns, as data (--recipes speedrun): phases, each
+  built in full as soon as its condition holds (`after`: a technology
+  researched; none: from the start), before the strategy's own choice.
+   - the burner set before power: Zaspar's 2.x guide (slide 10) puts 14
+     drills on iron, 6 on copper, 4 on stone, 20 on coal and 20 stone
+     furnaces; the 2.0.77 saves had 45-53 drills by minute 8;
+   - the "personal" assembling machines once automation is researched
+     (slide 12): 2 on gears, 2 on copper cable, the plates brought by hand.
+  Half-lanes need no phase: the strategy builds one when a plate falls a
+  lane short (D.METHODS.lane).
+*/
+const RECIPE_SETS = {
+  speedrun: {
+   // the research queue of Zaspar's guide, slide by slide (11-48); names
+   // the game hasn't are left out; the rest after it in the order of TECHS
+   research: ['automation', 'electric-mining-drill', 'gun-turret', 'logistics', 'fast-inserter', 'steel-processing',
+     'logistic-science-pack', 'military', 'heavy-armor', 'radar', 'stone-wall', 'military-2',
+     'advanced-material-processing', 'automation-2', 'toolbelt', 'engine', 'logistics-2', 'automobilism',
+     'fluid-handling', 'oil-processing', 'military-science-pack', 'research-speed-1', 'research-speed-2',
+     'plastics', 'sulfur-processing', 'advanced-circuit', 'chemical-science-pack', 'modules', 'productivity-module',
+     'speed-module', 'battery', 'explosives', 'advanced-oil-processing', 'lubricant', 'electric-engine', 'robotics',
+     'construction-robotics', 'worker-robots-speed-1', 'worker-robots-speed-2', 'land-mine', 'mining-productivity-1',
+     'cliff-explosives', 'low-density-structure', 'processing-unit', 'railway', 'advanced-material-processing-2',
+     'production-science-pack', 'utility-science-pack', 'flammables', 'rocket-fuel', 'speed-module-2',
+     'productivity-module-2', 'concrete', 'circuit-network', 'electric-energy-distribution-1',
+     'electric-energy-accumulators', 'solar-energy', 'effect-transmission', 'productivity-module-3', 'speed-module-3',
+     'rocket-silo'],
+   phases: [
+    {name: 'набор горелок', units: [
+      {method: 'burner-drill', item: 'coal', count: 20},
+      {method: 'burner-drill', item: 'iron-ore', count: 14},
+      {method: 'stone-furnace', item: 'iron-plate', count: 14},
+      {method: 'burner-drill', item: 'copper-ore', count: 6},
+      {method: 'stone-furnace', item: 'copper-plate', count: 6},
+      {method: 'burner-drill', item: 'stone', count: 4}]},
+    {name: 'личные автоматы', after: 'automation', units: [
+      {method: 'assembler', item: 'iron-gear-wheel', count: 2},
+      {method: 'assembler', item: 'copper-cable', count: 2}]},
+   ],
+  },
+};
+
+/*
+  What the speedruns' saves show (PLAN.md, "Разбор сохранений спидрана
+  2.0.77": the force's statistics every 2 minutes, so minutes are +-2), for
+  chain-model --compare: [1:59 by Zaspar, 3:28 by DerekMacIntyre].
+   - at: the minute something first stood or was made
+   - count: how many stood at minute `minute`
+   - rate: plates a minute made between minutes `from` and `to`
+*/
+const SPEEDRUN_REFERENCE = [
+  {name: 'буров на угле к 8-й мин', count: 'burner-drill', minute: 8, values: [53, 45]},
+  {name: 'каменных печей к 8-й мин', count: 'stone-furnace', minute: 8, values: [24, 20]},
+  {name: 'станция (первый бойлер), мин', at: 'build:steam', values: [9, 9]},
+  {name: 'красные колбы в лабораториях, мин', at: 'research:automation-science-pack', values: [10, 10]},
+  {name: 'первые автоматы, мин', at: 'build:assembler', values: [11, 11]},
+  {name: 'первые электробуры, мин', at: 'build:electric-drill|lane', values: [13, 15]},
+  {name: 'бойлеров к 12-й мин', count: 'steam', minute: 12, values: [4, null]},
+  {name: 'бойлеров к 14-й мин', count: 'steam', minute: 14, values: [null, 3]},
+  {name: 'бойлеров к 18-й мин', count: 'steam', minute: 18, values: [8, null]},
+  {name: 'бойлеров к 20-й мин', count: 'steam', minute: 20, values: [null, 8]},
+  {name: 'бойлеров к 24-й мин', count: 'steam', minute: 24, values: [14, null]},
+  {name: 'железных пластин/мин, 10–20-я мин', rate: 'iron-plate', from: 10, to: 20, values: [570, 345]},
+  {name: 'железных пластин/мин, 20–30-я мин', rate: 'iron-plate', from: 20, to: 30, values: [1470, 531]},
+  {name: 'зелёные колбы, мин', at: 'made:logistic-science-pack', values: [36, 50]},
+  {name: 'стальные печи, мин', at: 'build:steel-furnace-line', values: [44, 68]},
+  {name: 'нефть (качалки), мин', at: 'build:pumpjack', values: [49, 73]},
+  {name: 'синие колбы, мин', at: 'made:chemical-science-pack', values: [64, 96]},
+  {name: 'фиолетовые колбы, мин', at: 'made:production-science-pack', values: [102, 166]},
+  {name: 'жёлтые колбы, мин', at: 'made:utility-science-pack', values: [108, 174]},
+  {name: 'ракетная шахта, мин', at: 'build:silo', values: [118, 206]},
+  {name: 'запуск ракеты, мин', at: 'launch', values: [118.5, 209.6]},
+];
+
+// the freeplay start (pistol and ammo left out)
+const START_STOCK = {'iron-plate': 8, wood: 10, 'burner-mining-drill': 1, 'stone-furnace': 1};
+
+/*
+  The map (tools/chain/sim.js makeMap): ore patches at distances from the
+  middle of the base, generated from a seed. A drill owns `owned` tiles of
+  its patch (a burner drill mines 2x2, electric drills stand 3 apart); the
+  bot builds from the near edge inwards, as the real bot does (the nearest
+  ore tile), and a patch is richest in its middle, so the first drills run
+  dry first: a slot k of n holds owned x richness x (EDGE + (2 - 2 EDGE) k/(n-1)).
+  Everything the bot does away from the base costs the walk there and back.
+*/
+const MAP = {
+  walkSpeed: 9,          // tiles a second (running speed 0.15 a tick)
+  baseWalk: 8,           // tiles to a building of the base
+  roundMinutes: 5,       // a burner is refuelled and emptied about this often...
+  visitSeconds: 2,       // ...taking this long at it, besides the walk to its place
+  placeSeconds: 1,       // to place a building
+  poleReach: 7,          // small poles (wire reach 7.5) a tile of line
+  owned: {'burner-drill': 4, 'electric-drill': 9, pumpjack: 1},
+  edge: 0.2,
+  // crude oil: a pumpjack a well, wells never run dry in the model; the
+  // yield of a well (Zaspar picks maps with ~1600 % on ~12 pumpjacks)
+  oilYield: 1.3,
+  patches: {
+    'iron-ore': [{count: 1, distance: [20, 60], tiles: [300, 600], richness: [400, 800]},
+                 {count: 3, distance: [150, 400], tiles: [600, 1500], richness: [600, 1200]}],
+    'copper-ore': [{count: 1, distance: [20, 70], tiles: [200, 500], richness: [400, 800]},
+                   {count: 3, distance: [150, 400], tiles: [500, 1200], richness: [600, 1200]}],
+    'coal': [{count: 1, distance: [15, 60], tiles: [150, 400], richness: [400, 800]},
+             {count: 3, distance: [150, 400], tiles: [400, 1000], richness: [600, 1200]}],
+    'stone': [{count: 1, distance: [20, 80], tiles: [80, 200], richness: [400, 800]},
+              {count: 2, distance: [150, 400], tiles: [300, 800], richness: [600, 1200]}],
+    // oil fields: `tiles` are wells
+    'crude-oil': [{count: 2, distance: [150, 400], tiles: [5, 9], richness: [1e12, 1e12]}],
+  },
+  lake: [20, 90],        // the steam engines stand by the water
+  trees: [5, 20],        // wood
+};
+
+module.exports = {RECIPES, START_RECIPES, TECHS, HAND_MINE, ORES, METHODS, PREFER, START_STOCK, MAP, RECIPE_SETS,
+  SPEEDRUN_REFERENCE, OIL, FLUIDS, MACHINES, ROCKET_PARTS};

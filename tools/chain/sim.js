@@ -1,0 +1,772 @@
+'use strict';
+/*
+  The world of the chain model: a map of ore patches, a base (units of
+  methods, one common stock, electricity, research) and the bot, stepped a
+  second at a time. It knows nothing of what to build: run() asks
+  `decide(world)` for the bot's next action whenever the bot is free
+  (tools/chain/strategy.js).
+
+  The bot's time is the scarce thing, as in the game. Everything it does
+  away from the base costs the walk there and back (D.MAP.walkSpeed): a
+  drill on a far patch, hand-mining, the steam engines by the lake. Every
+  burner standing alone is visited about every D.MAP.roundMinutes to be
+  refuelled and emptied: visitSeconds at it plus the walk to its place.
+
+  Patches run dry: a drill owns a few tiles of its patch, the bot builds
+  from the near edge inwards and the middle is richest, so the first
+  drills stop first (unit.dead) and must be picked up and placed again. A
+  patch an electric drill first stands on is hooked up: a belt and a pole
+  line to the base, as long as the patch is far.
+*/
+const D = require('./data');
+
+// a unit stops while the stock holds this many of its product per building
+// (a drill's output, a furnace's or an assembling machine's result slot,
+// and the chest after it): made but not used, it stays where it is
+const OUTPUT_CAP = {mine: 50, smelt: 100, craft: 100, lane: 500};
+const FLUID_CAP = 2000;       // of a fluid: the building's own tanks and a pipe
+// the recipe that makes solid fuel of each oil product (excess to the boilers)
+const SOLID_FUEL_FROM = {'petroleum-gas': 'solid-fuel-from-petroleum-gas', 'light-oil': 'solid-fuel-from-light-oil',
+  'heavy-oil': 'solid-fuel-from-heavy-oil'};
+const SOLID_FUEL_KEEP = 500;  // solid fuel kept for rocket fuel, not burnt
+const CRACKING = new Set(['heavy-oil-cracking', 'light-oil-cracking']);
+const CRACK_BUFFER = 500;     // of the oil cracking leaves for the other takers
+const MIN_FREE = 0.1;         // the bot never spends more than 90 % servicing
+const MINE_BATCH = 25;        // the least a trip to mine by hand brings back
+const COUNTED = ['iron-plate', 'copper-plate', 'stone'];  // what "invested" adds up
+
+// depth in the recipe tree: ores and wood 0, an item 1 + its deepest ingredient
+const DEPTH = {};
+function depth(item) {
+  if (DEPTH[item] !== undefined) return DEPTH[item];
+  const recipe = D.RECIPES[item];
+  let d = 0;
+  if (recipe) for (const ing in recipe.ingredients) d = Math.max(d, depth(ing) + 1);
+  DEPTH[item] = d;
+  return d;
+}
+
+// the name of the recipe `item` is made by (or `item`: a recipe's own name,
+// a building's), what world.unlocked holds
+function rname(item) {
+  const recipe = D.RECIPES[item];
+  return recipe ? recipe.name : item;
+}
+
+// the technology that unlocks the recipe of `name`, or null
+function techFor(name) {
+  const recipe = rname(name);
+  for (const tech in D.TECHS) if (D.TECHS[tech].unlocks.includes(recipe)) return tech;
+  return null;
+}
+
+// what a unit of `methodId` makes of `item` a minute at full work (research:
+// units of technology `item` a minute; power: MW; a recipe of several
+// products: its crafts)
+function unitRate(methodId, item) {
+  const m = D.METHODS[methodId];
+  if (m.kind === 'mine') {
+    if (m.rate) return m.rate;
+    if (item === 'crude-oil') return 600 * D.MAP.oilYield;
+    return m.speed * 60;
+  }
+  if (m.kind === 'lane') return m.rate;
+  if (m.kind === 'power') return m.mw;
+  if (m.kind === 'research') return m.speed * 60 / D.TECHS[item].time;
+  const recipe = D.RECIPES[item];
+  return m.speed * 60 / recipe.time * recipe.results;
+}
+
+function isServiced(world, unit) {
+  const m = D.METHODS[unit.method];
+  return m.serviced || (m.kind === 'power' && !world.unlocked.has('inserter'));
+}
+
+// Whether `methodId` can make `item` with the recipes `has` (a function).
+function methodUsable(methodId, item, has) {
+  const m = D.METHODS[methodId];
+  const power = has('steam-engine') && has('small-electric-pole');
+  if (m.kw && !power) return false;
+  if (m.building && !has(rname(m.building))) return false;
+  if (m.needs && !m.needs.every(n => has(rname(n)))) return false;
+  if (m.kind === 'mine') return (m.resources || D.ORES).includes(item);
+  if (m.kind === 'lane') return laneOre(item) !== null && has(rname(item));
+  if (m.kind === 'smelt' || m.kind === 'craft') {
+    const recipe = D.RECIPES[item];
+    if (!recipe || !has(recipe.name)) return false;
+    if (m.kind === 'smelt') return recipe.category === 'smelting';
+    return m.categories.includes(recipe.category);
+  }
+  return true;
+}
+
+// the ore a lane smelts into `item` where it is mined, or null
+function laneOre(item) {
+  const recipe = D.RECIPES[item];
+  if (!recipe || recipe.category !== 'smelting') return null;
+  const ings = Object.keys(recipe.ingredients);
+  return ings.length === 1 && D.ORES.includes(ings[0]) ? ings[0] : null;
+}
+
+// plates, stone, coal and wood that `n` of `item` take, down the recipes
+// (steel to iron plates, bricks to stone)
+const BASE = new Set(['iron-plate', 'copper-plate', 'stone', 'coal', 'wood', 'iron-ore', 'copper-ore', 'crude-oil',
+  'water', ...D.OIL]);
+function rawCost(item, n, into = {}) {
+  const recipe = D.RECIPES[item];
+  if (BASE.has(item) || !recipe) {
+    into[item] = (into[item] || 0) + n;
+    return into;
+  }
+  for (const ing in recipe.ingredients) rawCost(ing, recipe.ingredients[ing] * n / recipe.results, into);
+  return into;
+}
+
+// --- the map
+
+function rng(seed) {
+  let s = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function makeMap(seed) {
+  const random = rng(seed);
+  const between = ([a, b]) => a + (b - a) * random();
+  const patches = [];
+  const add = (resource) => {
+    for (const kind of D.MAP.patches[resource]) {
+      for (let i = 0; i < kind.count; i++) {
+        patches.push({id: resource + '#' + (patches.filter(p => p.resource === resource).length + 1), resource,
+          distance: Math.round(between(kind.distance)), tiles: Math.round(between(kind.tiles)),
+          richness: Math.round(between(kind.richness)), used: {}, freed: [], connected: false});
+      }
+    }
+  };
+  D.ORES.forEach(add);
+  const lake = Math.round(between(D.MAP.lake)), trees = Math.round(between(D.MAP.trees));
+  // drawn after the lake and trees, so the maps of the ores stay as they were
+  Object.keys(D.MAP.patches).filter(r => !D.ORES.includes(r)).forEach(add);
+  return {seed, patches, lake, trees, lakeConnected: false};
+}
+
+function patch(world, id) { return world.map.patches.find(p => p.id === id); }
+
+function distance(world, loc) {
+  if (loc === 'base') return D.MAP.baseWalk;
+  if (loc === 'lake') return world.map.lake;
+  if (loc === 'trees') return world.map.trees;
+  const p = patch(world, loc);
+  return p ? p.distance : D.MAP.baseWalk;
+}
+
+function walk(world, loc) { return 2 * distance(world, loc) / D.MAP.walkSpeed; }
+
+// where the bot mines `item` by hand: the nearest patch of it, the trees
+function handSource(world, item) {
+  if (item === 'wood') return 'trees';
+  let best = null;
+  for (const p of world.map.patches) if (p.resource === item && (!best || p.distance < best.distance)) best = p;
+  return best ? best.id : 'base';
+}
+
+function slots(p, method) { return Math.floor(p.tiles / D.MAP.owned[method]); }
+
+// the ore a drill of `method` placed next on patch `p` gets
+function nextDeposit(p, method) {
+  if (p.freed.length > 0) return p.freed[p.freed.length - 1];
+  const n = slots(p, method);
+  const k = p.used[method] || 0;
+  const share = n > 1 ? k / (n - 1) : 1;
+  return D.MAP.owned[method] * p.richness * (D.MAP.edge + (2 - 2 * D.MAP.edge) * share);
+}
+
+/*
+  Where a unit of `method` making `item` goes, and what hooking it up
+  takes: {loc, extra: {item = count}, distance}, or null when no patch has
+  room. A drill: the nearest patch of its ore with room (an electric one
+  first on patches hooked up already, else the cheapest to hook up: a belt
+  for the ore and poles to the base); the steam engines by the lake (poles
+  to the base, the first time); the rest in the base.
+*/
+function placement(world, method, item) {
+  const m = D.METHODS[method];
+  if (m.kind === 'power') {
+    const extra = world.map.lakeConnected ? {} : {'small-electric-pole': Math.ceil(world.map.lake / D.MAP.poleReach)};
+    return {loc: 'lake', extra, distance: world.map.lake};
+  }
+  if (m.kind !== 'mine' && m.kind !== 'lane') return {loc: 'base', extra: {}, distance: D.MAP.baseWalk};
+  // water: an offshore pump by the lake, a pipe to the base
+  if (item === 'water') return {loc: 'lake', extra: {}, distance: world.map.lake};
+  const ore = m.kind === 'lane' ? laneOre(item) : item;
+  let best = null;
+  for (const p of world.map.patches) {
+    if (p.resource !== ore) continue;
+    if (m.kind === 'lane') {
+      if ((p.used['electric-drill'] || 0) + m.drills > slots(p, 'electric-drill')) continue;
+    } else if (p.freed.length === 0 && (p.used[method] || 0) >= slots(p, method)) continue;
+    const hook = m.kw && !p.connected;
+    const extra = hook ? {[m.hook || 'transport-belt']: p.distance,
+      'small-electric-pole': Math.ceil(p.distance / D.MAP.poleReach)} : {};
+    // the walk now and every round after, and the hook-up in belts and poles
+    const price = p.distance + (hook ? p.distance * 3 : 0);
+    if (!best || price < best.price) best = {loc: p.id, extra, distance: p.distance, price};
+  }
+  return best;
+}
+
+// --- the world
+
+function newWorld(options) {
+  return {
+    t: 0,
+    map: makeMap(options.seed || 1),
+    stock: {...D.START_STOCK},
+    made: {},
+    units: {},          // key -> {method, item, loc, count, dead, drills}
+    unlocked: new Set(D.START_RECIPES),
+    researched: new Set(),
+    research: null,     // {tech, progress}
+    roadmap: options.roadmap || [],
+    goals: options.goals || [],
+    bot: {action: null},
+    rate: {},           // made a minute, a moving average over about a minute
+    used: {},           // used a minute, the same way
+    handMade: {},       // hand-crafted since the last step
+    botTime: {},        // seconds by what the bot did
+    power: {mw: 0, capacity: 0, satisfaction: 1},
+    service: 0,         // share of the bot's time servicing
+    packsUsed: {},      // packs the labs took
+    delivered: {},      // goal items that left the base
+    connections: {},    // belts and poles that hook patches and the lake up
+    reserve: {},        // what the bot keeps for a build (stepBase)
+    queue: [],          // hand-crafts under way: [{action, left}]
+    flow: {},           // item -> who takes it -> a minute (moving average)
+    botUse: {},         // what the bot took since the last step: item -> {bot: n}
+    idle: {},           // group (product) -> reason -> building-seconds standing, time -> building-seconds
+    events: [],
+    onEvent: options.onEvent || (() => {}),
+  };
+}
+
+function event(world, text) {
+  const e = {t: world.t, text};
+  world.events.push(e);
+  world.onEvent(e);
+}
+
+function unitKey(method, item, loc) { return method + ':' + item + '@' + loc; }
+
+function complete(world, tech) {
+  world.researched.add(tech);
+  for (const recipe of D.TECHS[tech].unlocks) world.unlocked.add(recipe);
+  event(world, 'изучено: ' + tech);
+}
+
+// One step of `dt` seconds of the base: electricity, service, every unit in
+// recipe order (what makes ore first), research and triggers. Returns the
+// share of the bot's time that is free.
+function stepBase(world, dt) {
+  const made = {}, used = {};
+  const add = (item, n) => {
+    world.stock[item] = (world.stock[item] || 0) + n;
+    made[item] = (made[item] || 0) + n;
+    world.made[item] = (world.made[item] || 0) + n;
+  };
+  // `who` takes it: a group of buildings (by its product), 'research',
+  // 'power', 'goal' or the bot ('bot', from start())
+  const flows = world.botUse;
+  world.botUse = {};
+  const take = (item, n, who) => {
+    world.stock[item] = (world.stock[item] || 0) - n;
+    used[item] = (used[item] || 0) + n;
+    const f = flows[item] = flows[item] || {};
+    f[who] = (f[who] || 0) + n;
+  };
+  for (const item in flows) for (const who in flows[item]) used[item] = (used[item] || 0) + flows[item][who];
+  // what stands idle and why, in building-seconds: by group, by reason
+  const idle = (u, reason, share) => {
+    if (share <= 1e-9) return;
+    const g = world.idle[u.item] = world.idle[u.item] || {};
+    g[reason] = (g[reason] || 0) + share * u.count * dt;
+    u.why[reason] = (u.why[reason] || 0) + share;
+  };
+  const units = Object.values(world.units).filter(u => u.count > 0);
+  // what the buildings may take: the stock less what the bot keeps for a
+  // build (coal for burners is never kept from them)
+  const available = (item) => Math.max(0, (world.stock[item] || 0) -
+    (item === 'coal' ? 0 : world.reserve[item] || 0));
+
+  // electricity: boilers burn coal for what the consumers draw
+  let kw = 0, steam = 0;
+  for (const u of units) {
+    const m = D.METHODS[u.method];
+    if (m.kw) kw += u.count * m.kw;
+    if (m.kind === 'power') steam += u.count;
+  }
+  const capacity = steam * D.METHODS.steam.mw * 1000;
+  const load = capacity > 0 ? Math.min(1, kw / capacity) : 0;
+  let coal = steam * D.METHODS.steam.coal * load / 60 * dt;
+  let fueled = 1;
+  if (coal > 0) {
+    // solid fuel first (12 MJ against coal's 4), what is left over the
+    // rocket fuel's share of it
+    const spare = Math.max(0, (world.stock['solid-fuel'] || 0) - SOLID_FUEL_KEEP);
+    const solid = Math.min(spare, coal * 4 / 12);
+    if (solid > 0) { take('solid-fuel', solid, 'power'); coal -= solid * 12 / 4; }
+  }
+  if (coal > 0) {
+    fueled = Math.min(1, Math.max(0, world.stock.coal || 0) / coal);
+    take('coal', coal * fueled, 'power');
+  }
+  const satisfaction = kw > 0 ? Math.min(1, capacity * fueled / kw) : 1;
+  world.power = {mw: kw / 1000, capacity: capacity * fueled / 1000, satisfaction};
+
+  // service: a round to every place with burners standing alone
+  const at = {};
+  for (const u of units) if (isServiced(world, u)) at[u.loc] = (at[u.loc] || 0) + u.count;
+  let seconds = 0;
+  for (const loc in at) seconds += (walk(world, loc) + at[loc] * D.MAP.visitSeconds) / D.MAP.roundMinutes;
+  const service = seconds / 60;
+  const serviceFactor = service > 1 - MIN_FREE ? (1 - MIN_FREE) / service : 1;
+  world.service = Math.min(service, 1 - MIN_FREE);
+
+  // cracking goes last and takes only what is over a buffer: the oil its
+  // input is for (lubricant, rocket fuel) comes first, as a pump with a
+  // condition does it in the game
+  const cracks = (u) => CRACKING.has(u.item);
+  units.sort((a, b) => (cracks(a) - cracks(b)) || depth(a.item) - depth(b.item));
+  for (const u of units) {
+    const m = D.METHODS[u.method];
+    u.why = {};
+    if (m.kind === 'power' || m.kind === 'research') continue;
+    let f = u.count;
+    const pf = m.kw ? satisfaction : 1;
+    const sf = isServiced(world, u) ? serviceFactor : 1;
+    f *= pf * sf;
+    const need = {};
+    // what it makes at full work: its item, or every product of its recipe
+    // (an oil refinery: heavy oil, light oil and petroleum gas)
+    const outs = {};
+    if (m.kind === 'mine' || m.kind === 'lane') {
+      outs[u.item] = unitRate(u.method, u.item) / 60 * dt * f;
+    } else {
+      const recipe = D.RECIPES[u.item];
+      const crafts = m.speed / recipe.time * dt * f;
+      for (const p in recipe.products) outs[p] = recipe.products[p] * crafts;
+      for (const ing in recipe.ingredients) need[ing] = recipe.ingredients[ing] * crafts;
+    }
+    if (m.coal) need.coal = (need.coal || 0) + m.coal / 60 * dt * f;
+    let limit = 1, short = null;
+    for (const item in need) {
+      const can = Math.max(0, available(item) - (cracks(u) ? CRACK_BUFFER : 0));
+      if (need[item] > 0 && can / need[item] < limit) { limit = can / need[item]; short = item; }
+    }
+    // a full output stops the building, as in the game: any of its products
+    // (a refinery whose heavy oil nobody takes stands)
+    let full = false;
+    u.full = false;
+    // the oil products nobody takes go to solid fuel for the boilers, once
+    // its recipes are open (the speedrun's cracking and solid fuel, slide
+    // 33), instead of stopping the refinery
+    const burnsOff = (p) => D.OIL.includes(p) && world.unlocked.has('solid-fuel-from-petroleum-gas');
+    for (const p in outs) {
+      if (burnsOff(p)) continue;
+      // what the bot keeps for a build is in its inventory, not in the output
+      const room = u.count * (D.FLUIDS.has(p) ? FLUID_CAP : OUTPUT_CAP[m.kind]) -
+        Math.max(0, (world.stock[p] || 0) - (world.reserve[p] || 0));
+      if (outs[p] > 0 && Math.max(0, room) / outs[p] < limit) { limit = Math.max(0, room) / outs[p]; full = true; }
+      if (room <= 0) u.full = true;
+    }
+    const out = outs[u.item] || 0;
+    // the share of the time standing, by what stopped it
+    idle(u, 'электричество', 1 - pf);
+    idle(u, 'обслуживание', pf * (1 - sf));
+    idle(u, full ? 'выход полон' : 'нет ' + short, pf * sf * (1 - limit));
+    world.idle[u.item] = world.idle[u.item] || {};
+    world.idle[u.item].time = (world.idle[u.item].time || 0) + u.count * dt;
+    for (const item in need) take(item, need[item] * limit, u.item);
+    let produced = out * limit;
+    if (m.kind === 'mine' || m.kind === 'lane') {
+      // each drill mines its own tiles; one with none left stops for good
+      const share = produced / u.drills.length;
+      produced = 0;
+      for (let i = 0; i < u.drills.length; i++) {
+        const got = Math.min(share, u.drills[i]);
+        u.drills[i] -= got;
+        produced += got;
+      }
+      const left = u.drills.filter(d => d > 1e-6);
+      if (left.length < u.drills.length) {
+        const gone = u.drills.length - left.length;
+        u.drills = left;
+        u.count -= gone;
+        u.dead = (u.dead || 0) + gone;
+        event(world, 'выработано: ' + gone + ' ' + u.method + ' на ' + u.loc + ' (' + distance(world, u.loc) + ' кл.)');
+      }
+      add(u.item, produced);
+    } else {
+      for (const p in outs) {
+        add(p, outs[p] * limit);
+        const cap = u.count * FLUID_CAP + (world.reserve[p] || 0);
+        if (burnsOff(p) && world.stock[p] > cap) {
+          // the excess, through the chemical plants, into solid fuel
+          const over = world.stock[p] - cap;
+          world.stock[p] = cap;
+          const recipe = D.RECIPES[SOLID_FUEL_FROM[p]];
+          add('solid-fuel', over / recipe.ingredients[p] * recipe.products['solid-fuel']);
+        }
+      }
+    }
+    u.working = u.count > 0 ? f * limit / u.count : 0;
+  }
+
+  // research: the labs take packs for the technology under way
+  if (!world.research) {
+    for (const tech of world.roadmap) {
+      const t = D.TECHS[tech];
+      if (!world.researched.has(tech) && t.packs && t.prerequisites.every(p => world.researched.has(p))) {
+        world.research = {tech, progress: 0};
+        break;
+      }
+    }
+  }
+  if (world.research) {
+    const t = D.TECHS[world.research.tech];
+    let progress = 0;
+    for (const u of units) {
+      if (u.method === 'lab') progress += u.count * D.METHODS.lab.speed / t.time * dt * satisfaction;
+    }
+    const full = Math.min(progress, t.count - world.research.progress);
+    progress = full;
+    let short = null;
+    for (const pack in t.packs) {
+      if (available(pack) / t.packs[pack] < progress) { progress = available(pack) / t.packs[pack]; short = pack; }
+    }
+    world.idle.research = world.idle.research || {};
+    for (const u of units) {
+      if (u.method !== 'lab') continue;
+      idle(u, 'электричество', 1 - satisfaction);
+      if (full > 0) idle(u, 'нет ' + short, satisfaction * (1 - progress / full));
+      world.idle.research.time = (world.idle.research.time || 0) + u.count * dt;
+    }
+    for (const pack in t.packs) {
+      take(pack, t.packs[pack] * progress, 'research');
+      world.packsUsed[pack] = (world.packsUsed[pack] || 0) + t.packs[pack] * progress;
+    }
+    world.research.progress += progress;
+    if (world.research.progress >= t.count - 1e-9) {
+      complete(world, world.research.tech);
+      world.research = null;
+    }
+  }
+  for (const tech in D.TECHS) {
+    const t = D.TECHS[tech];
+    if (!t.trigger || world.researched.has(tech) || !t.prerequisites.every(p => world.researched.has(p))) continue;
+    // crafted enough of an item, or mined an entity (crude oil, uranium ore)
+    if (t.trigger.item ? (world.made[t.trigger.item] || 0) >= t.trigger.count
+      : (t.trigger.mine || []).some(e => (world.made[e] || 0) > 0)) {
+      complete(world, tech);
+    }
+  }
+
+  // the rocket: once the silo holds its parts it launches
+  if ((world.stock['rocket-part'] || 0) >= D.ROCKET_PARTS) {
+    take('rocket-part', D.ROCKET_PARTS, 'launch');
+    world.launches = (world.launches || 0) + 1;
+    world.launchedAt = world.launchedAt || world.t;
+    event(world, 'ракета запущена');
+    if (world.options && world.options.stopAtLaunch !== false) world.stop = true;
+  }
+
+  // the goals leave the base (they are what the base is for), so their
+  // machines never stand full - once their stage is on: before, a pack
+  // that is a goal goes to the labs (rocket parts stay in the silo)
+  if (world.stage && world.stage.kind === 'goal') {
+    for (const goal of world.goals) {
+      if (goal.item === 'rocket-part') continue;
+      const n = world.stock[goal.item] || 0;
+      if (n > 0) {
+        world.delivered[goal.item] = (world.delivered[goal.item] || 0) + n;
+        take(goal.item, n, 'goal');
+      }
+    }
+  }
+
+  // made and used a minute, averaged over about a minute (hand-crafts too)
+  for (const item in world.handMade) made[item] = (made[item] || 0) + world.handMade[item];
+  world.handMade = {};
+  const alpha = dt / 60;
+  for (const item of new Set([...Object.keys(world.rate), ...Object.keys(made)])) {
+    world.rate[item] = (world.rate[item] || 0) * (1 - alpha) + (made[item] || 0) * 60 / dt * alpha;
+  }
+  for (const item of new Set([...Object.keys(world.used), ...Object.keys(used)])) {
+    world.used[item] = (world.used[item] || 0) * (1 - alpha) + (used[item] || 0) * 60 / dt * alpha;
+  }
+  // who takes what a minute, the same way
+  for (const item of new Set([...Object.keys(world.flow), ...Object.keys(flows)])) {
+    const now = flows[item] || {};
+    const f = world.flow[item] = world.flow[item] || {};
+    for (const who of new Set([...Object.keys(f), ...Object.keys(now)])) {
+      f[who] = (f[who] || 0) * (1 - alpha) + (now[who] || 0) * 60 / dt * alpha;
+    }
+  }
+  return 1 - world.service;
+}
+
+/*
+  What the bot must do to have `need` ({item = count}) in hand: take what
+  the stock has, mine by hand what can be mined (walking to the nearest
+  patch or the trees), hand-craft the rest from unlocked recipes.
+  {seconds, consume, crafted, mined, leftover} or {fail = item} when an
+  item can be had none of these ways (plates: only furnaces make them).
+  With `make` the items of `need` are crafted anew, not taken from the stock.
+*/
+function craftPlan(world, need, make) {
+  const avail = {...world.stock};
+  // seconds: craft (the craft queue) + mine (walks to the ore and mining)
+  const plan = {seconds: 0, craft: 0, mine: 0, consume: {}, crafted: {}, mined: {}, leftover: {}};
+  const inc = (map, item, n) => { map[item] = (map[item] || 0) + n; };
+  function get(item, n, fresh) {
+    const use = fresh ? 0 : Math.min(Math.max(0, avail[item] || 0), n);
+    if (use > 0) { avail[item] -= use; inc(plan.consume, item, use); n -= use; }
+    if (n <= 1e-9) return true;
+    if (D.HAND_MINE[item]) {
+      // a trip to the ore brings back a batch; what is left goes to the stock
+      if (!plan.mined[item]) plan.mine += walk(world, handSource(world, item));
+      const batch = Math.max(n, MINE_BATCH);
+      inc(plan.mined, item, batch);
+      if (batch > n) inc(plan.leftover, item, batch - n);
+      plan.mine += batch / D.HAND_MINE[item];
+      plan.seconds = plan.craft + plan.mine;
+      return true;
+    }
+    const recipe = D.RECIPES[item];
+    if (!recipe || recipe.category !== 'crafting' || !world.unlocked.has(recipe.name)) { plan.fail = item; return false; }
+    const crafts = Math.ceil(n / recipe.results - 1e-9);
+    plan.craft += crafts * recipe.time;
+    plan.seconds = plan.craft + plan.mine;
+    inc(plan.crafted, item, crafts * recipe.results);
+    if (crafts * recipe.results > n) inc(plan.leftover, item, crafts * recipe.results - n);
+    for (const ing in recipe.ingredients) if (!get(ing, recipe.ingredients[ing] * crafts)) return false;
+    return true;
+  }
+  for (const item in need) if (!get(item, need[item], make)) return plan;
+  return plan;
+}
+
+/*
+  Actions of the bot ({type, seconds, ...}), from decide():
+   - craft {item, n, plan}: hand-craft n of item (plan from craftPlan)
+   - place {method, item, loc, extra, plan}: craft what a unit and its
+     hook-up take, walk there and build it
+   - remove {key, dead}: pick up a unit (an exhausted drill with `dead`),
+     its buildings back into the stock
+   - mine {item, n}: walk to the nearest patch and mine by hand
+   - wait {seconds}
+  What an action takes leaves the stock when it starts, as in the game.
+*/
+function start(world, action) {
+  const parallel = !(world.options && world.options.serialCraft);
+  if (action.plan) {
+    for (const item in action.plan.consume) {
+      world.stock[item] -= action.plan.consume[item];
+      const f = world.botUse[item] = world.botUse[item] || {};
+      f.bot = (f.bot || 0) + action.plan.consume[item];
+    }
+    action.seconds = action.plan.seconds;
+    if (action.type === 'place') {
+      const cost = D.METHODS[action.method].cost;
+      const buildings = Object.values(cost).reduce((a, b) => a + b, 0) +
+        Object.values(action.extra || {}).reduce((a, b) => a + b, 0);
+      const body = walk(world, action.loc) + D.MAP.placeSeconds * buildings;
+      // the craft queue works while the character walks, mines and places
+      action.seconds = parallel ? Math.max(action.plan.craft + queueLeft(world), action.plan.mine + body)
+        : action.plan.seconds + body;
+    }
+    if (action.type === 'craft' && parallel && action.plan.mine === 0) {
+      // into the craft queue: the bot goes on at once
+      world.queue.push({action, left: action.plan.craft});
+      action.queued = true;
+      return;
+    }
+  }
+  if (action.type === 'mine') {
+    action.seconds = walk(world, handSource(world, action.item)) + action.n / D.HAND_MINE[action.item];
+  }
+  if (action.type === 'remove') action.seconds = walk(world, world.units[action.key].loc) + D.MAP.placeSeconds;
+  action.left = Math.max(0.5, action.seconds || 0);
+  world.bot.action = action;
+}
+
+function finish(world, action) {
+  const add = (item, n) => { world.stock[item] = (world.stock[item] || 0) + n; };
+  if (action.plan) {
+    for (const item in action.plan.mined) world.made[item] = (world.made[item] || 0) + action.plan.mined[item];
+    for (const item in action.plan.crafted) world.made[item] = (world.made[item] || 0) + action.plan.crafted[item];
+    for (const item in action.plan.leftover) add(item, action.plan.leftover[item]);
+  }
+  if (action.type === 'craft') {
+    add(action.item, action.n);
+    world.handMade[action.item] = (world.handMade[action.item] || 0) + action.n;
+  }
+  if (action.type === 'mine') { add(action.item, action.n); world.made[action.item] = (world.made[action.item] || 0) + action.n; }
+  if (action.type === 'place') {
+    const key = unitKey(action.method, action.item, action.loc);
+    const u = world.units[key] = world.units[key] ||
+      {method: action.method, item: action.item, loc: action.loc, count: 0, dead: 0, working: 0};
+    u.count++;
+    const m = D.METHODS[action.method];
+    if (m.kind === 'lane') {
+      // one unit of 15 drills: the ore of their tiles together
+      const p = patch(world, action.loc);
+      let ore = 0;
+      for (let i = 0; i < m.drills; i++) {
+        ore += nextDeposit({...p, freed: []}, 'electric-drill');
+        p.used['electric-drill'] = (p.used['electric-drill'] || 0) + 1;
+      }
+      u.drills = u.drills || [];
+      u.drills.push(ore);
+      p.connected = true;
+    }
+    if (m.kind === 'mine') {
+      const p = patch(world, action.loc);
+      u.drills = u.drills || [];
+      if (!p) {
+        u.drills.push(Infinity);  // a pump on the lake never runs dry
+      } else {
+        u.drills.push(nextDeposit(p, action.method));
+        if (p.freed.length > 0) p.freed.pop();
+        else p.used[action.method] = (p.used[action.method] || 0) + 1;
+        if (m.kw) p.connected = true;
+      }
+    }
+    if (m.kind === 'power') world.map.lakeConnected = true;
+    for (const item in action.extra || {}) world.connections[item] = (world.connections[item] || 0) + action.extra[item];
+    if (action.stageName !== undefined) {
+      world.builds = world.builds || [];
+      world.builds.push({t: world.t, method: action.method, item: action.item, loc: action.loc, stage: action.stageName,
+        for: action.forStage});
+    }
+    if (action.phaseKey) {
+      world.phaseBuilt = world.phaseBuilt || {};
+      world.phaseBuilt[action.phaseKey] = (world.phaseBuilt[action.phaseKey] || 0) + 1;
+    }
+    if (action.why) event(world, 'построено: ' + action.method + ' → ' + action.item +
+      (action.loc !== 'base' ? ' @' + action.loc + ' (' + distance(world, action.loc) + ' кл.)' : '') + ' (' + action.why + ')');
+  }
+  if (action.type === 'remove') {
+    const unit = world.units[action.key];
+    if (action.dead) {
+      unit.dead--;
+    } else {
+      unit.count--;
+      if (unit.drills && D.METHODS[unit.method].kind === 'mine') {
+        // the drill with the least ore left goes; its tiles stay for another
+        unit.drills.sort((a, b) => a - b);
+        const p = patch(world, unit.loc);
+        const left = unit.drills.shift();
+        if (p) p.freed.push(left);
+      }
+    }
+    const cost = D.METHODS[unit.method].cost;
+    for (const item in cost) add(item, cost[item]);
+    if (action.why) event(world, 'снято: ' + action.key + ' (' + action.why + ')');
+  }
+}
+
+// seconds of hand-crafting queued
+function queueLeft(world) { return world.queue.reduce((a, q) => a + q.left, 0); }
+
+function stepBot(world, dt, free, decide) {
+  // the craft queue runs whatever the character does
+  let craft = dt;
+  while (craft > 1e-9 && world.queue.length > 0) {
+    const q = world.queue[0];
+    const spend = Math.min(craft, q.left);
+    q.left -= spend;
+    craft -= spend;
+    world.crafting = (world.crafting || 0) + spend;
+    if (q.left <= 1e-9) { world.queue.shift(); finish(world, q.action); }
+  }
+  world.botTime.service = (world.botTime.service || 0) + dt * (1 - free);
+  let left = dt * free;
+  let guard = 0;
+  while (left > 1e-9 && guard++ < 100) {
+    if (!world.bot.action) {
+      const action = decide(world);
+      if (!action) { world.botTime.idle = (world.botTime.idle || 0) + left; return; }
+      start(world, action);
+      if (action.queued) continue;
+    }
+    const action = world.bot.action;
+    const spend = Math.min(left, action.left);
+    action.left -= spend;
+    left -= spend;
+    const kind = action.type === 'place' ? 'build' : action.type;
+    world.botTime[kind] = (world.botTime[kind] || 0) + spend;
+    if (action.left <= 1e-9) {
+      world.bot.action = null;
+      finish(world, action);
+    }
+  }
+}
+
+// Runs `world` for `minutes` in steps of `dt` seconds, calling
+// `every(world)` every `everyMinutes`.
+function run(world, decide, minutes, everyMinutes, every, dt = 1) {
+  const end = world.t + minutes * 60;
+  while (world.t < end - 1e-9) {
+    const free = stepBase(world, dt);
+    stepBot(world, dt, free, decide);
+    const before = world.t;
+    world.t += dt;
+    // a record a minute, for comparing with the speedruns (chain-model --compare)
+    if (!world.rollout && Math.floor(world.t / 60) > Math.floor(before / 60)) {
+      const units = {};
+      for (const u of Object.values(world.units)) units[u.method] = (units[u.method] || 0) + u.count;
+      world.history = world.history || [];
+      world.history.push({t: world.t, units, made: {...world.made}, packsUsed: {...world.packsUsed}});
+    }
+    if (world.stop) break;
+    if (every && everyMinutes && Math.floor(world.t / (everyMinutes * 60)) > Math.floor(before / (everyMinutes * 60))) {
+      every(world);
+    }
+  }
+}
+
+// A copy of `world` to run ahead without touching it (strategy search).
+function clone(world) {
+  const {onEvent, plan, ...rest} = world;
+  const copy = structuredClone(rest);
+  copy.onEvent = () => {};
+  copy.events = [];
+  return copy;
+}
+
+/*
+  What the force has put into development, in plates and stone (the
+  repo's Evaluation.invested): the buildings standing (exhausted drills
+  too) and their hook-ups, the packs the labs took and the goal items that
+  left the base, each at the raw cost of its recipes. {total, by: {item}}.
+*/
+function invested(world) {
+  const raw = {};
+  for (const u of Object.values(world.units)) {
+    const n = u.count + (u.dead || 0);
+    if (n <= 0) continue;
+    const cost = D.METHODS[u.method].cost;
+    for (const item in cost) rawCost(item, cost[item] * n, raw);
+  }
+  for (const item in world.connections) rawCost(item, world.connections[item], raw);
+  for (const item in world.packsUsed) rawCost(item, world.packsUsed[item], raw);
+  for (const item in world.delivered) rawCost(item, world.delivered[item], raw);
+  let total = 0;
+  for (const item of COUNTED) total += raw[item] || 0;
+  return {total, by: raw};
+}
+
+module.exports = {rname, laneOre, depth, techFor, unitRate, isServiced, methodUsable, rawCost, makeMap, distance, walk, placement,
+  newWorld, event, unitKey, craftPlan, start, run, clone, invested, queueLeft};
