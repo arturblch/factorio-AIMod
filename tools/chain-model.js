@@ -29,6 +29,7 @@
    --robots    construction robots to keep: construction-robotics joins the roadmap, and
                where a roboport stands the bot puts builds down as blueprints for the robots
                instead of walking there (0: none)
+   --teleport  a cheat: every walk of the bot is free (what walking costs)
    --serial-craft  the bot waits for its hand-crafts (the real bot's CraftRecipeTask) instead of
                walking and building while the craft queue works, as the game allows
    --search    builds tried ahead at each choice (1: the plain rule)
@@ -64,6 +65,7 @@ function parse(argv) {
     else if (a === '--recipes') args.options.recipes = value();
     else if (a === '--serial-craft') args.options.serialCraft = true;
     else if (a === '--player') args.options.player = value();
+    else if (a === '--teleport') args.options.teleport = true;
     else { console.error('unknown argument ' + a); process.exit(2); }
   }
   // "research": research every technology, the run ends when it is done;

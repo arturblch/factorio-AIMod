@@ -380,6 +380,7 @@ const MAP = {
    - coalMinutes: how often drills on coal, feeding each other in a ring
      (the bot's CoalRing4, the speedruns' pairs), are emptied
    - powerMinutes: how often boilers fed by hand are refuelled
+   - walkScale: what a walk costs against the map's distances (default 1)
   'bot' is the pace the model always had (every burner about every 5
   minutes, 2 s at it); 'speedrun' is fitted to the 2.0.77 saves by
   chain-model --compare.

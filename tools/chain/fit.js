@@ -10,7 +10,7 @@
   With --run, one speedrun: its build order (D.RECIPE_SETS) and the error
   against its own save (compare.js runScore).
 
-  node tools/chain/fit.js [--run zaspar|derek] [--seeds 1,2,3,4] [--upto 30] [--base bot] [--top 10]
+  node tools/chain/fit.js [--run zaspar|derek] [--teleport] [--seeds 1,2,3,4] [--upto 30] [--base bot] [--top 10]
                           [--grid "placeSeconds=0.5,1;visitSeconds=0.5,1,2"]
 */
 const D = require('./data');
@@ -30,6 +30,7 @@ function parse(argv) {
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i], value = () => argv[++i];
     if (a === '--run') args.run = value();
+    else if (a === '--teleport') args.teleport = true;
     else if (a === '--seeds') args.seeds = value().split(',').map(Number);
     else if (a === '--upto') args.upTo = Number(value());
     else if (a === '--base') args.base = value();
@@ -53,7 +54,8 @@ function combinations(grid) {
 
 function score(player, args, road) {
   D.PLAYERS.fit = player;
-  const options = {...Strategy.DEFAULTS, recipes: args.run ? RUNS[args.run].set : 'speedrun', player: 'fit'};
+  const options = {...Strategy.DEFAULTS, recipes: args.run ? RUNS[args.run].set : 'speedrun', player: 'fit',
+    teleport: !!args.teleport};
   let sum = 0;
   for (const seed of args.seeds) {
     const world = S.newWorld({roadmap: road, seed, goals: [{item: 'rocket-part', rate: 5}]});

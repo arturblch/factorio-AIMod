@@ -188,15 +188,20 @@ function distance(world, loc) {
   return p ? p.distance : D.MAP.baseWalk;
 }
 
-function walk(world, loc) { return 2 * distance(world, loc) / D.MAP.walkSpeed; }
+// what a walk costs against the map's distances: the player's walkScale
+// (a shorter route, a map with its patches nearer), 0 with --teleport (a
+// cheat to measure what walking costs)
+const walkScale = (world) => world.options && world.options.teleport ? 0 : (player(world).walkScale ?? 1);
+
+function walk(world, loc) { return walkScale(world) * 2 * distance(world, loc) / D.MAP.walkSpeed; }
 
 // The seconds from where the bot stands to `loc` (by the base, or a few
 // steps where it is); the bot is there afterwards.
 function travel(world, loc) {
   const from = world.bot.at || 'base';
   world.bot.at = loc;
-  if (from === loc) return D.MAP.stepTiles / D.MAP.walkSpeed;
-  return (distance(world, from) + distance(world, loc)) / D.MAP.walkSpeed;
+  if (from === loc) return walkScale(world) * D.MAP.stepTiles / D.MAP.walkSpeed;
+  return walkScale(world) * (distance(world, from) + distance(world, loc)) / D.MAP.walkSpeed;
 }
 
 // how the character does things by hand (D.PLAYERS, --player)
