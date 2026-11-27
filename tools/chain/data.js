@@ -72,8 +72,9 @@ const coal = (kw) => kw * 60 / 4000;
 const INSERTER_KW = 13.2;
 
 // what the character mines by hand, a second (mining time 1 at hand speed
-// 0.5; a tree gives 4 wood, walking between trees included)
-const HAND_MINE = {'iron-ore': 0.5, 'copper-ore': 0.5, coal: 0.5, stone: 0.5, wood: 1};
+// 0.5; a tree takes 0.55 s, 1.1 s by hand, for 4 wood: 3 a second with the
+// steps between trees, trees.lua)
+const HAND_MINE = {'iron-ore': 0.5, 'copper-ore': 0.5, coal: 0.5, stone: 0.5, wood: 3};
 // what drills mine (wood only by hand; crude oil by pumpjacks, water by pumps)
 const ORES = ['iron-ore', 'copper-ore', 'coal', 'stone'];
 
@@ -381,14 +382,18 @@ const MAP = {
      (the bot's CoalRing4, the speedruns' pairs), are emptied
    - powerMinutes: how often boilers fed by hand are refuelled
    - walkScale: what a walk costs against the map's distances (default 1)
+   - woodBatch: wood chopped a trip to the trees (default 25; the
+     speedrunners chop a pile at once)
   'bot' is the pace the model always had (every burner about every 5
   minutes, 2 s at it); 'speedrun' is fitted to the 2.0.77 saves by
   chain-model --compare.
 */
 const PLAYERS = {
   bot: {placeSeconds: 1, visitSeconds: 2, fuelLoad: 11, furnaceHolds: 100, coalMinutes: 5, powerMinutes: 5},
-  speedrun: {placeSeconds: 0.2, visitSeconds: 0.3, fuelLoad: 50, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5},
-  derek: {placeSeconds: 1, visitSeconds: 0.5, fuelLoad: 25, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5},
+  speedrun: {placeSeconds: 0.2, visitSeconds: 0.3, fuelLoad: 50, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5,
+    woodBatch: 100},
+  derek: {placeSeconds: 1, visitSeconds: 0.5, fuelLoad: 25, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5,
+    woodBatch: 100},
 };
 
 module.exports = {RECIPES, START_RECIPES, TECHS, HAND_MINE, ORES, METHODS, PREFER, START_STOCK, MAP, RECIPE_SETS,

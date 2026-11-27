@@ -871,7 +871,8 @@ function decide(world) {
 
   // 2. a drill that ran dry: picked up, to stand again where there is ore
   for (const key in world.units) {
-    if (world.units[key].dead > 0) return {type: 'remove', key, dead: true};
+    // all that ran dry there, in one trip
+    if (world.units[key].dead > 0) return {type: 'remove', key, dead: true, n: world.units[key].dead};
   }
 
   // 3. hand-crafts running low of what is hand-made for good (a few packs

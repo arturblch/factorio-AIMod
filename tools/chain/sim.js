@@ -42,7 +42,7 @@ const SOLID_FUEL_KEEP = 500;  // solid fuel kept for rocket fuel, not burnt
 const CRACKING = new Set(['heavy-oil-cracking', 'light-oil-cracking']);
 const CRACK_BUFFER = 500;     // of the oil cracking leaves for the other takers
 const MIN_FREE = 0.1;         // the bot never spends more than 90 % servicing
-const MINE_BATCH = 25;        // the least a trip to mine by hand brings back
+const MINE_BATCH = 25;        // the least a trip to mine by hand brings back (wood: the player's woodBatch)
 const COUNTED = ['iron-plate', 'copper-plate', 'stone'];  // what "invested" adds up
 
 // depth in the recipe tree: ores and wood 0, an item 1 + its deepest ingredient
@@ -655,7 +655,7 @@ function craftPlan(world, need, make) {
     if (D.HAND_MINE[item]) {
       // a trip to the ore brings back a batch; what is left goes to the stock
       if (!plan.mined[item]) plan.mine += walk(world, handSource(world, item));
-      const batch = Math.max(n, MINE_BATCH);
+      const batch = Math.max(n, item === 'wood' ? (player(world).woodBatch || MINE_BATCH) : MINE_BATCH);
       inc(plan.mined, item, batch);
       if (batch > n) inc(plan.leftover, item, batch - n);
       plan.mine += batch / D.HAND_MINE[item];

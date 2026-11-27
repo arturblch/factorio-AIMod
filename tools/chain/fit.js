@@ -11,7 +11,7 @@
   against its own save (compare.js runScore); with --map, on its own map
   (runmap.js: one map, so --seeds 1 is enough).
 
-  node tools/chain/fit.js [--run zaspar|derek [--map]] [--teleport] [--seeds 1,2,3,4] [--upto 30] [--base bot] [--top 10]
+  node tools/chain/fit.js [--run zaspar|derek [--map]] [--teleport] [--research 5] [--seeds 1,2,3,4] [--upto 30] [--base bot] [--top 10]
                           [--grid "placeSeconds=0.5,1;visitSeconds=0.5,1,2"]
 */
 const D = require('./data');
@@ -34,6 +34,7 @@ function parse(argv) {
     if (a === '--run') args.run = value();
     else if (a === '--teleport') args.teleport = true;
     else if (a === '--map') args.map = true;
+    else if (a === '--research') args.research = Number(value());
     else if (a === '--seeds') args.seeds = value().split(',').map(Number);
     else if (a === '--upto') args.upTo = Number(value());
     else if (a === '--base') args.base = value();
@@ -58,7 +59,7 @@ function combinations(grid) {
 function score(player, args, road) {
   D.PLAYERS.fit = player;
   const options = {...Strategy.DEFAULTS, recipes: args.run ? RUNS[args.run].set : 'speedrun', player: 'fit',
-    teleport: !!args.teleport};
+    teleport: !!args.teleport, ...(args.research ? {researchMinutes: args.research} : {})};
   let sum = 0;
   for (const seed of args.seeds) {
     const map = args.map && args.run ? runMap(require(RUNS[args.run].file), seed) : null;
