@@ -29,6 +29,8 @@
    --robots    construction robots to keep: construction-robotics joins the roadmap, and
                where a roboport stands the bot puts builds down as blueprints for the robots
                instead of walking there (0: none)
+   --map       a speedrun's own map (zaspar | derek, from its save: tools/chain/runmap.js) instead of
+               one made from the seed; the bot walks straight between its places
    --teleport  a cheat: every walk of the bot is free (what walking costs)
    --serial-craft  the bot waits for its hand-crafts (the real bot's CraftRecipeTask) instead of
                walking and building while the craft queue works, as the game allows
@@ -40,7 +42,8 @@
 const D = require('./chain/data');
 const S = require('./chain/sim');
 const Strategy = require('./chain/strategy');
-const {modelValue, compareScore, runScore, RUNS} = require('./chain/compare');
+const {modelValue, compareScore, runScore, RUNS, loadRun} = require('./chain/compare');
+const {runMap} = require('./chain/runmap');
 
 function parse(argv) {
   const args = {goal: 'engine-unit:10', minutes: null, every: 10, quiet: false, vision: true, seeds: [1], options: {}};
@@ -66,6 +69,7 @@ function parse(argv) {
     else if (a === '--serial-craft') args.options.serialCraft = true;
     else if (a === '--player') args.options.player = value();
     else if (a === '--teleport') args.options.teleport = true;
+    else if (a === '--map') args.map = value();
     else { console.error('unknown argument ' + a); process.exit(2); }
   }
   // "research": research every technology, the run ends when it is done;
@@ -336,7 +340,8 @@ function stageText(world) {
 // One map: runs it, prints what it is asked to, returns the evaluation.
 function runSeed(args, options, road, seed, verbose) {
   const milestones = [];
-  const world = S.newWorld({roadmap: road, seed, goals: args.goals.map(g => ({...g})), onEvent: (e) => {
+  const map = args.map ? runMap(loadRun(args.map), seed) : null;
+  const world = S.newWorld({roadmap: road, seed, map, goals: args.goals.map(g => ({...g})), onEvent: (e) => {
     if (/^(изучено|цель|всё изучено|ракета)/.test(e.text)) milestones.push(e);
     if (verbose && !args.quiet) console.log(clock(e.t) + '  ' + e.text);
   }});

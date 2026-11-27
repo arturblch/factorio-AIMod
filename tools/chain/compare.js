@@ -187,5 +187,6 @@ function runScore(world, name, upTo = Infinity) {
 }
 
 module.exports.RUNS = RUNS;
+module.exports.loadRun = loadRun;
 module.exports.runPoints = runPoints;
 module.exports.runScore = runScore;

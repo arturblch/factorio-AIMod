@@ -86,6 +86,43 @@ script.on_init(function()
   for name, t in pairs(force.technologies) do
     if t.researched and t.enabled then out.researched[#out.researched + 1] = name end
   end
+
+  -- the map within MAP_RADIUS tiles of the spawn, chunk by chunk (32 x 32):
+  -- what is left of each resource (tiles, amount), water tiles, trees,
+  -- rocks; where the offshore pumps stand and what each mining drill mines
+  local MAP_RADIUS = 640
+  local spawn = force.get_spawn_position(surface)
+  local water, rocks = {}, {}
+  for name in pairs(prototypes.tile) do if name:find("water") then water[#water + 1] = name end end
+  for name, p in pairs(prototypes.entity) do
+    if p.type == "simple-entity" and name:find("rock") then rocks[#rocks + 1] = name end
+  end
+  local map = {spawn = spawn, radius = MAP_RADIUS, chunks = {}, pumps = {}, drills = {}}
+  for chunk in surface.get_chunks() do
+    local area = chunk.area
+    local cx, cy = (area.left_top.x + area.right_bottom.x) / 2, (area.left_top.y + area.right_bottom.y) / 2
+    if math.abs(cx - spawn.x) <= MAP_RADIUS and math.abs(cy - spawn.y) <= MAP_RADIUS then
+      local c = {x = chunk.x, y = chunk.y, res = {}}
+      for _, e in pairs(surface.find_entities_filtered{area = area, type = "resource"}) do
+        local r = c.res[e.name] or {tiles = 0, amount = 0}
+        r.tiles = r.tiles + 1
+        r.amount = r.amount + e.amount
+        c.res[e.name] = r
+      end
+      c.water = surface.count_tiles_filtered{area = area, name = water}
+      c.trees = surface.count_entities_filtered{area = area, type = "tree"}
+      c.rocks = surface.count_entities_filtered{area = area, name = rocks}
+      if next(c.res) or c.water > 0 or c.trees > 0 or c.rocks > 0 then map.chunks[#map.chunks + 1] = c end
+    end
+  end
+  for _, e in pairs(surface.find_entities_filtered{force = force, name = "offshore-pump"}) do
+    map.pumps[#map.pumps + 1] = {x = e.position.x, y = e.position.y}
+  end
+  for _, e in pairs(surface.find_entities_filtered{force = force, type = "mining-drill"}) do
+    local t = e.mining_target
+    map.drills[#map.drills + 1] = {x = e.position.x, y = e.position.y, name = e.name, target = t and t.name or nil}
+  end
+  out.map = map
   helpers.write_file("save-dump.json", helpers.table_to_json(out))
   log("save-dump: written, tick " .. game.tick .. ", " .. samples .. " samples")
 end)

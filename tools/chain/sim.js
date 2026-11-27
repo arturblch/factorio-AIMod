@@ -201,7 +201,20 @@ function travel(world, loc) {
   const from = world.bot.at || 'base';
   world.bot.at = loc;
   if (from === loc) return walkScale(world) * D.MAP.stepTiles / D.MAP.walkSpeed;
-  return walkScale(world) * (distance(world, from) + distance(world, loc)) / D.MAP.walkSpeed;
+  // a speedrun's map knows where things are: straight there
+  const a = place(world, from), b = place(world, loc);
+  const tiles = a && b ? Math.max(D.MAP.stepTiles, Math.hypot(a.x - b.x, a.y - b.y)) : distance(world, from) + distance(world, loc);
+  const seconds = walkScale(world) * tiles / D.MAP.walkSpeed;
+  world.walked = (world.walked || 0) + seconds;  // for reports
+  return seconds;
+}
+
+// where `loc` is on a speedrun's map ({x, y} tiles from the spawn), or null
+function place(world, loc) {
+  if (!world.map.places) return null;
+  if (world.map.places[loc]) return world.map.places[loc];
+  const p = patch(world, loc);
+  return p && p.x !== undefined ? p : null;
 }
 
 // how the character does things by hand (D.PLAYERS, --player)
@@ -291,7 +304,8 @@ function placement(world, method, item) {
 function newWorld(options) {
   return {
     t: 0,
-    map: makeMap(options.seed || 1),
+    // a speedrun's own map (runmap.js), or one made from the seed
+    map: options.map ? structuredClone(options.map) : makeMap(options.seed || 1),
     stock: {...D.START_STOCK},
     made: {},
     units: {},          // key -> {method, item, loc, count, dead, drills}
