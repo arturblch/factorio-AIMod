@@ -52,7 +52,7 @@ function parse(argv) {
   const args = {goal: 'engine-unit:10', minutes: null, every: 10, quiet: false, vision: true, seeds: [1], options: {}};
   const opt = {'--ahead': 'ahead', '--research': 'researchMinutes', '--hand': 'handLimit', '--replace': 'replaceLoad',
     '--search': 'search', '--horizon': 'horizon', '--lanes': 'laneShare', '--expand': 'expand',
-    '--robots': 'robots'};
+    '--robots': 'robots', '--fill': 'fill'};
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     const value = () => argv[++i];
@@ -399,7 +399,7 @@ function summaryLine(r, road, minutes) {
 
 function main() {
   const args = parse(process.argv);
-  const options = {...Strategy.DEFAULTS, ...args.options};
+  const options = {...Strategy.DEFAULTS, ...(args.options.recipes ? {} : Strategy.OWN), ...args.options};
   const set = options.recipes && D.RECIPE_SETS[options.recipes];
   if (options.recipes && !set) { console.error('unknown recipe set ' + options.recipes); process.exit(2); }
   const road = Strategy.roadmap(args.goals, set && set.research, options.robots > 0 ? ['construction-robotics'] : []);

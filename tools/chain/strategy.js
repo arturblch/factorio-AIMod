@@ -51,6 +51,18 @@ const DEFAULTS = {
   horizon: 5,           // minutes each is run ahead
   rolloutDt: 2,         // seconds a step when running ahead
   robots: 0,            // construction robots to keep (0: none, the bot builds everything itself)
+  fill: 0,              // 1: spare time builds towards the base the whole roadmap wants (decide 6b)
+};
+
+// The model's own strategy (no build order, o.recipes): spare time to the
+// plate economy and 8 stages built ahead - rocket, 120 min, maps 1-4,
+// invested 840 -> 3368 a minute (player speedrun), 797 -> 2797 (bot).
+// A build order is the player's whole plan: there DEFAULTS stand, as the
+// world was fitted with them (with fill, Derek's fit up to minute 30 went
+// 0.10 -> 0.16).
+const OWN = {
+  fill: 1,
+  ahead: 8,
 };
 
 const all = () => true;
@@ -565,8 +577,10 @@ function craftAction(world, item, n, why) {
   the builds after it nor the assembling machines take them meanwhile
   ({reserve}). {found: [action], reserved: Set, reserve: {item = n}, failed: [item]}.
 */
-function builds(world, plan, limit) {
-  const result = {found: [], reserved: new Set(), reserve: {}, failed: []};
+function builds(world, plan, limit, how = {}) {
+  // how.reserved: plates already kept for other builds; how.spare: builds of
+  // spare time, which take what is there and keep nothing for themselves
+  const result = {found: [], reserved: new Set(how.reserved || []), reserve: {}, failed: []};
   // what robots are still to build will draw power too
   const pendingKw = S.pendingUnits(world).reduce((a, u) => a + (D.METHODS[u.method].kw || 0), 0);
   const robots = S.robotsReady(world);
@@ -606,7 +620,7 @@ function builds(world, plan, limit) {
       if (p.fail) {
         result.failed.push(p.fail);
         // what a unit makes comes in time; a locked item never does
-        if (method === d.method && world.unlocked.has(p.fail) && !result.reserved.has(p.fail)) {
+        if (!how.spare && method === d.method && world.unlocked.has(p.fail) && !result.reserved.has(p.fail)) {
           result.reserved.add(p.fail);
           const rich = {...world, stock: {...world.stock, [p.fail]: 1e9}};
           result.reserve[p.fail] = S.craftPlan(rich, cost).consume[p.fail] || 0;
@@ -962,6 +976,40 @@ function decide(world) {
   const interim = handCrafts(true, b.reserved);
   if (interim) return interim;
 
+  // 6b. spare time (o.fill): with nothing the stages ahead lack to build,
+  // the bot builds towards the base the whole roadmap wants (every stage
+  // left, the goal last: the larger rate of each link) instead of waiting -
+  // the raw links first, as the deficits go; no labs (a research is sized by
+  // researchMinutes, more labs only stand); nothing kept for these builds,
+  // and nothing taken that a build of the stages waits for
+  if (o.fill) {
+    const far = solve(world, withRobots(merge(list)), o);
+    // only the plate economy, and only what will run: a drill while its ore
+    // doesn't pile up, a furnace while its ore does (else spare time built
+    // hundreds of stone furnaces with no ore - a drill lacked plates, a
+    // furnace is 5 stone - and steel furnaces taking the plates of builds)
+    const piles = (item) => (world.stock[item] || 0) >= 100;
+    const surplus = (item) => (world.rate[item] || 0) - (world.used[item] || 0);
+    far.deficits = far.deficits.filter(d => {
+      const kind = D.METHODS[d.method].kind;
+      if (kind === 'mine') return D.ORES.includes(d.item) && !piles(d.item);
+      if (kind === 'lane') return true;
+      if (kind !== 'smelt') return false;
+      const recipe = D.RECIPES[d.item];
+      const ores = Object.keys(recipe.ingredients);
+      if (!ores.every(i => D.ORES.includes(i))) return false;
+      const takes = S.unitRate(d.method, d.item) / recipe.results;
+      return ores.every(i => piles(i) || surplus(i) >= takes * recipe.ingredients[i]);
+    });
+    const f = builds(world, far, 1, {reserved: b.reserved, spare: true});
+    if (f.found.length > 0) {
+      const action = f.found[0];
+      action.why = 'расширение: ' + action.why;
+      if (!world.rollout) action.stageName = stageName(stage), action.forStage = 'расширение';
+      return action;
+    }
+  }
+
   // 7. nothing to do: the ore a furnace waits for, by hand (late in the
   // game too: kept to the start only, 6 maps invested 1495 a minute
   // instead of 1596 - the furnaces wait for ore while drills are built)
@@ -977,4 +1025,4 @@ function decide(world) {
   return {type: 'wait', seconds: 5};
 }
 
-module.exports = {DEFAULTS, unreachable, roadmap, stages, merge, solve, decide, goalRates};
+module.exports = {DEFAULTS, OWN, unreachable, roadmap, stages, merge, solve, decide, goalRates};
