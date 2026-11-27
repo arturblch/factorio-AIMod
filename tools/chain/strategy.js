@@ -764,6 +764,30 @@ function precraftFor(world, seconds) {
 }
 S.setPrecraft(precraftFor);
 
+// The pick-up a phase of a speedrun's build order asks for (D.RECIPE_SETS
+// phase `remove`: burner drills, as the saves show them gone), while it or
+// an earlier phase is under way, or null.
+function phaseRemoval(world) {
+  const set = world.options.recipes && D.RECIPE_SETS[world.options.recipes];
+  if (!set) return null;
+  const removed = world.phaseRemoved || {};
+  const burners = Object.values(world.units).filter(u => u.method === 'burner-drill' && u.count > 0);
+  for (const p of set.phases) {
+    if (p.after && !world.researched.has(p.after)) break;
+    if (p.remove) {
+      const want = p.remove === 'all' ? Infinity : p.remove - (removed[p.name] || 0);
+      const group = burners.sort((a, b) => b.count - a.count)[0];
+      if (want > 0 && group) {
+        return {type: 'remove', key: S.unitKey(group.method, group.item, group.loc), n: Math.min(want, group.count),
+          phaseRemove: p.name, why: 'спидран: ' + p.name};
+      }
+    }
+    // the next phase's pick-up waits for this one's buildings
+    if (!p.units.every(u => ((world.phaseBuilt || {})[p.name + ':' + u.method + ':' + u.item] || 0) >= u.count)) break;
+  }
+  return null;
+}
+
 function stageName(stage) {
   return !stage ? '' : stage.kind === 'goal' ? 'цель' : stage.tech;
 }
@@ -839,6 +863,11 @@ function decide(world) {
   if (burners && (world.stock.coal || 0) < 5 && (world.rate.coal || 0) <= (world.used.coal || 0)) {
     return {type: 'mine', item: 'coal', n: 10};
   }
+
+  // 1b. burner drills a speedrun phase picks up (its `remove`), once it is
+  // under way: a place's whole group in one trip, the biggest first
+  const pick = phaseRemoval(world);
+  if (pick) return pick;
 
   // 2. a drill that ran dry: picked up, to stand again where there is ore
   for (const key in world.units) {

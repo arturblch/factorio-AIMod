@@ -689,7 +689,7 @@ function start(world, action) {
       return;
     }
     if (action.type === 'place') {
-      const body = travel(world, action.loc) + player(world).placeSeconds * buildingCount(action);
+      const body = travel(world, action.loc) + placeTime(world, action);
       // the craft queue works while the character walks, mines and places
       action.seconds = parallel ? Math.max(action.plan.craft + queueLeft(world), action.plan.mine + body)
         : action.plan.seconds + body;
@@ -707,7 +707,7 @@ function start(world, action) {
     action.seconds = action.rocks > 0 ? travel(world, 'rocks') + action.rocks * D.MAP.rocks.seconds
       : travel(world, handSource(world, action.item)) + action.n / D.HAND_MINE[action.item];
   }
-  if (action.type === 'remove') action.seconds = travel(world, world.units[action.key].loc) + player(world).placeSeconds;
+  if (action.type === 'remove') action.seconds = travel(world, world.units[action.key].loc) + player(world).placeSeconds * (action.n || 1);
   action.left = Math.max(0.5, action.seconds || 0);
   world.bot.action = action;
   // the seconds of this action the craft queue would stand idle: filled with
@@ -724,6 +724,23 @@ function start(world, action) {
 // action], set by the strategy (setPrecraft)
 let precraft = null;
 function setPrecraft(fn) { precraft = fn; }
+
+/*
+  Seconds to put a place action's buildings down where the bot stands:
+  belts and pipes are dragged along at a run, a tile each (a hook-up's line
+  is laid on the way there), every other building takes placeSeconds.
+*/
+const DRAGGED = new Set(['transport-belt', 'fast-transport-belt', 'pipe']);
+function placeTime(world, action) {
+  let placed = action.roboport ? 1 : 0, dragged = 0;
+  for (const map of [D.METHODS[action.method].cost, action.extra || {}]) {
+    for (const item in map) {
+      if (DRAGGED.has(item)) dragged += map[item];
+      else placed += map[item];
+    }
+  }
+  return player(world).placeSeconds * placed + dragged / D.MAP.walkSpeed;
+}
 
 // the buildings a place action puts down: the unit's, its hook-up, a roboport
 function buildingCount(action) {
@@ -855,20 +872,28 @@ function finish(world, action) {
   }
   if (action.type === 'remove') {
     const unit = world.units[action.key];
-    if (action.dead) {
-      unit.dead--;
-    } else {
-      unit.count--;
-      if (unit.drills && D.METHODS[unit.method].kind === 'mine') {
-        // the drill with the least ore left goes; its tiles stay for another
-        unit.drills.sort((a, b) => a - b);
-        const p = patch(world, unit.loc);
-        const left = unit.drills.shift();
-        if (p) p.freed.push(left);
+    // n of them in one trip
+    const n = Math.min(action.n || 1, action.dead ? unit.dead : unit.count);
+    for (let k = 0; k < n; k++) {
+      if (action.dead) {
+        unit.dead--;
+      } else {
+        unit.count--;
+        if (unit.drills && D.METHODS[unit.method].kind === 'mine') {
+          // the drill with the least ore left goes; its tiles stay for another
+          unit.drills.sort((a, b) => a - b);
+          const p = patch(world, unit.loc);
+          const left = unit.drills.shift();
+          if (p) p.freed.push(left);
+        }
       }
+      const cost = D.METHODS[unit.method].cost;
+      for (const item in cost) add(item, cost[item]);
     }
-    const cost = D.METHODS[unit.method].cost;
-    for (const item in cost) add(item, cost[item]);
+    if (action.phaseRemove) {
+      world.phaseRemoved = world.phaseRemoved || {};
+      world.phaseRemoved[action.phaseRemove] = (world.phaseRemoved[action.phaseRemove] || 0) + n;
+    }
     if (action.why) event(world, 'снято: ' + action.key + ' (' + action.why + ')');
   }
 }

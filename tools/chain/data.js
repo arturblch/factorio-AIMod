@@ -180,7 +180,9 @@ const ROCKET_PARTS = machine('rocket-silo', 'rocket_parts_required');
   it can. Past the last phase the strategy decides alone.
 */
 // a phase: [method, item, count] each
-const phase = (name, after, units) => ({name, after, units: units.map(([method, item, count]) => ({method, item, count}))});
+// `remove`: burner drills the phase picks up (as the saves show them gone), all of them: 'all'
+const phase = (name, after, units, remove = 0) => ({name, after, remove,
+  units: units.map(([method, item, count]) => ({method, item, count}))});
 const A = 'assembler', ED = 'electric-drill', BD = 'burner-drill', SF = 'stone-furnace', FL = 'furnace-line';
 
 /*
@@ -208,12 +210,12 @@ function zaspar() {
       [A, 'electronic-circuit', 3]]),
     phase('станция 14 (24)', 'electric-mining-drill', [['steam', 'power', 6], [ED, 'iron-ore', 27], [FL, 'iron-plate', 6]]),
     phase('железо (30)', 'electric-mining-drill', [['lane', 'iron-plate', 2], [ED, 'iron-ore', 30], [ED, 'copper-ore', 21],
-      [A, 'iron-gear-wheel', 1], [A, 'inserter', 2], [A, 'transport-belt', 2]]),
+      [A, 'iron-gear-wheel', 1], [A, 'inserter', 2], [A, 'transport-belt', 2]], 32),
     // slide 19: 10 assemblers of red and 12 of green packs, 32 labs
     phase('лаборатории (40)', 'logistic-science-pack', [['steam', 'power', 18], ['lab', 'research', 32],
       [A, 'automation-science-pack', 7], [A, 'logistic-science-pack', 12], [A, 'iron-gear-wheel', 2], [A, 'inserter', 4],
       [A, 'transport-belt', 2], [A, 'electronic-circuit', 6], [A, 'copper-cable', 6], [FL, 'iron-plate', 60],
-      [FL, 'copper-plate', 40], [ED, 'coal', 13], [ED, 'iron-ore', 20], [ED, 'copper-ore', 10]]),
+      [FL, 'copper-plate', 40], [ED, 'coal', 13], [ED, 'iron-ore', 20], [ED, 'copper-ore', 10]], 'all'),
   ];
 }
 
@@ -233,13 +235,13 @@ function derek() {
     phase('железо и уголь (30)', 'electric-mining-drill', [['lane', 'iron-plate', 1], [ED, 'coal', 15]]),
     phase('больше пластин (40)', 'electric-mining-drill', [['lane', 'iron-plate', 1], ['lane', 'copper-plate', 1],
       ['steam', 'power', 2], [A, 'iron-gear-wheel', 2], [A, 'inserter', 2], [A, 'transport-belt', 1],
-      [A, 'electronic-circuit', 3], [A, 'copper-cable', 2]]),
+      [A, 'electronic-circuit', 3], [A, 'copper-cable', 2]], 7),
     phase('лаборатории (50)', 'logistic-science-pack', [['lab', 'research', 29], [A, 'logistic-science-pack', 12],
       [A, 'automation-science-pack', 6], [A, 'copper-cable', 4], [A, 'electronic-circuit', 4], [A, 'pipe', 2],
       // the furnace lines with the drills that feed them
       [A, 'iron-gear-wheel', 1], [ED, 'coal', 4], [ED, 'iron-ore', 11], [FL, 'iron-plate', 18]]),
     phase('станция 30 (60)', 'logistic-science-pack', [['steam', 'power', 20], ['lane', 'iron-plate', 2],
-      ['lane', 'copper-plate', 1], [ED, 'coal', 16]]),
+      ['lane', 'copper-plate', 1], [ED, 'coal', 16]], 20),
   ];
 }
 
@@ -384,8 +386,8 @@ const MAP = {
 */
 const PLAYERS = {
   bot: {placeSeconds: 1, visitSeconds: 2, fuelLoad: 11, furnaceHolds: 100, coalMinutes: 5, powerMinutes: 5},
-  speedrun: {placeSeconds: 0.5, visitSeconds: 0.5, fuelLoad: 50, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5},
-  derek: {placeSeconds: 0.5, visitSeconds: 0.5, fuelLoad: 25, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5},
+  speedrun: {placeSeconds: 0.2, visitSeconds: 0.3, fuelLoad: 50, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5},
+  derek: {placeSeconds: 1, visitSeconds: 0.5, fuelLoad: 25, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5},
 };
 
 module.exports = {RECIPES, START_RECIPES, TECHS, HAND_MINE, ORES, METHODS, PREFER, START_STOCK, MAP, RECIPE_SETS,
