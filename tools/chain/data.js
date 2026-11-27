@@ -170,20 +170,76 @@ const PREFER = {
 const ROCKET_PARTS = machine('rocket-silo', 'rocket_parts_required');
 
 /*
-  Build orders of the speedruns, as data (--recipes speedrun): phases, each
-  built in full as soon as its condition holds (`after`: a technology
-  researched; none: from the start), before the strategy's own choice.
-   - the burner set before power: Zaspar's 2.x guide (slide 10) puts 14
-     drills on iron, 6 on copper, 4 on stone, 20 on coal and 20 stone
-     furnaces; the 2.0.77 saves had 45-53 drills by minute 8;
-   - then slides 12-17, one phase after the other: the mini science (the
-     'personal' assemblers on gears and cable, red packs, two boilers),
-     the iron and copper half-lanes with their assemblers, coal by electric
-     drills, the mall's gears and inserters, the station up to 14 boilers,
-     iron up to two lanes.
-  Half-lanes need no phase: the strategy builds one when a plate falls a
-  lane short (D.METHODS.lane).
+  Build orders of the speedruns, as data (--recipes speedrun | zaspar |
+  derek): the research queue of Zaspar's guide and phases, each built in
+  full once its condition holds ('after': a technology researched; none:
+  from the start), one after the other, before the strategy's own choice;
+  what can't be built yet doesn't hold the next phase up and is built when
+  it can. Past the last phase the strategy decides alone.
 */
+// a phase: [method, item, count] each
+const phase = (name, after, units) => ({name, after, units: units.map(([method, item, count]) => ({method, item, count}))});
+const A = 'assembler', ED = 'electric-drill', BD = 'burner-drill', SF = 'stone-furnace', FL = 'furnace-line';
+
+/*
+  The build orders of the two 2.0.77 saves, phase by phase, from what stood
+  in them every 2 minutes (tools/dump-save.ps1 → tools/chain/speedruns):
+  stone furnaces beyond the half-lanes' 24 are furnace lines, electric
+  drills beyond the lanes' 15 stand alone; what the assemblers made is a
+  guess from the items made and Zaspar's guide (slides 10-19). Labs and the
+  first boiler the strategy adds for the research itself.
+*/
+function zaspar() {
+  return [
+    // iron first: the drill the game starts with goes on iron, into the furnace it starts with
+    phase('набор горелок (8)', null, [[BD, 'iron-ore', 15], [SF, 'iron-plate', 16], [BD, 'coal', 24],
+      [BD, 'copper-ore', 8], [SF, 'copper-plate', 8], [BD, 'stone', 4]]),
+    // slide 12: 2 assemblers on gears and 2 on cable 'personal', the rest on red packs
+    phase('мини-наука (12)', 'automation', [[A, 'iron-gear-wheel', 2], [A, 'copper-cable', 2],
+      [A, 'automation-science-pack', 3], ['steam', 'power', 3], ['lab', 'research', 2]]),
+    phase('полуполоса железа (14)', 'electric-mining-drill', [['lane', 'iron-plate', 1]]),
+    phase('молл 1 (16)', 'electric-mining-drill', [[A, 'iron-gear-wheel', 2], [A, 'transport-belt', 2], [A, 'inserter', 2],
+      [A, 'automation-science-pack', 3], [A, 'copper-cable', 2], [A, 'electronic-circuit', 2], [ED, 'coal', 8],
+      [FL, 'iron-plate', 12]]),
+    phase('станция 8 (18)', 'electric-mining-drill', [['steam', 'power', 4], [ED, 'coal', 7], [ED, 'stone', 8]]),
+    phase('полуполоса меди (20)', 'electric-mining-drill', [['lane', 'copper-plate', 1], [A, 'copper-cable', 4],
+      [A, 'electronic-circuit', 3]]),
+    phase('станция 14 (24)', 'electric-mining-drill', [['steam', 'power', 6], [ED, 'iron-ore', 27], [FL, 'iron-plate', 6]]),
+    phase('железо (30)', 'electric-mining-drill', [['lane', 'iron-plate', 2], [ED, 'iron-ore', 30], [ED, 'copper-ore', 21],
+      [A, 'iron-gear-wheel', 1], [A, 'inserter', 2], [A, 'transport-belt', 2]]),
+    // slide 19: 10 assemblers of red and 12 of green packs, 32 labs
+    phase('лаборатории (40)', 'logistic-science-pack', [['steam', 'power', 18], ['lab', 'research', 32],
+      [A, 'automation-science-pack', 7], [A, 'logistic-science-pack', 12], [A, 'iron-gear-wheel', 2], [A, 'inserter', 4],
+      [A, 'transport-belt', 2], [A, 'electronic-circuit', 6], [A, 'copper-cable', 6], [FL, 'iron-plate', 60],
+      [FL, 'copper-plate', 40], [ED, 'coal', 13], [ED, 'iron-ore', 20], [ED, 'copper-ore', 10]]),
+  ];
+}
+
+// DerekMacIntyre's game (tools/chain/speedruns/derek-3-28.json): the same
+// guide, fewer burners, the station and the lanes later and smaller
+function derek() {
+  return [
+    phase('набор горелок (8)', null, [[BD, 'iron-ore', 14], [SF, 'iron-plate', 14], [BD, 'coal', 20],
+      [BD, 'copper-ore', 6], [SF, 'copper-plate', 6], [BD, 'stone', 4]]),
+    phase('мини-наука (12–14)', 'automation', [[A, 'iron-gear-wheel', 2], [A, 'copper-cable', 2],
+      [A, 'automation-science-pack', 3], ['steam', 'power', 2], ['lab', 'research', 2]]),
+    phase('полуполоса железа (16)', 'electric-mining-drill', [['lane', 'iron-plate', 1]]),
+    phase('молл 1 (18)', 'electric-mining-drill', [[A, 'iron-gear-wheel', 2], [A, 'transport-belt', 1], [A, 'inserter', 1]]),
+    phase('станция 8 (20)', 'electric-mining-drill', [['steam', 'power', 5]]),
+    phase('полуполоса меди (24)', 'electric-mining-drill', [['lane', 'copper-plate', 1], [A, 'copper-cable', 4],
+      [A, 'electronic-circuit', 3], [A, 'automation-science-pack', 1]]),
+    phase('железо и уголь (30)', 'electric-mining-drill', [['lane', 'iron-plate', 1], [ED, 'coal', 15]]),
+    phase('больше пластин (40)', 'electric-mining-drill', [['lane', 'iron-plate', 1], ['lane', 'copper-plate', 1],
+      ['steam', 'power', 2], [A, 'iron-gear-wheel', 2], [A, 'inserter', 2], [A, 'transport-belt', 1],
+      [A, 'electronic-circuit', 3], [A, 'copper-cable', 2]]),
+    phase('лаборатории (50)', 'logistic-science-pack', [['lab', 'research', 29], [A, 'logistic-science-pack', 12],
+      [A, 'automation-science-pack', 6], [A, 'copper-cable', 4], [A, 'electronic-circuit', 4], [A, 'pipe', 2],
+      [A, 'iron-gear-wheel', 1], [ED, 'coal', 15], [FL, 'iron-plate', 18]]),
+    phase('станция 30 (60)', 'logistic-science-pack', [['steam', 'power', 20], ['lane', 'iron-plate', 2],
+      ['lane', 'copper-plate', 1], [ED, 'coal', 16]]),
+  ];
+}
+
 const RECIPE_SETS = {
   speedrun: {
    // the research queue of Zaspar's guide, slide by slide (11-48); names
@@ -200,50 +256,13 @@ const RECIPE_SETS = {
      'productivity-module-2', 'concrete', 'circuit-network', 'electric-energy-distribution-1',
      'electric-energy-accumulators', 'solar-energy', 'effect-transmission', 'productivity-module-3', 'speed-module-3',
      'rocket-silo'],
-   phases: [
-    {name: 'набор горелок', units: [
-      // iron first: the drill the game starts with goes on iron, into the furnace it starts with
-      {method: 'burner-drill', item: 'iron-ore', count: 14},
-      {method: 'stone-furnace', item: 'iron-plate', count: 14},
-      {method: 'burner-drill', item: 'coal', count: 20},
-      {method: 'burner-drill', item: 'copper-ore', count: 6},
-      {method: 'stone-furnace', item: 'copper-plate', count: 6},
-      {method: 'burner-drill', item: 'stone', count: 4}]},
-    // slide 12: 7 assembling machines by the iron burners, 2 on gears and 2
-    // on cable 'personal', the rest on red packs; the station +2 boilers
-    {name: 'мини-наука', after: 'automation', units: [
-      {method: 'assembler', item: 'iron-gear-wheel', count: 2},
-      {method: 'assembler', item: 'copper-cable', count: 2},
-      {method: 'assembler', item: 'automation-science-pack', count: 3},
-      {method: 'steam', item: 'power', count: 2}]},
-    // slide 13: the first iron half-lane; assemblers on gears and belts;
-    // the station +5 boilers
-    {name: 'полуполоса железа', after: 'electric-mining-drill', units: [
-      {method: 'lane', item: 'iron-plate', count: 1},
-      {method: 'steam', item: 'power', count: 5},
-      {method: 'assembler', item: 'iron-gear-wheel', count: 2},
-      {method: 'assembler', item: 'transport-belt', count: 1}]},
-    // slide 14: the copper half-lane, 4 assemblers of cable and circuits after them
-    {name: 'схемы', after: 'electric-mining-drill', units: [
-      {method: 'lane', item: 'copper-plate', count: 1},
-      {method: 'assembler', item: 'copper-cable', count: 4},
-      {method: 'assembler', item: 'electronic-circuit', count: 3}]},
-    // slide 15: coal by electric drills for the smelting and the station,
-    // half a lane more of iron for the mall
-    {name: 'больше добычи', after: 'electric-mining-drill', units: [
-      {method: 'electric-drill', item: 'coal', count: 15},
-      {method: 'lane', item: 'iron-plate', count: 1}]},
-    // slide 16: the mall's gears and inserters; the station +12 engines
-    {name: 'молл 2', after: 'electric-mining-drill', units: [
-      {method: 'assembler', item: 'iron-gear-wheel', count: 2},
-      {method: 'assembler', item: 'inserter', count: 2},
-      {method: 'steam', item: 'power', count: 6}]},
-    // slide 17: iron up to two lanes
-    {name: 'больше железа', after: 'electric-mining-drill', units: [
-      {method: 'lane', item: 'iron-plate', count: 2}]},
-   ],
+   // Zaspar's own game (tools/chain/speedruns/zaspar-1-59.json, the minute
+   // each phase stood by in brackets)
+   phases: zaspar(),
   },
 };
+RECIPE_SETS.zaspar = RECIPE_SETS.speedrun;
+RECIPE_SETS.derek = {research: RECIPE_SETS.speedrun.research, phases: derek()};
 
 /*
   What the speedruns' saves show (PLAN.md, "Разбор сохранений спидрана
@@ -363,6 +382,7 @@ const MAP = {
 const PLAYERS = {
   bot: {placeSeconds: 1, visitSeconds: 2, fuelLoad: 11, furnaceHolds: 100, coalMinutes: 5, powerMinutes: 5},
   speedrun: {placeSeconds: 0.5, visitSeconds: 0.5, fuelLoad: 50, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5},
+  derek: {placeSeconds: 0.5, visitSeconds: 0.5, fuelLoad: 25, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5},
 };
 
 module.exports = {RECIPES, START_RECIPES, TECHS, HAND_MINE, ORES, METHODS, PREFER, START_STOCK, MAP, RECIPE_SETS,

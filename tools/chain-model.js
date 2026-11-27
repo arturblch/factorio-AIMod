@@ -39,7 +39,7 @@
 const D = require('./chain/data');
 const S = require('./chain/sim');
 const Strategy = require('./chain/strategy');
-const {modelValue, compareScore} = require('./chain/compare');
+const {modelValue, compareScore, runScore, RUNS} = require('./chain/compare');
 
 function parse(argv) {
   const args = {goal: 'engine-unit:10', minutes: null, every: 10, quiet: false, vision: true, seeds: [1], options: {}};
@@ -60,6 +60,7 @@ function parse(argv) {
     else if (a === '--check') args.check = true;
     else if (a === '--sequence') args.sequence = true;
     else if (a === '--compare') args.compare = true;
+    else if (a === '--against') args.against = value();
     else if (a === '--recipes') args.options.recipes = value();
     else if (a === '--serial-craft') args.options.serialCraft = true;
     else if (a === '--player') args.options.player = value();
@@ -251,6 +252,32 @@ function sequenceText(world) {
   return rows.join('\n');
 }
 
+// The run against one speedrun's own statistics (compare.js runScore).
+function againstText(world, name) {
+  const r = runScore(world, name);
+  const rows = ['', 'Сверка с забегом ' + RUNS[name].name + ' по его сохранению (модель / забег; ошибка точки в скобках):'];
+  const groups = {};
+  const other = [];
+  for (const row of r.rows) {
+    if (row.point.kind !== 'count') { other.push(row); continue; }
+    const g = row.point.name.replace(/ к \d+-й мин$/, '');
+    (groups[g] = groups[g] || []).push(row);
+  }
+  const minutes = [...new Set(r.rows.filter(x => x.point.kind === 'count').map(x => x.point.minute))];
+  rows.push('  ' + pad('мин', 14) + minutes.map(m => lpad(m, 9)).join(''));
+  const f = (v) => v === null || v === undefined ? '—' : String(Math.round(v));
+  for (const g in groups) {
+    if (groups[g].every(x => x.point.run === 0 && !x.value)) continue;
+    rows.push('  ' + pad(g, 14) + groups[g].map(x => lpad(f(x.value) + '/' + f(x.point.run), 9)).join(''));
+  }
+  for (const x of other) {
+    rows.push('  ' + pad(x.point.name, 40) + lpad(f(x.value), 8) + lpad(f(x.point.run), 8) + lpad('(' + num(x.error, 2) + ')', 8));
+  }
+  const at = (m) => runScore(world, name, m);
+  rows.push('  ошибка: до 30-й мин ' + num(at(30).score, 2) + ', до 60-й ' + num(at(60).score, 2) + ', вся ' + num(r.score, 2) + ' (' + r.n + ' точек)');
+  return rows.join('\n');
+}
+
 // The run against the speedruns' saves (D.SPEEDRUN_REFERENCE).
 function compareText(world) {
   const rows = ['', 'Сверка со спидранами (сохранения 2.0.77; минуты ±2; ошибка — ln отношения к ближнему сохранению):',
@@ -397,8 +424,11 @@ function main() {
       console.log('  (' + r.ms + ' мс)');
       if (args.sequence) console.log(sequenceText(r.world));
       if (args.compare) console.log(compareText(r.world));
+      if (args.against) console.log(againstText(r.world, args.against));
     } else {
-      const cmp = args.compare ? '; сверка ' + num(compareScore(r.world, 30).score, 2) + ' / ' + num(compareScore(r.world).score, 2) : '';
+      const cmp = (args.compare ? '; сверка ' + num(compareScore(r.world, 30).score, 2) + ' / ' + num(compareScore(r.world).score, 2) : '') +
+        (args.against ? '; против ' + args.against + ' ' + num(runScore(r.world, args.against, 30).score, 2) + ' / ' +
+          num(runScore(r.world, args.against, 60).score, 2) + ' / ' + num(runScore(r.world, args.against).score, 2) : '');
       console.log('карта ' + lpad(seed, 4) + ': ' + line.text + '; бот: ' + timeText(r.botTime) + cmp + ' (' + r.ms + ' мс)');
     }
   }
@@ -415,6 +445,11 @@ function main() {
     if (args.compare) {
       const mean = (upTo) => results.reduce((a, r) => a + compareScore(r.world, upTo).score, 0) / results.length;
       console.log('ошибка сверки со спидранами (среднее по картам): до 30-й мин ' + num(mean(30), 2) + ', вся ' + num(mean(), 2));
+    }
+    if (args.against) {
+      const mean = (upTo) => results.reduce((a, r) => a + runScore(r.world, args.against, upTo).score, 0) / results.length;
+      console.log('ошибка против ' + RUNS[args.against].name + ' (среднее по картам): до 30-й мин ' + num(mean(30), 2) +
+        ', до 60-й ' + num(mean(60), 2) + ', вся ' + num(mean(), 2));
     }
   }
   if (args.check && results.some(r => r.goalMet === null)) {

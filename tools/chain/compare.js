@@ -65,3 +65,117 @@ function compareScore(world, upTo = Infinity) {
 }
 
 module.exports = {modelValue, compareScore, refMinute, PENALTY};
+
+/*
+  A run against one speedrun of its own (chain-model --against, fit.js
+  --run), from the statistics its save keeps (tools/dump-save.ps1,
+  tools/chain/speedruns/*.json): how many buildings of each kind stood at
+  each minute, plates a minute over stretches of the game, when each
+  science pack was first made, the launch. A count's error is |ln((model +
+  1) / (run + 1))| (none standing on both sides is no error, burners picked
+  up count), a rate's or a time's |ln(model / run)|, PENALTY when the model
+  never gets there.
+*/
+const RUNS = {
+  zaspar: {file: './speedruns/zaspar-1-59.json', name: 'Zaspar 1:59', set: 'speedrun', player: 'speedrun'},
+  derek: {file: './speedruns/derek-3-28.json', name: 'DerekMacIntyre 3:28', set: 'derek', player: 'derek'},
+};
+// the game's buildings a unit of a model method holds
+const ENTITIES = {
+  'burner-drill': {'burner-mining-drill': 1}, 'stone-furnace': {'stone-furnace': 1}, 'furnace-line': {'stone-furnace': 1},
+  'steel-furnace-line': {'steel-furnace': 1}, 'electric-furnace-line': {'electric-furnace': 1},
+  'electric-drill': {'electric-mining-drill': 1}, lane: {'electric-mining-drill': 15, 'stone-furnace': 24},
+  steam: {boiler: 1, 'steam-engine': 2}, lab: {lab: 1}, assembler: {'assembling-machine-1': 1},
+  'assembler-2': {'assembling-machine-2': 1}, 'assembler-3': {'assembling-machine-3': 1}, pumpjack: {pumpjack: 1},
+  refinery: {'oil-refinery': 1}, 'chem-plant': {'chemical-plant': 1}, silo: {'rocket-silo': 1}, roboport: {roboport: 1},
+};
+const GROUPS = {
+  'горелки': ['burner-mining-drill'], 'каменные печи': ['stone-furnace'], 'электробуры': ['electric-mining-drill'],
+  'бойлеры': ['boiler'], 'лаборатории': ['lab'],
+  'автоматы': ['assembling-machine-1', 'assembling-machine-2', 'assembling-machine-3'], 'стальные печи': ['steel-furnace'],
+  'качалки': ['pumpjack'], 'НПЗ': ['oil-refinery'], 'химзаводы': ['chemical-plant'], 'робопорты': ['roboport'],
+};
+const MINUTES = [6, 8, 10, 12, 14, 16, 18, 20, 24, 30, 40, 50, 60, 80, 100, 120, 150, 180, 210];
+const RATES = [['iron-plate', 10, 20], ['iron-plate', 20, 30], ['iron-plate', 30, 40], ['iron-plate', 40, 60],
+  ['iron-plate', 60, 90], ['iron-plate', 90, 120], ['iron-plate', 120, 180], ['copper-plate', 20, 40],
+  ['copper-plate', 40, 80], ['copper-plate', 80, 120], ['steel-plate', 40, 80], ['steel-plate', 80, 120]];
+const PACKS = ['automation-science-pack', 'logistic-science-pack', 'military-science-pack', 'chemical-science-pack',
+  'production-science-pack', 'utility-science-pack'];
+
+const loaded = {};
+function loadRun(name) {
+  if (!RUNS[name]) throw new Error('unknown speedrun ' + name + ' (' + Object.keys(RUNS).join(', ') + ')');
+  return loaded[name] = loaded[name] || require(RUNS[name].file);
+}
+
+// the points of a speedrun: [{name, minute, kind: count|rate|time, run, model(world)}]
+function runPoints(name) {
+  const d = loadRun(name);
+  const end = d.tick / 3600;
+  const sum = (s, k) => (s || []).slice(0, k).reduce((a, b) => a + b, 0);
+  const standing = (entity, minute) => sum(d.built[entity], minute / 2) - sum(d.mined[entity], minute / 2);
+  const history = (world, minute) => (world.history || []).find(h => h.t >= minute * 60 - 1e-9);
+  const modelCount = (world, minute, entities) => {
+    const h = history(world, minute);
+    if (!h) return null;
+    let n = 0;
+    for (const method in h.units) for (const e of entities) n += h.units[method] * ((ENTITIES[method] || {})[e] || 0);
+    return n;
+  };
+  const points = [];
+  for (const g in GROUPS) {
+    for (const minute of MINUTES) {
+      if (minute > end) continue;
+      const run = GROUPS[g].reduce((a, e) => a + standing(e, minute), 0);
+      points.push({name: g + ' к ' + minute + '-й мин', minute, kind: 'count', run,
+        model: (w) => modelCount(w, minute, GROUPS[g])});
+    }
+  }
+  for (const [item, from, to] of RATES) {
+    if (to > end) continue;
+    const run = (sum(d.made[item], to / 2) - sum(d.made[item], from / 2)) / (to - from);
+    if (run <= 0) continue;
+    points.push({name: item + '/мин, ' + from + '–' + to + '-я мин', minute: to, kind: 'rate', run, model: (w) => {
+      const a = history(w, from), b = history(w, to);
+      return a && b ? ((b.made[item] || 0) - (a.made[item] || 0)) / (to - from) : null;
+    }});
+  }
+  for (const pack of PACKS) {
+    const k = (d.made[pack] || []).findIndex(v => v > 0);
+    if (k < 0) continue;
+    const run = 2 * k + 1;
+    points.push({name: pack + ', мин', minute: run, kind: 'time', run, model: (w) => {
+      const h = (w.history || []).find(x => (x.made[pack] || 0) > 0);
+      return h ? h.t / 60 : null;
+    }});
+  }
+  points.push({name: 'запуск ракеты, мин', minute: end, kind: 'time', run: end,
+    model: (w) => w.launchedAt ? w.launchedAt / 60 : null});
+  return points;
+}
+
+function pointError(p, v) {
+  if (v === null || v === undefined) return PENALTY;
+  if (p.kind === 'count') return Math.min(PENALTY, Math.abs(Math.log((v + 1) / (p.run + 1))));
+  if (v <= 0) return PENALTY;
+  return Math.min(PENALTY, Math.abs(Math.log(v / p.run)));
+}
+
+// {score, n, rows: [{point, value, error}]} over the points up to `upTo`
+function runScore(world, name, upTo = Infinity) {
+  let sum = 0, n = 0;
+  const rows = [];
+  for (const p of runPoints(name)) {
+    if (p.minute > upTo) continue;
+    const value = p.model(world);
+    const error = pointError(p, value);
+    rows.push({point: p, value, error});
+    sum += error;
+    n++;
+  }
+  return {score: n > 0 ? sum / n : 0, n, rows};
+}
+
+module.exports.RUNS = RUNS;
+module.exports.runPoints = runPoints;
+module.exports.runScore = runScore;
