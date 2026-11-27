@@ -700,8 +700,10 @@ function phaseDeficits(world) {
 
 /*
   Crafting ahead what is sure to be needed (S.setPrecraft): with a
-  speedrun's build order, what the units of the phase under way still take
-  and those of the phase whose technology the labs research now (locked
+  speedrun's build order, what the units of the phase under way still take,
+  those of the two phases after it (the replays: the half-lane's belts and
+  furnaces crafted from the 8th minute, before the assemblers it follows
+  stood) and those of the phase whose technology the labs research now (locked
   items by their ingredients), less the stock and the queue; hand-crafts of
   them that fit the `seconds` the craft queue would stand idle while the bot
   does something else, in the order of the phases' units. The strategy's own
@@ -719,8 +721,14 @@ function precraftFor(world, seconds) {
     S.methodUsable(u.method, u.item, i => world.unlocked.has(i))));
   const researching = world.research && world.research.tech;
   const next = set.phases.find(p => p.after && !world.researched.has(p.after) && p.after === researching);
+  // and the phase after the one under way, once it may start or its
+  // technology is under way (the replays: the station and lab crafted while
+  // the last burners went down, the half-lane's belts and furnaces while the
+  // assemblers did)
+  const i0 = current ? set.phases.indexOf(current) : -1;
+  const ahead = i0 >= 0 ? set.phases.slice(i0 + 1, i0 + 3).filter(p => p !== next) : [];
   const order = [], need = {};
-  for (const p of [current, next]) {
+  for (const p of [current, next, ...ahead]) {
     if (!p) continue;
     for (const u of p.units) {
       const n = left(p, u);
@@ -777,6 +785,40 @@ function precraftFor(world, seconds) {
   return crafts;
 }
 S.setPrecraft(precraftFor);
+
+// What a build order's phase under way and the one after it will have the
+// bot mine by hand ({item = n}, beyond the stock): stone, coal, wood - the
+// raw cost of their units, crafted from the stock as far as it goes.
+function phaseMining(world) {
+  const set = world.options.recipes && D.RECIPE_SETS[world.options.recipes];
+  const built = world.phaseBuilt || {};
+  const need = {};
+  let phases = 0;
+  for (const p of set.phases) {
+    if (phases >= 2) break;
+    const left = p.units.filter(u => u.count > (built[p.name + ':' + u.method + ':' + u.item] || 0));
+    if (left.length === 0) continue;
+    phases++;
+    for (const u of left) {
+      const n = u.count - (built[p.name + ':' + u.method + ':' + u.item] || 0);
+      const cost = {...D.METHODS[u.method].cost};
+      // the station's poles to the lake, the first time
+      if (D.METHODS[u.method].kind === 'power' && !world.map.lakeConnected) {
+        const w = S.placement(world, u.method, u.item);
+        for (const i in (w && w.extra) || {}) cost[i] = (cost[i] || 0) + w.extra[i];
+      }
+      for (const i in cost) need[i] = (need[i] || 0) + cost[i] * n;
+    }
+  }
+  const mine = {};
+  for (const item in need) {
+    // a locked or uncraftable one says nothing about mining; the rest, as crafted from the stock
+    const plan = S.craftPlan(world, {[item]: need[item]});
+    if (plan.fail) continue;
+    for (const m in plan.mined) if (!/-ore$/.test(m)) mine[m] = (mine[m] || 0) + plan.mined[m] - (plan.leftover[m] || 0);
+  }
+  return mine;
+}
 
 // The pick-up a phase of a speedrun's build order asks for (D.RECIPE_SETS
 // phase `remove`: burner drills, as the saves show them gone), while it or
@@ -861,7 +903,15 @@ function decide(world) {
   const now = o.ahead > 0 ? solve(world, withRobots(merge([stage])), o) : plan;
   const first = now.deficits;
   const firstKeys = new Set(first.map(d => d.method + ':' + d.item));
-  plan.deficits = [...phaseDeficits(world), ...first, ...plan.deficits.filter(d => !firstKeys.has(d.method + ':' + d.item))];
+  const phaseDue = phaseDeficits(world);
+  plan.deficits = [...phaseDue, ...first, ...plan.deficits.filter(d => !firstKeys.has(d.method + ':' + d.item))];
+  // with a build order the phase under way comes first: the stages' own
+  // hand-crafts (a lab for its trigger, packs) wait until it stands, as the
+  // speedrunners craft the lab and the first packs once the burners stand
+  // (the replays: 6-8 min; crafted at 2-3 min they took the plates of 6
+  // burner drills in the doubling of the first minutes)
+  // (a phase that puts the lab down is the research's own: its packs come with it)
+  const phaseFirst = phaseDue.length > 0 && !phaseDue.some(d => d.item === 'research');
   plan.now = now;
   world.plan = plan;
   world.stage = stage;
@@ -915,7 +965,7 @@ function decide(world) {
     }
     return null;
   };
-  const hand = handCrafts(false, null);
+  const hand = phaseFirst ? null : handCrafts(false, null);
   if (hand) return hand;
   // the robots themselves, by hand from frames (made by assemblers for the
   // demand above), ten at a time
@@ -973,7 +1023,7 @@ function decide(world) {
 
   // 6. what an assembler will make but doesn't yet, by hand meanwhile,
   // when a stage wants it (packs) and no build waits for its plates
-  const interim = handCrafts(true, b.reserved);
+  const interim = phaseFirst ? null : handCrafts(true, b.reserved);
   if (interim) return interim;
 
   // 6b. spare time (o.fill): with nothing the stages ahead lack to build,
@@ -1007,6 +1057,21 @@ function decide(world) {
       action.why = 'расширение: ' + action.why;
       if (!world.rollout) action.stageName = stageName(stage), action.forStage = 'расширение';
       return action;
+    }
+  }
+
+  // 6c. a build order's phase waiting for plates: what its units and the
+  // next phase's still have to be mined for by hand - stone (from the rocks
+  // while they stand, coal with it), wood for the poles - is gathered now,
+  // so the builds wait for iron alone (the replays: the first 2 minutes go
+  // to huge rocks - 220 coal and 210 stone - and 40 furnaces crafted ahead,
+  // the wood for the station's poles is chopped before it goes down)
+  if (o.recipes && (phaseFirst || phaseDue.length > 0)) {
+    const mine = phaseMining(world);
+    const item = Object.keys(mine).sort((a, b) => mine[b] - mine[a])[0];
+    if (item && mine[item] >= 1) {
+      const batch = item === 'wood' ? (S.player(world).woodBatch || 25) : 25;
+      return {type: 'mine', item, n: Math.ceil(Math.max(mine[item], Math.min(batch, 60)))};
     }
   }
 

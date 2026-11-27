@@ -23,7 +23,7 @@
 */
 const D = require('./data');
 const S = require('./sim');
-const {loadRun} = require('./compare');
+const {loadRun, upTo} = require('./compare');
 
 const PACKS = ['automation-science-pack', 'logistic-science-pack', 'military-science-pack', 'chemical-science-pack',
   'production-science-pack', 'utility-science-pack'];
@@ -44,8 +44,7 @@ function startFromRun(world, run, minute, setName) {
   const dump = loadRun(run);
   const set = D.RECIPE_SETS[setName];
   if (!set) throw new Error('--at needs --recipes');
-  const k = minute / 2;
-  const sum = (s) => (s || []).slice(0, k).reduce((a, b) => a + b, 0);
+  const sum = (s) => upTo(s, minute);
   const done = set.phases.filter(p => phaseMinute(p) <= minute);
 
   // research

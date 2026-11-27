@@ -17,8 +17,10 @@
 
   powershell -ExecutionPolicy Bypass -File tools\dump-save.ps1 -Save "C:\...\DS 3_28.zip" -Out tools\chain\speedruns\derek-3-28.json
 
-  The series in the JSON are oldest first: series[k] is minutes 2k..2k+2 of
-  the game (the samples after its end are left out).
+  The series in the JSON are oldest first: series[0] is the empty sample
+  before the game started, series[k] is minutes 2k-2..2k (compare.js upTo;
+  checked against the replays tick by tick, tools/replay-log.lua), and the
+  sample under way at the save is left out.
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Save,

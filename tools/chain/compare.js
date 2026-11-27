@@ -76,10 +76,27 @@ module.exports = {modelValue, compareScore, refMinute, PENALTY};
   up count), a rate's or a time's |ln(model / run)|, PENALTY when the model
   never gets there.
 */
+// launch: the tick of the launch in the replay (tools/replay-log.lua, speedruns/*-actions.jsonl); a
+// save is made after it (Derek's 5 minutes later), so its tick isn't the launch
 const RUNS = {
-  zaspar: {file: './speedruns/zaspar-1-59.json', name: 'Zaspar 1:59', set: 'speedrun', player: 'speedrun'},
-  derek: {file: './speedruns/derek-3-28.json', name: 'DerekMacIntyre 3:28', set: 'derek', player: 'derek'},
+  zaspar: {file: './speedruns/zaspar-1-59.json', name: 'Zaspar 1:59', set: 'speedrun', player: 'speedrun', launch: 426719},
+  derek: {file: './speedruns/derek-3-28.json', name: 'DerekMacIntyre 3:28', set: 'derek', player: 'derek', launch: 735664},
 };
+
+/*
+  What a save's series (tools/dump-save.ps1) add up to by `minute`: series[0]
+  is the empty sample before the game started, so series[k] is minutes 2k-2
+  to 2k (checked against the replays' logs, tick by tick: read as 2k..2k+2,
+  every speedrun was 2 minutes slower than it was).
+*/
+function upTo(series, minute) {
+  return (series || []).slice(0, Math.floor(minute / 2) + 1).reduce((a, b) => a + b, 0);
+}
+// the middle of the sample something first shows in, in minutes, or null
+function firstMinute(series) {
+  const k = (series || []).findIndex(v => v > 0);
+  return k < 0 ? null : 2 * k - 1;
+}
 // the game's buildings a unit of a model method holds
 const ENTITIES = {
   'burner-drill': {'burner-mining-drill': 1}, 'stone-furnace': {'stone-furnace': 1}, 'furnace-line': {'stone-furnace': 1},
@@ -114,8 +131,7 @@ function loadRun(name) {
 function runPoints(name) {
   const d = loadRun(name);
   const end = d.tick / 3600;
-  const sum = (s, k) => (s || []).slice(0, k).reduce((a, b) => a + b, 0);
-  const standing = (entity, minute) => sum(d.built[entity], minute / 2) - sum(d.mined[entity], minute / 2);
+  const standing = (entity, minute) => upTo(d.built[entity], minute) - upTo(d.mined[entity], minute);
   const history = (world, minute) => (world.history || []).find(h => h.t >= minute * 60 - 1e-9);
   const modelCount = (world, minute, entities) => {
     const h = history(world, minute);
@@ -143,7 +159,7 @@ function runPoints(name) {
   }
   for (const [item, from, to] of RATES) {
     if (to > end) continue;
-    const run = (sum(d.made[item], to / 2) - sum(d.made[item], from / 2)) / (to - from);
+    const run = (upTo(d.made[item], to) - upTo(d.made[item], from)) / (to - from);
     if (run <= 0) continue;
     points.push({name: item + '/мин, ' + from + '–' + to + '-я мин', minute: to, from, kind: 'rate', run, model: (w) => {
       const a = history(w, from), b = history(w, to);
@@ -151,15 +167,15 @@ function runPoints(name) {
     }});
   }
   for (const pack of PACKS) {
-    const k = (d.made[pack] || []).findIndex(v => v > 0);
-    if (k < 0) continue;
-    const run = 2 * k + 1;
+    const run = firstMinute(d.made[pack]);
+    if (run === null) continue;
     points.push({name: pack + ', мин', minute: run, kind: 'time', run, model: (w) => {
       const h = (w.history || []).find(x => (x.made[pack] || 0) > 0);
       return h ? h.t / 60 : null;
     }});
   }
-  points.push({name: 'запуск ракеты, мин', minute: end, kind: 'time', run: end,
+  const launch = RUNS[name].launch ? RUNS[name].launch / 3600 : end;
+  points.push({name: 'запуск ракеты, мин', minute: launch, kind: 'time', run: launch,
     model: (w) => w.launchedAt ? w.launchedAt / 60 : null});
   return points;
 }
@@ -190,5 +206,6 @@ function runScore(world, name, upTo = Infinity) {
 
 module.exports.RUNS = RUNS;
 module.exports.loadRun = loadRun;
+module.exports.upTo = upTo;
 module.exports.runPoints = runPoints;
 module.exports.runScore = runScore;

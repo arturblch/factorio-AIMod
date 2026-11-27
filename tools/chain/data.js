@@ -191,29 +191,35 @@ const A = 'assembler', ED = 'electric-drill', BD = 'burner-drill', SF = 'stone-f
   in them every 2 minutes (tools/dump-save.ps1 → tools/chain/speedruns):
   stone furnaces beyond the half-lanes' 24 are furnace lines, electric
   drills beyond the lanes' 15 stand alone; what the assemblers made is a
-  guess from the items made and Zaspar's guide (slides 10-19). Labs and the
-  first boiler the strategy adds for the research itself.
+  guess from the items made and Zaspar's guide (slides 10-19). The burners'
+  order, the first station and lab: from the replays' logs.
 */
 function zaspar() {
   return [
-    // iron first: the drill the game starts with goes on iron, into the furnace it starts with
-    phase('набор горелок (8)', null, [[BD, 'iron-ore', 15], [SF, 'iron-plate', 16], [BD, 'coal', 24],
-      [BD, 'copper-ore', 8], [SF, 'copper-plate', 8], [BD, 'stone', 4]]),
+    // the burners in the order of the replay (speedruns/*-actions.jsonl): iron
+    // first - its plates double the drills every few minutes -, then coal,
+    // copper and stone last (built evenly together, copper and coal came in
+    // the first minutes and iron made a third of the replay's 2-6 min)
+    phase('горелки: железо (4)', null, [[BD, 'iron-ore', 15], [SF, 'iron-plate', 16]]),
+    phase('горелки: уголь (5)', null, [[BD, 'coal', 24]]),
+    phase('горелки: медь и камень (6)', null, [[BD, 'copper-ore', 8], [SF, 'copper-plate', 8], [BD, 'stone', 4]]),
+    // the replay: pump, boiler and engine at 6.3, the lab at 6.7, all crafted at 4-6 min
+    phase('станция и лаборатория (7)', null, [['steam', 'power', 1], ['lab', 'research', 1]]),
     // slide 12: 2 assemblers on gears and 2 on cable 'personal', the rest on red packs
-    phase('мини-наука (12)', 'automation', [[A, 'iron-gear-wheel', 2], [A, 'copper-cable', 2],
+    phase('мини-наука (10)', 'automation', [[A, 'iron-gear-wheel', 2], [A, 'copper-cable', 2],
       [A, 'automation-science-pack', 3], ['steam', 'power', 3], ['lab', 'research', 2]]),
-    phase('полуполоса железа (14)', 'electric-mining-drill', [['lane', 'iron-plate', 1]]),
-    phase('молл 1 (16)', 'electric-mining-drill', [[A, 'iron-gear-wheel', 2], [A, 'transport-belt', 2], [A, 'inserter', 2],
+    phase('полуполоса железа (12)', 'electric-mining-drill', [['lane', 'iron-plate', 1]]),
+    phase('молл 1 (14)', 'electric-mining-drill', [[A, 'iron-gear-wheel', 2], [A, 'transport-belt', 2], [A, 'inserter', 2],
       [A, 'automation-science-pack', 3], [A, 'copper-cable', 2], [A, 'electronic-circuit', 2], [ED, 'coal', 8],
       [FL, 'iron-plate', 12]]),
-    phase('станция 8 (18)', 'electric-mining-drill', [['steam', 'power', 4], [ED, 'coal', 7], [ED, 'stone', 8]]),
-    phase('полуполоса меди (20)', 'electric-mining-drill', [['lane', 'copper-plate', 1], [A, 'copper-cable', 4],
+    phase('станция 8 (16)', 'electric-mining-drill', [['steam', 'power', 4], [ED, 'coal', 7], [ED, 'stone', 8]]),
+    phase('полуполоса меди (18)', 'electric-mining-drill', [['lane', 'copper-plate', 1], [A, 'copper-cable', 4],
       [A, 'electronic-circuit', 3]]),
-    phase('станция 14 (24)', 'electric-mining-drill', [['steam', 'power', 6], [ED, 'iron-ore', 27], [FL, 'iron-plate', 6]]),
-    phase('железо (30)', 'electric-mining-drill', [['lane', 'iron-plate', 2], [ED, 'iron-ore', 30], [ED, 'copper-ore', 21],
+    phase('станция 14 (22)', 'electric-mining-drill', [['steam', 'power', 6], [ED, 'iron-ore', 27], [FL, 'iron-plate', 6]]),
+    phase('железо (28)', 'electric-mining-drill', [['lane', 'iron-plate', 2], [ED, 'iron-ore', 30], [ED, 'copper-ore', 21],
       [A, 'iron-gear-wheel', 1], [A, 'inserter', 2], [A, 'transport-belt', 2]], 32),
     // slide 19: 10 assemblers of red and 12 of green packs, 32 labs
-    phase('лаборатории (40)', 'logistic-science-pack', [['steam', 'power', 18], ['lab', 'research', 32],
+    phase('лаборатории (38)', 'logistic-science-pack', [['steam', 'power', 18], ['lab', 'research', 32],
       [A, 'automation-science-pack', 7], [A, 'logistic-science-pack', 12], [A, 'iron-gear-wheel', 2], [A, 'inserter', 4],
       [A, 'transport-belt', 2], [A, 'electronic-circuit', 6], [A, 'copper-cable', 6], [FL, 'iron-plate', 60],
       [FL, 'copper-plate', 40], [ED, 'coal', 13], [ED, 'iron-ore', 20], [ED, 'copper-ore', 10]], 'all'),
@@ -224,24 +230,28 @@ function zaspar() {
 // guide, fewer burners, the station and the lanes later and smaller
 function derek() {
   return [
-    phase('набор горелок (8)', null, [[BD, 'iron-ore', 14], [SF, 'iron-plate', 14], [BD, 'coal', 20],
-      [BD, 'copper-ore', 6], [SF, 'copper-plate', 6], [BD, 'stone', 4]]),
-    phase('мини-наука (12–14)', 'automation', [[A, 'iron-gear-wheel', 2], [A, 'copper-cable', 2],
+    // the replay: iron first, then coal, copper and stone together (3-5 min)
+    phase('горелки: железо (3)', null, [[BD, 'iron-ore', 14], [SF, 'iron-plate', 14]]),
+    phase('горелки: уголь, медь и камень (6)', null, [[BD, 'coal', 20], [BD, 'copper-ore', 6], [SF, 'copper-plate', 6],
+      [BD, 'stone', 4]]),
+    // the replay: the station at 6.1-6.3, the lab at 6.5
+    phase('станция и лаборатория (7)', null, [['steam', 'power', 1], ['lab', 'research', 1]]),
+    phase('мини-наука (10–12)', 'automation', [[A, 'iron-gear-wheel', 2], [A, 'copper-cable', 2],
       [A, 'automation-science-pack', 3], ['steam', 'power', 2], ['lab', 'research', 2]]),
-    phase('полуполоса железа (16)', 'electric-mining-drill', [['lane', 'iron-plate', 1]]),
-    phase('молл 1 (18)', 'electric-mining-drill', [[A, 'iron-gear-wheel', 2], [A, 'transport-belt', 1], [A, 'inserter', 1]]),
-    phase('станция 8 (20)', 'electric-mining-drill', [['steam', 'power', 5]]),
-    phase('полуполоса меди (24)', 'electric-mining-drill', [['lane', 'copper-plate', 1], [A, 'copper-cable', 4],
+    phase('полуполоса железа (14)', 'electric-mining-drill', [['lane', 'iron-plate', 1]]),
+    phase('молл 1 (16)', 'electric-mining-drill', [[A, 'iron-gear-wheel', 2], [A, 'transport-belt', 1], [A, 'inserter', 1]]),
+    phase('станция 8 (18)', 'electric-mining-drill', [['steam', 'power', 5]]),
+    phase('полуполоса меди (22)', 'electric-mining-drill', [['lane', 'copper-plate', 1], [A, 'copper-cable', 4],
       [A, 'electronic-circuit', 3], [A, 'automation-science-pack', 1]]),
-    phase('железо и уголь (30)', 'electric-mining-drill', [['lane', 'iron-plate', 1], [ED, 'coal', 15]]),
-    phase('больше пластин (40)', 'electric-mining-drill', [['lane', 'iron-plate', 1], ['lane', 'copper-plate', 1],
+    phase('железо и уголь (28)', 'electric-mining-drill', [['lane', 'iron-plate', 1], [ED, 'coal', 15]]),
+    phase('больше пластин (38)', 'electric-mining-drill', [['lane', 'iron-plate', 1], ['lane', 'copper-plate', 1],
       ['steam', 'power', 2], [A, 'iron-gear-wheel', 2], [A, 'inserter', 2], [A, 'transport-belt', 1],
       [A, 'electronic-circuit', 3], [A, 'copper-cable', 2]], 7),
-    phase('лаборатории (50)', 'logistic-science-pack', [['lab', 'research', 29], [A, 'logistic-science-pack', 12],
+    phase('лаборатории (48)', 'logistic-science-pack', [['lab', 'research', 29], [A, 'logistic-science-pack', 12],
       [A, 'automation-science-pack', 6], [A, 'copper-cable', 4], [A, 'electronic-circuit', 4], [A, 'pipe', 2],
       // the furnace lines with the drills that feed them
       [A, 'iron-gear-wheel', 1], [ED, 'coal', 4], [ED, 'iron-ore', 11], [FL, 'iron-plate', 18]]),
-    phase('станция 30 (60)', 'logistic-science-pack', [['steam', 'power', 20], ['lane', 'iron-plate', 2],
+    phase('станция 30 (58)', 'logistic-science-pack', [['steam', 'power', 20], ['lane', 'iron-plate', 2],
       ['lane', 'copper-plate', 1], [ED, 'coal', 16]], 20),
   ];
 }
@@ -271,39 +281,41 @@ RECIPE_SETS.zaspar = RECIPE_SETS.speedrun;
 RECIPE_SETS.derek = {research: RECIPE_SETS.speedrun.research, phases: derek()};
 
 /*
-  What the speedruns' saves show (PLAN.md, "Разбор сохранений спидрана
-  2.0.77": the force's statistics every 2 minutes, so minutes are +-2), for
-  chain-model --compare: [1:59 by Zaspar, 3:28 by DerekMacIntyre].
+  What the speedruns did, for chain-model --compare: [1:59 by Zaspar, 3:28 by
+  DerekMacIntyre]. Times and counts from the replays' logs, tick by tick
+  (tools/replay-log.lua, speedruns/*-actions.jsonl), rates from the saves'
+  statistics (compare.js upTo); before the logs every value read off the
+  saves was 2 minutes late.
    - at: the minute something first stood or was made
    - count: how many stood at minute `minute`
    - rate: plates a minute made between minutes `from` and `to`
 */
 const SPEEDRUN_REFERENCE = [
-  {name: 'буров на угле к 8-й мин', count: 'burner-drill', minute: 8, values: [53, 45]},
+  {name: 'буров на угле к 8-й мин', count: 'burner-drill', minute: 8, values: [52, 44]},
   {name: 'каменных печей к 8-й мин', count: 'stone-furnace', minute: 8, values: [24, 20]},
-  {name: 'станция (первый бойлер), мин', at: 'build:steam', values: [9, 9]},
-  {name: 'красные колбы в лабораториях, мин', at: 'research:automation-science-pack', values: [10, 10]},
-  {name: 'первые автоматы, мин', at: 'build:assembler', values: [11, 11]},
-  {name: 'первые электробуры, мин', at: 'build:electric-drill|lane', values: [13, 15]},
-  {name: 'бойлеров к 12-й мин', count: 'steam', minute: 12, values: [4, null]},
-  {name: 'бойлеров к 14-й мин', count: 'steam', minute: 14, values: [null, 3]},
-  {name: 'бойлеров к 18-й мин', count: 'steam', minute: 18, values: [8, null]},
-  {name: 'бойлеров к 20-й мин', count: 'steam', minute: 20, values: [null, 8]},
-  {name: 'бойлеров к 24-й мин', count: 'steam', minute: 24, values: [14, null]},
-  {name: 'железных пластин/мин, 10–20-я мин', rate: 'iron-plate', from: 10, to: 20, values: [570, 345]},
-  {name: 'железных пластин/мин, 20–30-я мин', rate: 'iron-plate', from: 20, to: 30, values: [1470, 531]},
-  {name: 'зелёные колбы, мин', at: 'made:logistic-science-pack', values: [36, 50]},
-  {name: 'стальные печи, мин', at: 'build:steel-furnace-line', values: [44, 68]},
-  {name: 'нефть (качалки), мин', at: 'build:pumpjack', values: [49, 73]},
-  {name: 'синие колбы, мин', at: 'made:chemical-science-pack', values: [64, 96]},
-  {name: 'фиолетовые колбы, мин', at: 'made:production-science-pack', values: [102, 166]},
-  {name: 'жёлтые колбы, мин', at: 'made:utility-science-pack', values: [108, 174]},
-  {name: 'ракетная шахта, мин', at: 'build:silo', values: [118, 206]},
-  {name: 'запуск ракеты, мин', at: 'launch', values: [118.5, 209.6]},
+  {name: 'станция (первый бойлер), мин', at: 'build:steam', values: [6.3, 6.2]},
+  {name: 'красные колбы в лабораториях, мин', at: 'research:automation-science-pack', values: [6.8, 6.8]},
+  {name: 'первые автоматы, мин', at: 'build:assembler', values: [8.5, 9]},
+  {name: 'первые электробуры, мин', at: 'build:electric-drill|lane', values: [10.6, 13.6]},
+  {name: 'бойлеров к 12-й мин', count: 'steam', minute: 12, values: [4, 3]},
+  {name: 'бойлеров к 14-й мин', count: 'steam', minute: 14, values: [4, 3]},
+  {name: 'бойлеров к 18-й мин', count: 'steam', minute: 18, values: [8, 8]},
+  {name: 'бойлеров к 20-й мин', count: 'steam', minute: 20, values: [8, 8]},
+  {name: 'бойлеров к 24-й мин', count: 'steam', minute: 24, values: [14, 8]},
+  {name: 'железных пластин/мин, 10–20-я мин', rate: 'iron-plate', from: 10, to: 20, values: [744, 431]},
+  {name: 'железных пластин/мин, 20–30-я мин', rate: 'iron-plate', from: 20, to: 30, values: [1606, 600]},
+  {name: 'зелёные колбы, мин', at: 'made:logistic-science-pack', values: [31, 45]},
+  {name: 'стальные печи, мин', at: 'build:steel-furnace-line', values: [41.9, 65]},
+  {name: 'нефть (качалки), мин', at: 'build:pumpjack', values: [47.6, 70.9]},
+  {name: 'синие колбы, мин', at: 'made:chemical-science-pack', values: [59, 91]},
+  {name: 'фиолетовые колбы, мин', at: 'made:production-science-pack', values: [97, 159]},
+  {name: 'жёлтые колбы, мин', at: 'made:utility-science-pack', values: [103, 167]},
+  {name: 'ракетная шахта, мин', at: 'build:silo', values: [114.8, 202.5]},
+  {name: 'запуск ракеты, мин', at: 'launch', values: [118.5, 204.4]},
 ];
 
 // the freeplay start (pistol and ammo left out)
-const START_STOCK = {'iron-plate': 8, wood: 10, 'burner-mining-drill': 1, 'stone-furnace': 1};
+const START_STOCK = {'iron-plate': 8, wood: 1, 'burner-mining-drill': 1, 'stone-furnace': 1};
 
 /*
   The map (tools/chain/sim.js makeMap): ore patches at distances from the
@@ -385,15 +397,17 @@ const MAP = {
    - woodBatch: wood chopped a trip to the trees (default 25; the
      speedrunners chop a pile at once)
   'bot' is the pace the model always had (every burner about every 5
-  minutes, 2 s at it); 'speedrun' is fitted to the 2.0.77 saves by
-  chain-model --compare.
+  minutes, 2 s at it); 'speedrun' (Zaspar) and 'derek' are fitted by
+  tools/chain/fit.js --run X --map to their runs up to minute 30, against
+  the replays' timing (2026-11-27). Both walk less than the model's paths
+  say (walkScale 0.3 and 0.5): the model's walks are longer than theirs.
 */
 const PLAYERS = {
   bot: {placeSeconds: 1, visitSeconds: 2, fuelLoad: 11, furnaceHolds: 100, coalMinutes: 5, powerMinutes: 5},
-  speedrun: {placeSeconds: 0.2, visitSeconds: 0.3, fuelLoad: 50, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5,
-    woodBatch: 100},
-  derek: {placeSeconds: 1, visitSeconds: 0.5, fuelLoad: 25, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5,
-    woodBatch: 100},
+  speedrun: {placeSeconds: 0.5, visitSeconds: 0.3, fuelLoad: 25, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5,
+    woodBatch: 100, walkScale: 0.3},
+  derek: {placeSeconds: 1, visitSeconds: 1, fuelLoad: 25, furnaceHolds: 100, coalMinutes: 30, powerMinutes: 5,
+    woodBatch: 100, walkScale: 0.5},
 };
 
 module.exports = {RECIPES, START_RECIPES, TECHS, HAND_MINE, ORES, METHODS, PREFER, START_STOCK, MAP, RECIPE_SETS,
