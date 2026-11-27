@@ -272,6 +272,8 @@ function placement(world, method, item) {
     const hook = m.kw && !p.connected;
     const extra = hook ? {[m.hook || 'transport-belt']: p.distance,
       'small-electric-pole': Math.ceil(p.distance / D.MAP.poleReach)} : {};
+    // a half-lane sends its plates to the base on a belt of its own
+    if (m.kind === 'lane' && !hook) extra['transport-belt'] = p.distance;
     // the walk now and every round after, and the hook-up in belts and poles
     const price = p.distance + (hook ? p.distance * 3 : 0);
     if (!best || price < best.price) best = {loc: p.id, extra, distance: p.distance, price};
@@ -409,6 +411,17 @@ function stepBase(world, dt) {
   // condition does it in the game
   const cracks = (u) => CRACKING.has(u.item);
   units.sort((a, b) => (cracks(a) - cracks(b)) || depth(a.item) - depth(b.item));
+  // the output buffers of everything that makes an item, together: the
+  // stock is what stands in all of them, so a building stops only once all
+  // are full (in the game each has its own chest or belt; one judged against
+  // the whole stock stopped as soon as others had made its cap)
+  const room = {};
+  for (const u of units) {
+    const m = D.METHODS[u.method];
+    if (m.kind === 'power' || m.kind === 'research' || m.kind === 'robots') continue;
+    const products = m.kind === 'mine' || m.kind === 'lane' ? [u.item] : Object.keys(D.RECIPES[u.item].products);
+    for (const p of products) room[p] = (room[p] || 0) + u.count * (D.FLUIDS.has(p) ? FLUID_CAP : OUTPUT_CAP[m.kind]);
+  }
   for (const u of units) {
     const m = D.METHODS[u.method];
     u.why = {};
@@ -446,10 +459,9 @@ function stepBase(world, dt) {
     for (const p in outs) {
       if (burnsOff(p)) continue;
       // what the bot keeps for a build is in its inventory, not in the output
-      const room = u.count * (D.FLUIDS.has(p) ? FLUID_CAP : OUTPUT_CAP[m.kind]) -
-        Math.max(0, (world.stock[p] || 0) - (world.reserve[p] || 0));
-      if (outs[p] > 0 && Math.max(0, room) / outs[p] < limit) { limit = Math.max(0, room) / outs[p]; full = true; }
-      if (room <= 0) u.full = true;
+      const left = room[p] - Math.max(0, (world.stock[p] || 0) - (world.reserve[p] || 0));
+      if (outs[p] > 0 && Math.max(0, left) / outs[p] < limit) { limit = Math.max(0, left) / outs[p]; full = true; }
+      if (left <= 0) u.full = true;
     }
     const out = outs[u.item] || 0;
     // the share of the time standing, by what stopped it
@@ -900,7 +912,8 @@ function run(world, decide, minutes, everyMinutes, every, dt = 1) {
       const units = {};
       for (const u of Object.values(world.units)) units[u.method] = (units[u.method] || 0) + u.count;
       world.history = world.history || [];
-      world.history.push({t: world.t, units, made: {...world.made}, packsUsed: {...world.packsUsed}});
+      world.history.push({t: world.t, units, made: {...world.made}, packsUsed: {...world.packsUsed},
+        connections: {...world.connections}});
     }
     if (world.stop) break;
     if (every && everyMinutes && Math.floor(world.t / (everyMinutes * 60)) > Math.floor(before / (everyMinutes * 60))) {

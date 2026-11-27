@@ -93,6 +93,8 @@ const GROUPS = {
   'горелки': ['burner-mining-drill'], 'каменные печи': ['stone-furnace'], 'электробуры': ['electric-mining-drill'],
   'бойлеры': ['boiler'], 'лаборатории': ['lab'],
   'автоматы': ['assembling-machine-1', 'assembling-machine-2', 'assembling-machine-3'], 'стальные печи': ['steel-furnace'],
+  'манипуляторы': ['burner-inserter', 'inserter', 'fast-inserter', 'long-handed-inserter'],
+  'ленты': ['transport-belt', 'fast-transport-belt'], 'столбы': ['small-electric-pole', 'medium-electric-pole'],
   'качалки': ['pumpjack'], 'НПЗ': ['oil-refinery'], 'химзаводы': ['chemical-plant'], 'робопорты': ['roboport'],
 };
 const MINUTES = [6, 8, 10, 12, 14, 16, 18, 20, 24, 30, 40, 50, 60, 80, 100, 120, 150, 180, 210];
@@ -119,7 +121,15 @@ function runPoints(name) {
     const h = history(world, minute);
     if (!h) return null;
     let n = 0;
-    for (const method in h.units) for (const e of entities) n += h.units[method] * ((ENTITIES[method] || {})[e] || 0);
+    // a building of the game in a unit: its own, or what its cost puts down
+    // (inserters, belts, poles); and the hook-ups of patches and the lake
+    for (const method in h.units) {
+      for (const e of entities) {
+        const own = (ENTITIES[method] || {})[e];
+        n += h.units[method] * (own !== undefined ? own : (D.METHODS[method].cost || {})[e] || 0);
+      }
+    }
+    for (const e of entities) n += (h.connections || {})[e] || 0;
     return n;
   };
   const points = [];

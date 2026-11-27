@@ -140,12 +140,14 @@ const METHODS = {
   onto one side of a belt, 24 stone furnaces taking from it, coal from a
   chest the bot fills about every 50 minutes (1600 coal). It smelts on its
   patch: plates straight from the ore, 450 a minute (15 x 30 ore, 24 x 18.75
-  plates). Counted as one unit that mines and smelts; 48 inserters, a belt
-  along the drills and the furnaces, poles.
+  plates). Counted as one unit that mines and smelts; 48 inserters, belts
+  along the drills, the furnaces and the coal (150; DerekMacIntyre's save
+  has about 270 belts a lane by minute 30), poles; the plates go to the base
+  on a belt of their own (sim.js placement).
 */
 METHODS.lane = {kind: 'lane', building: 'electric-mining-drill', drills: 15, rate: 450, coal: 24 * 1.35,
   kw: 15 * 90 + 48 * 13.2, needs: ['inserter', 'small-electric-pole', 'stone-furnace'], hook: 'transport-belt',
-  cost: {'electric-mining-drill': 15, 'stone-furnace': 24, inserter: 48, 'transport-belt': 60, 'small-electric-pole': 12}};
+  cost: {'electric-mining-drill': 15, 'stone-furnace': 24, inserter: 48, 'transport-belt': 150, 'small-electric-pole': 12}};
 
 /*
   A roboport (--robots, sim.js robot builds): the construction robots of
@@ -234,7 +236,8 @@ function derek() {
       [A, 'electronic-circuit', 3], [A, 'copper-cable', 2]]),
     phase('лаборатории (50)', 'logistic-science-pack', [['lab', 'research', 29], [A, 'logistic-science-pack', 12],
       [A, 'automation-science-pack', 6], [A, 'copper-cable', 4], [A, 'electronic-circuit', 4], [A, 'pipe', 2],
-      [A, 'iron-gear-wheel', 1], [ED, 'coal', 15], [FL, 'iron-plate', 18]]),
+      // the furnace lines with the drills that feed them
+      [A, 'iron-gear-wheel', 1], [ED, 'coal', 4], [ED, 'iron-ore', 11], [FL, 'iron-plate', 18]]),
     phase('станция 30 (60)', 'logistic-science-pack', [['steam', 'power', 20], ['lane', 'iron-plate', 2],
       ['lane', 'copper-plate', 1], [ED, 'coal', 16]]),
   ];
