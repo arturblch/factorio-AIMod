@@ -710,7 +710,20 @@ function start(world, action) {
   if (action.type === 'remove') action.seconds = travel(world, world.units[action.key].loc) + player(world).placeSeconds;
   action.left = Math.max(0.5, action.seconds || 0);
   world.bot.action = action;
+  // the seconds of this action the craft queue would stand idle: filled with
+  // what is sure to be needed (strategy.js precraft), no more than they are,
+  // so nothing waits for it
+  if (parallel && precraft) {
+    const busy = queueLeft(world) + (action.type === 'place' && action.plan ? action.plan.craft : 0);
+    const free = action.left - busy;
+    if (free >= 1) for (const craft of precraft(world, free)) start(world, craft);
+  }
 }
+
+// what fills the craft queue's idle seconds: fn(world, seconds) -> [craft
+// action], set by the strategy (setPrecraft)
+let precraft = null;
+function setPrecraft(fn) { precraft = fn; }
 
 // the buildings a place action puts down: the unit's, its hook-up, a roboport
 function buildingCount(action) {
@@ -953,5 +966,5 @@ function invested(world) {
   return {total, by: raw};
 }
 
-module.exports = {travel, player, visitMinutes, robotsReady, covered, pendingUnits, rname, laneOre, depth, techFor, unitRate, isServiced, methodUsable, rawCost, makeMap, distance, walk, placement,
+module.exports = {setPrecraft, travel, player, visitMinutes, robotsReady, covered, pendingUnits, rname, laneOre, depth, techFor, unitRate, isServiced, methodUsable, rawCost, makeMap, distance, walk, placement,
   newWorld, event, unitKey, craftPlan, start, run, clone, invested, queueLeft};

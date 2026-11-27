@@ -684,6 +684,86 @@ function phaseDeficits(world) {
   return result.filter(d => d.share <= lowest + 0.25).sort((a, b) => here(a) - here(b) || a.share - b.share);
 }
 
+/*
+  Crafting ahead what is sure to be needed (S.setPrecraft): with a
+  speedrun's build order, what the units of the phase under way still take
+  and those of the phase whose technology the labs research now (locked
+  items by their ingredients), less the stock and the queue; hand-crafts of
+  them that fit the `seconds` the craft queue would stand idle while the bot
+  does something else, in the order of the phases' units. The strategy's own
+  plan changes as it goes, so nothing is crafted ahead for it.
+*/
+const PRECRAFT_FLOOR = 50;  // plates (and stone) of each kind a craft ahead leaves in the stock (0, 25, 100, 200: worse)
+function precraftFor(world, seconds) {
+  const o = world.options;
+  const set = o.recipes && D.RECIPE_SETS[o.recipes];
+  if (!set) return [];
+  const left = (p, u) => u.count - ((world.phaseBuilt || {})[p.name + ':' + u.method + ':' + u.item] || 0) -
+    [...(world.robotJobs || [])].filter(j => j.action.phaseKey === p.name + ':' + u.method + ':' + u.item).length;
+  const due = (p) => !p.after || world.researched.has(p.after);
+  const current = set.phases.find(p => due(p) && p.units.some(u => left(p, u) > 0 &&
+    S.methodUsable(u.method, u.item, i => world.unlocked.has(i))));
+  const researching = world.research && world.research.tech;
+  const next = set.phases.find(p => p.after && !world.researched.has(p.after) && p.after === researching);
+  const order = [], need = {};
+  for (const p of [current, next]) {
+    if (!p) continue;
+    for (const u of p.units) {
+      const n = left(p, u);
+      if (n <= 0) continue;
+      for (const item in D.METHODS[u.method].cost) {
+        if (!(item in need)) order.push(item);
+        need[item] = (need[item] || 0) + D.METHODS[u.method].cost[item] * n;
+      }
+    }
+  }
+  // locked items by their ingredients, two levels down, in their place in the order
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < order.length; i++) {
+      const item = order[i];
+      const r = D.RECIPES[item];
+      if (!r || world.unlocked.has(r.name) || !(item in need)) continue;
+      const lack = need[item] - (world.stock[item] || 0);
+      delete need[item];
+      if (lack <= 0) continue;
+      for (const ing in r.ingredients) {
+        if (!(ing in need)) order.splice(i + 1, 0, ing);
+        need[ing] = (need[ing] || 0) + r.ingredients[ing] * lack / r.results;
+      }
+    }
+  }
+  const queued = (item) => world.queue.filter(q => q.action.item === item).reduce((a, q) => a + q.action.n, 0);
+  const crafts = [];
+  for (const item of order) {
+    if (seconds < 0.5 || !(item in need)) continue;
+    const r = D.RECIPES[item];
+    if (!r || r.category !== 'crafting' || !world.unlocked.has(r.name)) continue;
+    let n = Math.ceil(need[item] - (world.stock[item] || 0) - queued(item) - 1e-9);
+    if (n < 1) continue;
+    let action = null;
+    // the most of it that fits the seconds
+    while (n >= 1) {
+      action = craftAction(world, item, n, 'заранее');
+      const plan = action.plan;
+      const ok = !action.fail && plan.mine === 0 && plan.craft <= seconds &&
+        Object.keys(plan.consume).every(i => !/-plate$|^stone$/.test(i) || (world.stock[i] || 0) - plan.consume[i] >= PRECRAFT_FLOOR);
+      if (ok) break;
+      action = null;
+      if (n === 1) break;
+      n = Math.floor(n / 2);
+    }
+    if (!action) continue;
+    crafts.push(action);
+    seconds -= action.plan.craft;
+    // the stock it takes, for the next ones
+    for (const i in action.plan.consume) world.stock[i] -= action.plan.consume[i];
+  }
+  // given back: sim.start takes it again as each craft starts
+  for (const c of crafts) for (const i in c.plan.consume) world.stock[i] += c.plan.consume[i];
+  return crafts;
+}
+S.setPrecraft(precraftFor);
+
 function stageName(stage) {
   return !stage ? '' : stage.kind === 'goal' ? 'цель' : stage.tech;
 }
