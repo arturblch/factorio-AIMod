@@ -347,6 +347,21 @@ function complete(world, tech) {
   world.researched.add(tech);
   for (const recipe of D.TECHS[tech].unlocks) world.unlocked.add(recipe);
   event(world, 'изучено: ' + tech);
+  // the refineries on basic oil processing switch to the advanced recipe (in
+  // the game a click each; left on basic they took half the crude oil, and
+  // no light oil came of it for the rocket fuel)
+  if (world.unlocked.has('advanced-oil-processing')) {
+    for (const key of Object.keys(world.units)) {
+      const u = world.units[key];
+      if (u.item !== 'basic-oil-processing' || u.count <= 0) continue;
+      const to = unitKey(u.method, 'advanced-oil-processing', u.loc);
+      const v = world.units[to] = world.units[to] ||
+        {method: u.method, item: 'advanced-oil-processing', loc: u.loc, count: 0, dead: 0, working: 0};
+      v.count += u.count;
+      event(world, 'перегонка: ' + u.count + ' ' + u.method + ' на продвинутую');
+      delete world.units[key];
+    }
+  }
 }
 
 // One step of `dt` seconds of the base: electricity, service, every unit in
@@ -441,18 +456,14 @@ function stepBase(world, dt) {
     const products = m.kind === 'mine' || m.kind === 'lane' ? [u.item] : Object.keys(D.RECIPES[u.item].products);
     for (const p of products) room[p] = (room[p] || 0) + u.count * (D.FLUIDS.has(p) ? FLUID_CAP : OUTPUT_CAP[m.kind]);
   }
-  for (const u of units) {
+  // what each unit takes and makes at full work this step: its item, or every
+  // product of its recipe (an oil refinery: heavy oil, light oil and petroleum gas)
+  const work = (u) => {
     const m = D.METHODS[u.method];
-    u.why = {};
-    if (m.kind === 'power' || m.kind === 'research' || m.kind === 'robots') continue;
-    let f = u.count;
     const pf = m.kw ? satisfaction : 1;
     const sf = isServiced(world, u) ? serviceFactor : 1;
-    f *= pf * sf;
-    const need = {};
-    // what it makes at full work: its item, or every product of its recipe
-    // (an oil refinery: heavy oil, light oil and petroleum gas)
-    const outs = {};
+    const f = u.count * pf * sf;
+    const need = {}, outs = {};
     if (m.kind === 'mine' || m.kind === 'lane') {
       outs[u.item] = unitRate(u.method, u.item) / 60 * dt * f;
     } else {
@@ -462,9 +473,37 @@ function stepBase(world, dt) {
       for (const ing in recipe.ingredients) need[ing] = recipe.ingredients[ing] * crafts;
     }
     if (m.coal) need.coal = (need.coal || 0) + m.coal / 60 * dt * f;
+    return {m, pf, sf, f, need, outs};
+  };
+  const skip = (u) => ['power', 'research', 'robots'].includes(D.METHODS[u.method].kind);
+  // a fluid short for all its takers is shared by what each would take, not
+  // first come first served: in recipe order the solid fuel took all the light
+  // oil before the rocket fuel (which takes solid fuel and light oil), and the
+  // silo stood for good. Every maker of a fluid comes before its takers in
+  // recipe order, so what stands when the first taker comes is all there is.
+  // Items stay first come first served (the order the world was fitted with:
+  // sharing them too cost the engine goal a sixth of what it invested).
+  // Cracking keeps its own rule (last, over a buffer).
+  const wanted = {}, pool = {};
+  for (const u of units) {
+    if (skip(u) || cracks(u)) continue;
+    const {need} = work(u);
+    for (const item in need) if (D.FLUIDS.has(item)) wanted[item] = (wanted[item] || 0) + need[item];
+  }
+  const share = (u, item, need) => {
+    if (cracks(u)) return Math.max(0, available(item) - CRACK_BUFFER);
+    if (!wanted[item]) return available(item);
+    if (pool[item] === undefined) pool[item] = available(item);
+    const all = pool[item] >= wanted[item] ? available(item) : pool[item] * need / wanted[item];
+    return Math.min(available(item), all);
+  };
+  for (const u of units) {
+    u.why = {};
+    if (skip(u)) continue;
+    const {m, pf, sf, f, need, outs} = work(u);
     let limit = 1, short = null;
     for (const item in need) {
-      const can = Math.max(0, available(item) - (cracks(u) ? CRACK_BUFFER : 0));
+      const can = share(u, item, need[item]);
       if (need[item] > 0 && can / need[item] < limit) { limit = can / need[item]; short = item; }
     }
     // a full output stops the building, as in the game: any of its products
