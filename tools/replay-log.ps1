@@ -22,17 +22,22 @@
   entity), got (items mined by hand), craft (queued: recipe, count),
   uncraft, research, researched, put / take (ctrl-click into or out of an
   entity), launch; every 300 ticks `at` (position, craft queue, some items in
-  hand, research and its progress); every minute `assemblers` (by recipe)
-  and the labs.
+  hand, research and its progress); every minute `assemblers` (by recipe),
+  the labs, `drills` (by resource) and `furnaces` (by recipe). Builds (build,
+  robot) carry `o`, the resource under a drill, `r`, a crafting machine's
+  recipe, and `g`, the entity of a ghost; `recipe` is a recipe set by hand
+  (the machine's window closed) or pasted.
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Save,
   [Parameter(Mandatory = $true)][string]$Out,
-  [string]$Factorio = "C:\Program Files (x86)\Steam\steamapps\common\Factorio\bin\x64\factorio.exe"
+  [string]$Factorio = "C:\Program Files (x86)\Steam\steamapps\common\Factorio\bin\x64\factorio.exe",
+  # a folder of its own for each replay, so that two can run at once
+  [string]$WorkDir = (Join-Path $env:TEMP "aimod-replay-log")
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-$work = Join-Path $env:TEMP "aimod-replay-log"
+$work = $WorkDir
 # (Remove-Item trips over the 8.3 name %TEMP% may have)
 if ([System.IO.Directory]::Exists($work)) { [System.IO.Directory]::Delete($work, $true) }
 $unpacked = Join-Path $work "save"

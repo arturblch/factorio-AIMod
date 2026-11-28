@@ -10,3 +10,6 @@ PLAN.md
 # archives of the two files above (finished items, merged PRs)
 PLAN-archive.md
 PR_NOTES-archive.md
+
+# generated from the replay logs by tools/chain/demos.js
+tools/chain/speedruns/*-demos.json
