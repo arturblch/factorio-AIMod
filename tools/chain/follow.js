@@ -263,7 +263,7 @@ function follow(world, list, o = {}) {
           candidates: ranked.list.map(c => ({rule: c.rule, name: name(c.action), intent: intent(c.action),
             features: round(c.features)})),
           chosen: ranked.best,
-          player: {name: name(r.action), intent: intent(r.action), features: round(Strategy.features(world, {action: r.action}))},
+          player: {name: name(r.action), intent: intent(r.action), features: round(Strategy.features(world, {action: r.action}, ranked.ctx))},
           exact: ranked.list.findIndex(c => name(c.action) === name(r.action)),
           match: (() => {
             const i = ranked.list.findIndex(c => name(c.action) === name(r.action));
