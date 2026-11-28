@@ -18,7 +18,7 @@ const D = require('./data');
 const S = require('./sim');
 const Strategy = require('./strategy');
 const {compareScore, runScore, RUNS} = require('./compare');
-const {runMap} = require('./runmap');
+const {runMapOf} = require('./runmap');
 
 const GRID = {
   placeSeconds: [0.3, 0.5, 1],
@@ -62,7 +62,7 @@ function score(player, args, road) {
     teleport: !!args.teleport, ...(args.research ? {researchMinutes: args.research} : {})};
   let sum = 0;
   for (const seed of args.seeds) {
-    const map = args.map && args.run ? runMap(require(RUNS[args.run].file), seed) : null;
+    const map = args.map && args.run ? runMapOf(args.run, seed) : null;
     const world = S.newWorld({roadmap: road, seed, map, goals: [{item: 'rocket-part', rate: 5}]});
     world.options = options;
     S.run(world, Strategy.decide, args.upTo + 1, 0, null);

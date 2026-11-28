@@ -247,7 +247,9 @@ function nextDeposit(p, method) {
   const n = slots(p, method);
   const k = p.used[method] || 0;
   const share = n > 1 ? k / (n - 1) : 1;
-  return D.MAP.owned[method] * p.richness * (D.MAP.edge + (2 - 2 * D.MAP.edge) * share);
+  // a patch may say how thin its edge is (a speedrun's map: runmap.js), else the bot's map
+  const edge = p.edge ?? D.MAP.edge;
+  return D.MAP.owned[method] * p.richness * (edge + (2 - 2 * edge) * share);
 }
 
 /*

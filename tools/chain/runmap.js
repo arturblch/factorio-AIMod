@@ -3,7 +3,9 @@
   The map of a speedrun's save (tools/dump-save.ps1, `map`) as the chain
   model's map (sim.js makeMap's shape): the chunks of each resource joined
   into patches (neighbouring chunks, diagonals too), what was mined in the
-  game given back to the patches its drills stood on at the end, the
+  game given back to the patches its drills mined it from (the replay's
+  log; else the drills standing at the end), a drill's ore the mean of its
+  tiles (no thin edge: RUN_EDGE), the
   places with coordinates (tiles from the spawn) so the bot walks straight
   between them, not by the base (sim.js travel).
 
@@ -18,8 +20,50 @@
 const TREES = 30;
 const ROCKS_RADIUS = 200;
 const CRUDE_NORMAL = 300000;
+// a drill's ore from the edge of a patch (sim.js nextDeposit, D.MAP.edge 0.2:
+// the bot builds from the near edge inwards): the speedrunners put theirs
+// over the body of the patch, so a drill gets its tiles' mean
+const RUN_EDGE = 1;
+// mining speeds (ore a second) of the drills in the log
+const SPEED = {'burner-mining-drill': 0.25, 'electric-mining-drill': 0.5};
 
-function runMap(dump, seed) {
+/*
+  Every drill of a replay's log (tools/replay-log.lua, `o` its resource):
+  where it stood and how much it could have mined there - its speed for as
+  long as it stood, from its build to its pick-up or the save (`endTick`).
+  Robots' builds count; what robots took down isn't logged, so those stand
+  to the end.
+*/
+function drillMining(log, endTick) {
+  const standing = new Map();
+  const out = [];
+  for (const e of log) {
+    if ((e.k === 'build' || e.k === 'robot') && SPEED[e.n] && e.o) {
+      const d = {x: e.p[0], y: e.p[1], ore: e.o, speed: SPEED[e.n], from: e.t, to: endTick};
+      standing.set(e.n + '@' + e.p.join(','), d);
+      out.push(d);
+    } else if (e.k === 'pick' && SPEED[e.n]) {
+      const key = e.n + '@' + e.p.join(',');
+      const d = standing.get(key);
+      if (d) { d.to = e.t; standing.delete(key); }
+    }
+  }
+  for (const d of out) d.mined = d.speed * Math.max(0, d.to - d.from) / 60;
+  return out;
+}
+
+// the map of a speedrun (compare.js RUNS name): its save's dump and, where
+// there is one, its replay's log
+function runMapOf(name, seed) {
+  const {RUNS, loadRun} = require('./compare');
+  const fs = require('fs');
+  const path = require('path');
+  const file = path.join(__dirname, RUNS[name].file.replace(/\.json$/, '-actions.jsonl'));
+  const log = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : null;
+  return runMap(loadRun(name), seed, log);
+}
+
+function runMap(dump, seed, log) {
   const m = dump.map;
   const sx = m.spawn.x, sy = m.spawn.y;
   const centre = (c) => ({x: c.x * 32 + 16 - sx, y: c.y * 32 + 16 - sy});
@@ -55,14 +99,20 @@ function runMap(dump, seed) {
     found.forEach((p, i) => { p.id = resource + '#' + (i + 1); });
     patches.push(...found);
   }
-  // what was mined, back to the patches with drills on it at the end
-  // (nearest patch of the ore if none)
+  // what was mined, back to the patches: by the replay's log (`log`), as
+  // each patch's drills mined - every drill's speed for as long as it
+  // stood there -; without it, by the drills standing on each at the end
+  // (nearest patch of the ore if none), which gives the start patches
+  // nothing back (their burners are gone by then)
+  const mining = log ? drillMining(log, dump.tick) : null;
+  const chunkOf = (x, y) => Math.floor(x / 32) + ',' + Math.floor(y / 32);
   for (const resource in byRes) {
     const made = (dump.made[resource] || []).reduce((a, b) => a + b, 0);
     if (resource === 'crude-oil' || made <= 0) continue;
     const own = patches.filter(p => p.resource === resource);
-    const drills = own.map(p => m.drills.filter(d => d.target === resource &&
-      p.chunks.has(Math.floor((d.x) / 32) + ',' + Math.floor((d.y) / 32))).length);
+    const drills = own.map(p => mining ?
+      mining.filter(d => d.ore === resource && p.chunks.has(chunkOf(d.x, d.y))).reduce((a, d) => a + d.mined, 0) :
+      m.drills.filter(d => d.target === resource && p.chunks.has(chunkOf(d.x, d.y))).length);
     const total = drills.reduce((a, b) => a + b, 0);
     // the tiles mined out are gone from the map: back too, at what a tile held
     own.forEach((p, i) => {
@@ -71,7 +121,7 @@ function runMap(dump, seed) {
       p.amount += back;
     });
   }
-  const out = patches.map(p => ({id: p.id, resource: p.resource, distance: dist(p), tiles: p.tiles,
+  const out = patches.map(p => ({id: p.id, resource: p.resource, distance: dist(p), tiles: p.tiles, edge: RUN_EDGE,
     richness: p.resource === 'crude-oil' ? 1e12 : Math.round(p.amount / p.tiles),
     yield: p.resource === 'crude-oil' ? p.amount / p.tiles / CRUDE_NORMAL : undefined,
     x: p.x, y: p.y, cx: p.cx, cy: p.cy, used: {}, freed: [], connected: false}));
@@ -91,8 +141,7 @@ function runMap(dump, seed) {
 if (require.main === module) {
   const {RUNS} = require('./compare');
   const name = process.argv[2];
-  const dump = require(RUNS[name].file);
-  const map = runMap(dump, 0);
+  const map = runMapOf(name, 0);
   console.log(RUNS[name].name + ': вода ' + map.lake + ' кл., лес ' + map.trees + ' кл., валунов осталось ' + map.rocks.left +
     ' (ближний ' + map.rocks.distance + ' кл.)');
   for (const p of map.patches.filter(p => p.distance <= 500)) {
@@ -103,4 +152,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = {runMap};
+module.exports = {runMap, runMapOf, drillMining};

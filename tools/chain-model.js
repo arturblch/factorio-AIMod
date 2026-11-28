@@ -50,7 +50,7 @@ const D = require('./chain/data');
 const S = require('./chain/sim');
 const Strategy = require('./chain/strategy');
 const {modelValue, compareScore, runScore, RUNS, loadRun} = require('./chain/compare');
-const {runMap} = require('./chain/runmap');
+const {runMapOf} = require('./chain/runmap');
 const {startFromRun} = require('./chain/fromrun');
 const Follow = require('./chain/follow');
 const Demos = require('./chain/demos');
@@ -355,7 +355,7 @@ function stageText(world) {
 // One map: runs it, prints what it is asked to, returns the evaluation.
 function runSeed(args, options, road, seed, verbose) {
   const milestones = [];
-  const map = args.map ? runMap(loadRun(args.map), seed) : null;
+  const map = args.map ? runMapOf(args.map, seed) : null;
   const world = S.newWorld({roadmap: road, seed, map, goals: args.goals.map(g => ({...g})), onEvent: (e) => {
     if (/^(изучено|цель|всё изучено|ракета)/.test(e.text)) milestones.push(e);
     if (verbose && !args.quiet) console.log(clock(e.t) + '  ' + e.text);
