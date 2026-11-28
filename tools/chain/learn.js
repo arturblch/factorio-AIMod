@@ -162,6 +162,30 @@ function twoStep(trainSet, testSet, names, o) {
   if (testSet.length) report(testSet, 'проверка');
 }
 
+/*
+  Only the choice of a build (--builds, plan 2.16 stage d2): the player's
+  builds, among the build proposals (rules 5, 6b, xp; one a method and
+  item) - what to build next, the crafts and mining for it being the
+  rules' (buildPlan). The rules' order among them: rule 5 by its deficit's
+  place, then 6b, then xp.
+*/
+function buildsOnly(set) {
+  const out = [];
+  for (const d of set) {
+    if (d.type !== 'place') continue;
+    const seen = new Set(), keep = [];
+    d.candidates.forEach((f, i) => {
+      if (!f['type place'] || seen.has(d.names[i])) return;
+      seen.add(d.names[i]);
+      keep.push(i);
+    });
+    const target = keep.findIndex(i => d.names[i] === d.names[d.target]);
+    if (target < 0 || keep.length < 2) continue;
+    out.push({...d, candidates: keep.map(i => d.candidates[i]), names: keep.map(i => d.names[i]), target});
+  }
+  return out;
+}
+
 function main() {
   const args = process.argv.slice(2);
   const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
@@ -172,8 +196,12 @@ function main() {
   const rules = !args.includes('--no-rules');
   const loaded = {};
   for (const r of new Set([...train, ...test])) loaded[r] = load(r);
-  const trainSet = train.flatMap(r => loaded[r].decisions);
-  const testSet = test.flatMap(r => loaded[r].decisions);
+  const builds = args.includes('--builds');
+  const pickSet = builds ? buildsOnly : (s) => s;
+  const trainSet = pickSet(train.flatMap(r => loaded[r].decisions));
+  const testSet = pickSet(test.flatMap(r => loaded[r].decisions));
+  if (builds) console.log(`только постройки: обучение ${trainSet.length} решений (` +
+    `${(trainSet.reduce((a, d) => a + d.candidates.length, 0) / Math.max(1, trainSet.length)).toFixed(1)} кандидатов), проверка ${testSet.length}`);
   const names = featureNames([trainSet], rules);
   const tr = dense(trainSet, names), te = dense(testSet, names);
   for (const r of new Set([...train, ...test])) {
@@ -201,7 +229,7 @@ function main() {
   names.forEach((n, i) => { if (Math.abs(w[i]) > 1e-4) weights[n] = +w[i].toFixed(4); });
   const top = Object.entries(weights).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 16);
   console.log('крупные веса: ' + top.map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v.toFixed(2)}`).join(', '));
-  const out = opt('out', path.join(__dirname, 'learned', train.join('+') + (rules ? '' : '-no-rules') + '.json'));
+  const out = opt('out', path.join(__dirname, 'learned', train.join('+') + (builds ? '-builds' : '') + (rules ? '' : '-no-rules') + '.json'));
   fs.mkdirSync(path.dirname(out), {recursive: true});
   // a file chain-model.js --weights reads: the rules that can't be outscored stay as they are
   fs.writeFileSync(out, JSON.stringify(weights, null, 1));

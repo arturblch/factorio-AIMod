@@ -1357,5 +1357,28 @@ function chooser(weights) {
   };
 }
 
-module.exports = {DEFAULTS, OWN, unreachable, roadmap, stages, merge, solve, decide, goalRates,
+/*
+  The rules decide whether to build, weights which build (plan 2.16 stage
+  d2): when the rules' own choice is a build of rule 5 or 6b, the build
+  proposal (5, 6b, xp) with the best score goes instead; any other choice
+  stays the rules'. A decide for S.run.
+*/
+const BUILD_RULES = new Set(['5', '6b', 'xp']);
+function builder(weights) {
+  return function decideBuild(world) {
+    const r = rank(world, OWN_WEIGHTS);
+    let p = r.list[r.best];
+    if (p.action.type === 'place' && (p.rule === '5' || p.rule === '6b')) {
+      let best = -Infinity;
+      for (const q of r.list) {
+        if (q.action.type !== 'place' || !BUILD_RULES.has(q.rule)) continue;
+        const s = score(q.features, weights);
+        if (s > best + 1e-9) { best = s; p = q; }
+      }
+    }
+    return commit(world, p, r.ctx);
+  };
+}
+
+module.exports = {DEFAULTS, OWN, unreachable, roadmap, stages, merge, solve, decide, goalRates, builder,
   proposals, features, rank, chooser, intent, RULES, OWN_WEIGHTS};

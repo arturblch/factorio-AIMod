@@ -41,6 +41,8 @@
    --weights   own | <file.json>: the bot's choice by a score of what every rule proposes
                (strategy.js chooser: a weight a feature); own scores by the rules' order alone,
                which does what the rules do (without --search)
+   --build-weights <file.json>: the rules decide whether to build, the weights which build
+               (strategy.js builder: the build proposal of rules 5, 6b and xp scoring best)
    --teleport  a cheat: every walk of the bot is free (what walking costs)
    --serial-craft  the bot waits for its hand-crafts (the real bot's CraftRecipeTask) instead of
                walking and building while the craft queue works, as the game allows
@@ -89,6 +91,7 @@ function parse(argv) {
     else if (a === '--follow') args.follow = value();
     else if (a === '--until') args.until = Number(value());
     else if (a === '--weights') args.weights = value();
+    else if (a === '--build-weights') args.buildWeights = value();
     else { console.error('unknown argument ' + a); process.exit(2); }
   }
   // "research": research every technology, the run ends when it is done;
@@ -392,7 +395,9 @@ function runSeed(args, options, road, seed, verbose) {
   };
   const started = Date.now();
   const weights = args.weights === 'own' ? Strategy.OWN_WEIGHTS : args.weights ? JSON.parse(fs.readFileSync(args.weights, 'utf8')) : null;
-  S.run(world, follower ? follower.decide : weights ? Strategy.chooser(weights) : Strategy.decide, args.minutes,
+  const buildWeights = args.buildWeights ? JSON.parse(fs.readFileSync(args.buildWeights, 'utf8')) : null;
+  S.run(world, follower ? follower.decide : weights ? Strategy.chooser(weights) :
+    buildWeights ? Strategy.builder(buildWeights) : Strategy.decide, args.minutes,
     verbose ? args.every : 0, snapshot);
   if (follower) {
     fs.writeFileSync(follower.file, JSON.stringify(follower.record));
