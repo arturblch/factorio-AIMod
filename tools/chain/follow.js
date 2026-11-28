@@ -187,8 +187,7 @@ const name = a => !a ? 'ничего' : a.type === 'place' ? 'place ' + a.method
   a.type === 'remove' ? 'remove ' + a.key.split('@')[0].replace(':', ' ') : a.type;
 // what an action is after: the building a build puts down, the item a craft
 // makes (a craft of drills and a drill's build want the same), mining an item
-const intent = a => !a ? null : a.type === 'place' ? D.METHODS[a.method].building || a.method :
-  a.type === 'craft' ? a.item : a.type === 'mine' ? 'mine ' + a.item : a.type === 'remove' ? 'remove' : a.type;
+const intent = Strategy.intent;
 const stepName = s => s.kind === 'place' || s.kind === 'remove' ? s.kind + ' ' + s.units[0].method + ' ' + s.units[0].item :
   s.kind + ' ' + s.item;
 
@@ -215,13 +214,16 @@ function follow(world, list, o = {}) {
     if (queue.length === 0) { world.stop = true; return {type: 'wait', seconds: 5}; }
     // what the strategy would do here (its action is not taken, nor its plates kept from the assemblers)
     let own = null;
+    // every rule's proposal with its features (Strategy.rank: nothing is done or kept)
+    let ranked = null;
     const pick = () => {
       if (own) return own;
-      own = Strategy.decide(world);
-      world.reserve = {};
+      ranked = Strategy.rank(world, Strategy.OWN_WEIGHTS);
+      own = ranked.list[ranked.best].action;
       world.stop = false;
       return own;
     };
+    const round = f => { const o = {}; for (const k in f) o[k] = +f[k].toFixed(3); return o; };
     // a step locked by research the model hasn't done yet waits for it
     // without holding the next ones up (the model's research is behind the player's)
     for (let k = 0, looked = 0; k < queue.length && looked < LOOK; k++) {
@@ -254,7 +256,19 @@ function follow(world, list, o = {}) {
           action: name(r.action), own: name(a), ownWhy: a && a.why, same: name(a) === name(r.action), sameIntent: intent(a) === intent(r.action),
           rank: want ? deficits.findIndex(d => d.method + ' ' + d.item === want) : null,
           stage: world.stage ? (world.stage.kind === 'goal' ? 'цель' : world.stage.tech) : null,
-          deficits, state: state(world)});
+          deficits, state: state(world),
+          // the candidates (the strategy's best: chosen), the player's action described the same way,
+          // and which candidate does what the player did (exact: the same action; match: that one, else
+          // the first wanting the same - a craft of drills for a drill's build; -1: none)
+          candidates: ranked.list.map(c => ({rule: c.rule, name: name(c.action), intent: intent(c.action),
+            features: round(c.features)})),
+          chosen: ranked.best,
+          player: {name: name(r.action), intent: intent(r.action), features: round(Strategy.features(world, {action: r.action}))},
+          exact: ranked.list.findIndex(c => name(c.action) === name(r.action)),
+          match: (() => {
+            const i = ranked.list.findIndex(c => name(c.action) === name(r.action));
+            return i >= 0 ? i : ranked.list.findIndex(c => intent(c.action) === intent(r.action));
+          })()});
         step.started = world.t;
       }
       if (r.action.type === 'place') lastPlace = {action: r.action, crafts: r.action.plan.craft + S.queueLeft(world)};
@@ -299,7 +313,10 @@ function summary(record) {
   const kinds = {};
   for (const e of d) {
     const k = e.step.split(' ')[0];
-    const s = kinds[k] = kinds[k] || {n: 0, same: 0, intent: 0, inDef: 0, rank: 0, ownKinds: {}};
+    const s = kinds[k] = kinds[k] || {n: 0, same: 0, intent: 0, inDef: 0, rank: 0, ownKinds: {}, matched: 0, cands: 0};
+    if (e.match >= 0) s.matched++;
+    if (e.exact >= 0) s.exactIn = (s.exactIn || 0) + 1;
+    s.cands += (e.candidates || []).length;
     s.n++;
     if (e.same) s.same++;
     if (e.sameIntent) s.intent++;
@@ -308,7 +325,9 @@ function summary(record) {
     s.ownKinds[ok] = (s.ownKinds[ok] || 0) + 1;
   }
   for (const [k, s] of Object.entries(kinds)) {
-    lines.push(`  ${k}: ${s.n}, стратегия выбрала то же ${(100 * s.same / s.n).toFixed(0)} %, с той же целью ${(100 * s.intent / s.n).toFixed(0)} %` +
+    lines.push(`  ${k}: ${s.n}, стратегия выбрала то же ${(100 * s.same / s.n).toFixed(0)} %, с той же целью ${(100 * s.intent / s.n).toFixed(0)} %, ` +
+      `среди ${(s.cands / s.n).toFixed(1)} кандидатов то же ${(100 * (s.exactIn || 0) / s.n).toFixed(0)} %, ` +
+      `та же цель ${(100 * s.matched / s.n).toFixed(0)} %` +
       (k === 'place' ? `, звено игрока среди нехваток стратегии ${(100 * s.inDef / s.n).toFixed(0)} %` +
         (s.inDef ? ` (среднее место ${(s.rank / s.inDef + 1).toFixed(1)})` : '') : '') +
       '; стратегия: ' + Object.entries(s.ownKinds).map(([a, b]) => a + ' ' + b).join(', '));

@@ -863,8 +863,20 @@ function attribute(world, action, stage, next, o) {
   action.forStage = now ? action.stageName : 'заранее: ' + (next ? stageName(next) : 'дальше');
 }
 
-// The bot's next action in `world` (see the top of the file).
-function decide(world) {
+/*
+  What each rule of the strategy proposes in `world` (see the top of the
+  file), in the rules' order: {rule, action, rank (the deficit's place, for
+  builds), reserve (the plates kept from the assemblers, once rule 5 has
+  set them), attribute (a build to note in world.builds)}. decide() takes
+  the first, as the rules always did; choose() scores them all. With
+  ctx.all false the generator is stopped at the first and its side effects
+  are the old ones (world.reserve set where rule 5 is reached, before its
+  search); with ctx.all every rule is worked out, builds of rules 5 and 6b
+  for each of the first K deficits that can start, nothing searched, and
+  the plates kept go with each proposal instead.
+*/
+const K = 12;  // builds proposed by rules 5 and 6b with ctx.all
+function* proposals(world, ctx) {
   const o = world.options;
   const list = stages(world);
   const stage = list[0];
@@ -872,7 +884,8 @@ function decide(world) {
     // the goal "research everything" is reached: the run is over
     if (!world.stop) S.event(world, 'всё изучено');
     world.stop = true;
-    return {type: 'wait', seconds: 5};
+    yield {rule: 'end', action: {type: 'wait', seconds: 5}};
+    return;
   }
   if (stage.kind === 'goal' && world.goals.every(g => (world.rate[g.item] || 0) >= g.rate * 0.95)) {
     S.event(world, 'цель достигнута: ' + world.goals.map(g => g.item + ' ' + g.rate.toFixed(1)).join(', ') +
@@ -916,6 +929,8 @@ function decide(world) {
   world.plan = plan;
   world.stage = stage;
   world.next = list[1];
+  ctx.stage = stage;
+  ctx.next = list[1];
   if (!world.rollout) {
     world.stages = world.stages || [];
     const last = world.stages[world.stages.length - 1];
@@ -925,18 +940,21 @@ function decide(world) {
   // 1. coal by hand while the burners stand for want of it
   const burners = Object.values(world.units).some(u => u.count > 0 && D.METHODS[u.method].coal);
   if (burners && (world.stock.coal || 0) < 5 && (world.rate.coal || 0) <= (world.used.coal || 0)) {
-    return {type: 'mine', item: 'coal', n: 10};
+    yield {rule: '1', action: {type: 'mine', item: 'coal', n: 10}};
   }
 
   // 1b. burner drills a speedrun phase picks up (its `remove`), once it is
   // under way: a place's whole group in one trip, the biggest first
   const pick = phaseRemoval(world);
-  if (pick) return pick;
+  if (pick) yield {rule: '1b', action: pick};
 
   // 2. a drill that ran dry: picked up, to stand again where there is ore
   for (const key in world.units) {
     // all that ran dry there, in one trip
-    if (world.units[key].dead > 0) return {type: 'remove', key, dead: true, n: world.units[key].dead};
+    if (world.units[key].dead > 0) {
+      yield {rule: '2', action: {type: 'remove', key, dead: true, n: world.units[key].dead}};
+      break;
+    }
   }
 
   // 3. hand-crafts running low of what is hand-made for good (a few packs
@@ -966,14 +984,14 @@ function decide(world) {
     return null;
   };
   const hand = phaseFirst ? null : handCrafts(false, null);
-  if (hand) return hand;
+  if (hand) yield {rule: '3', action: hand};
   // the robots themselves, by hand from frames (made by assemblers for the
   // demand above), ten at a time
   if (robotsLack > queued('construction-robot') && (o.serialCraft || S.queueLeft(world) <= 30)) {
     const action = craftAction(world, 'construction-robot', Math.min(10, Math.ceil(robotsLack - queued('construction-robot'))),
       'строительные роботы');
-    if (!action.fail) return action;
-    failed.push(action.fail);
+    if (!action.fail) yield {rule: '3r', action};
+    else failed.push(action.fail);
   }
   // a roboport in hand for the next place to cover; what it lacks (the
   // advanced circuits every module takes too) is kept from the assemblers
@@ -981,9 +999,9 @@ function decide(world) {
   let robotReserve = {};
   if (robotsLack <= 0 && roboportsLack > queued('roboport') && (o.serialCraft || S.queueLeft(world) <= 30)) {
     const action = craftAction(world, 'roboport', 1, 'робопорт');
-    if (!action.fail) return action;
-    failed.push(action.fail);
-    if (world.unlocked.has(action.fail)) {
+    if (!action.fail) yield {rule: '3p', action};
+    else failed.push(action.fail);
+    if (action.fail && world.unlocked.has(action.fail)) {
       const rich = {...world, stock: {...world.stock, [action.fail]: 1e9}};
       robotReserve = {[action.fail]: S.craftPlan(rich, {roboport: 1}, true).consume[action.fail] || 0};
     }
@@ -994,7 +1012,7 @@ function decide(world) {
   // dear, solve() doesn't count burners, so electric units are added for
   // the whole demand and the burners go as they come)
   if (world.service > o.replaceLoad) {
-    for (const e of Object.values(plan.entries)) {
+    rule4: for (const e of Object.values(plan.entries)) {
       const serviced = e.groups.filter(u => u.count > 0 && !u.pending && S.isServiced(world, u))
         .sort((a, b) => S.distance(world, b.loc) - S.distance(world, a.loc));
       const total = e.groups.filter(u => u.count > 0)
@@ -1002,29 +1020,38 @@ function decide(world) {
       // replaced: something without service makes the item already
       const replaced = e.groups.some(u => u.count > 0 && !S.isServiced(world, u));
       if (serviced.length > 0 && replaced && total - S.unitRate(serviced[0].method, e.item) >= e.rate) {
-        return {type: 'remove', key: S.unitKey(serviced[0].method, e.item, serviced[0].loc),
-          why: 'обслуживание ' + Math.round(world.service * 100) + ' % времени бота'};
+        yield {rule: '4', action: {type: 'remove', key: S.unitKey(serviced[0].method, e.item, serviced[0].loc),
+          why: 'обслуживание ' + Math.round(world.service * 100) + ' % времени бота'}};
+        break rule4;
       }
     }
   }
 
   // 5. the missing unit of the link furthest behind (or, searching, the
   // best of the first few)
-  const searching = o.search > 1 && !world.rollout;
+  const searching = o.search > 1 && !world.rollout && !ctx.all;
   const b = builds(world, plan, searching ? o.search : 1);
-  world.reserve = b.reserve;
-  for (const item in robotReserve) world.reserve[item] = (world.reserve[item] || 0) + robotReserve[item];
+  const reserve = b.reserve;
+  for (const item in robotReserve) reserve[item] = (reserve[item] || 0) + robotReserve[item];
+  // with ctx.all the rules after it see these plates kept too (solve() reads them),
+  // and rank() puts the old ones back: only the chosen proposal keeps them
+  if (ctx.all) { ctx.reserve = reserve; ctx.before = world.reserve; }
+  world.reserve = reserve;
   failed.push(...b.failed);
   if (b.found.length > 0) {
     const action = b.found.length > 1 ? search(world, b.found, o) : b.found[0];
-    if (!world.rollout) attribute(world, action, stage, list[1], o);
-    return action;
+    yield {rule: '5', action, rank: 0, reserve: ctx.reserve, attribute: true};
+    // the deficits after it, each with the build that would start it
+    if (ctx.all) {
+      const more = builds(world, plan, K).found;
+      for (let i = 1; i < more.length; i++) yield {rule: '5', action: more[i], rank: i, reserve: ctx.reserve, attribute: true};
+    }
   }
 
   // 6. what an assembler will make but doesn't yet, by hand meanwhile,
   // when a stage wants it (packs) and no build waits for its plates
   const interim = phaseFirst ? null : handCrafts(true, b.reserved);
-  if (interim) return interim;
+  if (interim) yield {rule: '6', action: interim, reserve: ctx.reserve};
 
   // 6b. spare time (o.fill): with nothing the stages ahead lack to build,
   // the bot builds towards the base the whole roadmap wants (every stage
@@ -1051,12 +1078,12 @@ function decide(world) {
       const takes = S.unitRate(d.method, d.item) / recipe.results;
       return ores.every(i => piles(i) || surplus(i) >= takes * recipe.ingredients[i]);
     });
-    const f = builds(world, far, 1, {reserved: b.reserved, spare: true});
-    if (f.found.length > 0) {
-      const action = f.found[0];
+    const f = builds(world, far, ctx.all ? K : 1, {reserved: b.reserved, spare: true});
+    for (let i = 0; i < f.found.length; i++) {
+      const action = f.found[i];
       action.why = 'расширение: ' + action.why;
       if (!world.rollout) action.stageName = stageName(stage), action.forStage = 'расширение';
-      return action;
+      yield {rule: '6b', action, rank: i, reserve: ctx.reserve};
     }
   }
 
@@ -1071,7 +1098,7 @@ function decide(world) {
     const item = Object.keys(mine).sort((a, b) => mine[b] - mine[a])[0];
     if (item && mine[item] >= 1) {
       const batch = item === 'wood' ? (S.player(world).woodBatch || 25) : 25;
-      return {type: 'mine', item, n: Math.ceil(Math.max(mine[item], Math.min(batch, 60)))};
+      yield {rule: '6c', action: {type: 'mine', item, n: Math.ceil(Math.max(mine[item], Math.min(batch, 60)))}, reserve: ctx.reserve};
     }
   }
 
@@ -1084,10 +1111,134 @@ function decide(world) {
     const ore = Object.keys(recipe.ingredients)[0];
     const furnace = Object.values(world.units).some(u => u.item === item && u.count > 0);
     if (furnace && D.HAND_MINE[ore] && (world.stock[ore] || 0) < 10) {
-      return {type: 'mine', item: ore, n: 10};
+      yield {rule: '7', action: {type: 'mine', item: ore, n: 10}, reserve: ctx.reserve};
+      break;
     }
   }
-  return {type: 'wait', seconds: 5};
+  yield {rule: 'wait', action: {type: 'wait', seconds: 5}, reserve: ctx.reserve};
 }
 
-module.exports = {DEFAULTS, OWN, unreachable, roadmap, stages, merge, solve, decide, goalRates};
+// The chosen proposal's own side effects: the plates it keeps from the
+// assemblers (with ctx.all; decide's generator set them already), its note.
+function commit(world, p, ctx) {
+  if (ctx.all && p.reserve !== undefined) world.reserve = p.reserve;
+  if (p.attribute && !world.rollout) attribute(world, p.action, ctx.stage, ctx.next, world.options);
+  return p.action;
+}
+
+// The bot's next action in `world`: the first rule that proposes one.
+function decide(world) {
+  const ctx = {all: false};
+  for (const p of proposals(world, ctx)) return commit(world, p, ctx);
+}
+
+
+/*
+  Choosing by a score (plan 2.16, stage d): every rule proposes (ctx.all),
+  each proposal is described by features (features()) and scored by a
+  weight a feature, sum of weight x value; the best is done, the first on a
+  tie. Rules 1, 1b and 2 (coal while the burners stand for want of it, a
+  build order's pick-up, a drill that ran dry) and the end of the run are
+  not chosen: the first of them goes, as with decide(). OWN_WEIGHTS score
+  by the rules' order alone (then the deficit's place), so choose() with
+  them does what decide() does (the strategy's search, o.search, aside).
+*/
+const RULES = ['end', '1', '1b', '2', '3', '3r', '3p', '4', '5', '6', '6b', '6c', '7', 'wait'];
+const HARD = new Set(['end', '1', '1b', '2']);
+const OWN_WEIGHTS = {rank: -1};
+RULES.forEach((r, i) => { OWN_WEIGHTS['rule ' + r] = -1000 * i; });
+
+// what an action is after: the building a build puts down, the item a craft
+// makes (a craft of drills and a drill's build want the same), mining an item
+function intent(a) {
+  if (!a) return null;
+  if (a.type === 'place') return D.METHODS[a.method].building || a.method;
+  if (a.type === 'craft') return a.item;
+  if (a.type === 'mine') return 'mine ' + a.item;
+  return a.type;
+}
+
+/*
+  A proposal (or any action, the player's too) as numbers, for a score:
+   - rule X: 1 for the rule that proposed it (none for the player's);
+   - rank: its deficit's place among the builds that can start (rules 5, 6b);
+   - type X: place, craft, mine, remove, wait; kind X for a build: mine,
+     smelt, craft (assemblers), power, research (labs), lane; burner: a
+     build the bot has to service;
+   - cover: what its link has of what it wants (have / rate, at most 2),
+     for a build or a craft of an item the plan wants; now: 1 if the
+     current stage lacks that link (not only the stages ahead);
+   - share: the unit's rate over what its link wants (at most 2);
+   - minutes: the bot's minutes of crafting and mining it takes (its plan),
+     walk: the walk to its place, in hundreds of tiles;
+   - plates: iron and copper plates it takes over those in stock (at most 2).
+*/
+function features(world, p) {
+  const f = {};
+  const a = p.action;
+  if (p.rule) f['rule ' + p.rule] = 1;
+  if (p.rank !== undefined) f.rank = p.rank;
+  f['type ' + a.type] = 1;
+  const plan = world.plan;
+  const entry = item => !plan ? null : item === 'power' ? plan.power : item === 'research' ? plan.labs : plan.entries[item];
+  const item = a.type === 'place' || a.type === 'craft' ? a.item : null;
+  const e = item && entry(item);
+  if (e && e.rate > 0) f.cover = Math.min(2, (e.have || 0) / e.rate);
+  if (item && plan && plan.now) {
+    f.now = plan.now.deficits.some(d => d.item === item) ? 1 : 0;
+  }
+  if (a.type === 'place') {
+    const m = D.METHODS[a.method];
+    f['kind ' + m.kind] = 1;
+    if (m.serviced) f.burner = 1;
+    if (e && e.rate > 0 && ['mine', 'smelt', 'craft', 'lane'].includes(m.kind)) {
+      f.share = Math.min(2, S.unitRate(a.method, a.item) / e.rate);
+    } else if (m.kind === 'power' && e && e.rate > 0) f.share = Math.min(2, m.mw / e.rate);
+    if (a.loc) f.walk = S.distance(world, a.loc) / 100;
+  }
+  if (a.plan) {
+    f.minutes = (a.plan.seconds || 0) / 60;
+    const plates = (a.plan.consume['iron-plate'] || 0) + (a.plan.consume['copper-plate'] || 0);
+    const have = (world.stock['iron-plate'] || 0) + (world.stock['copper-plate'] || 0);
+    if (plates > 0) f.plates = Math.min(2, plates / Math.max(1, have));
+  } else if (a.type === 'mine') {
+    f.minutes = a.n / (D.HAND_MINE[a.item] || 1) / 60;
+  }
+  return f;
+}
+
+function score(f, weights) {
+  let s = 0;
+  for (const k in f) s += (weights[k] || 0) * f[k];
+  return s;
+}
+
+/*
+  Every proposal in `world` with its features and score, the best first
+  among them marked: {list: [{rule, action, rank, features, score}], best}
+  (best: index into list). The world is set up as by decide (world.plan,
+  the stage) but nothing is done or kept for the plates.
+*/
+function rank(world, weights) {
+  const ctx = {all: true};
+  const list = [...proposals(world, ctx)];
+  if ('before' in ctx) world.reserve = ctx.before;
+  let best = list.findIndex(p => HARD.has(p.rule));
+  for (const p of list) { p.features = features(world, p); p.score = score(p.features, weights); }
+  if (best < 0) {
+    best = 0;
+    for (let i = 1; i < list.length; i++) if (list[i].score > list[best].score + 1e-9) best = i;
+  }
+  return {list, best, ctx};
+}
+
+// The bot's next action by a score of the proposals (a decide for S.run).
+function chooser(weights) {
+  return function choose(world) {
+    const r = rank(world, weights);
+    return commit(world, r.list[r.best], r.ctx);
+  };
+}
+
+module.exports = {DEFAULTS, OWN, unreachable, roadmap, stages, merge, solve, decide, goalRates,
+  proposals, features, rank, chooser, intent, RULES, OWN_WEIGHTS};
