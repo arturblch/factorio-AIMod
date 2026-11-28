@@ -26,7 +26,8 @@
   the labs, `drills` (by resource) and `furnaces` (by recipe). Builds (build,
   robot) carry `o`, the resource under a drill, `r`, a crafting machine's
   recipe, and `g`, the entity of a ghost; `recipe` is a recipe set by hand
-  (the machine's window closed) or pasted.
+  (the machine's window closed) or pasted, or (`first`) a machine's first
+  recipe the minute snapshot found (a furnace's from its first ore).
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Save,

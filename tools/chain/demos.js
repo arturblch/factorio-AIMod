@@ -22,8 +22,8 @@
    - research: a research started.
 
   The resource under a drill and an assembler's recipe come from the log
-  (`o`, `r`, recipe lines: the logger since 2026-11-28). Older logs don't
-  have them; then the drill's ore is the target of the nearest drill in the
+  (`o`, `r`, and a recipe line - set later, matched by place: the logger since
+  2026-11-28). Older logs don't have them; then the drill's ore is the target of the nearest drill in the
   save's dump within NEAR tiles, else the resource with the most tiles in its
   chunk, and an assembler's recipe is taken from the minute counts
   (`assemblers`): the recipes that gained machines go to the assemblers built
@@ -129,6 +129,7 @@ function classify(builds, drills) {
   const add = (m, i, c = 1) => { const k = m + '|' + i; units.set(k, (units.get(k) || 0) + c); };
   for (const e of builds) {
     const u = unitOf(e, drills);
+    e.unit = u;  // for a removal of it later
     if (u) add(u[0], u[1]);
     else with_[e.n] = (with_[e.n] || 0) + 1;
   }
@@ -148,6 +149,16 @@ function classify(builds, drills) {
 function demos(lines, dump, o = {}) {
   const until = o.until ? o.until * 60 * TICKS : Infinity;
   const guesses = {ore: 0, recipe: 0, plate: 0};
+  // a recipe set after the build (the logger since 2026-11-28): the machine at that place, its first recipe
+  const machines = new Map();
+  for (const e of lines) {
+    if ((e.k === 'build' || e.k === 'robot') && /^assembling-machine|^chemical-plant|^oil-refinery|furnace$/.test(e.n)) {
+      machines.set(e.p.join(','), e);
+    } else if (e.k === 'recipe') {
+      const b = machines.get(e.p.join(','));
+      if (b && !b.r) b.r = e.r;
+    }
+  }
   assignRecipes(lines, guesses);
   const guessOre = oreGuesser(dump);
   // every drill first, with its ore: a furnace pairs with a drill put down before or after it
@@ -159,6 +170,7 @@ function demos(lines, dump, o = {}) {
     }
   }
   const actions = [];
+  const built = new Map();  // name@place -> the build line standing there
   const open = {player: null, robot: null};  // the series under way
   let craft = null, mine = null, service = null, picked = null;
   const close = by => {
@@ -191,16 +203,9 @@ function demos(lines, dump, o = {}) {
       }
       const s = open[by];
       if (s && (e.t - s.end > GAP * TICKS || dist(e.p, s.last) > RADIUS)) close(by);
+      built.set(e.n + '@' + e.p.join(','), e);
       if (!open[by]) open[by] = {t: e.t, end: e.t, builds: [], last: e.p};
       open[by].builds.push(e); open[by].end = e.t; open[by].last = e.p;
-    } else if (e.k === 'recipe') {
-      // a recipe set after the build: the assembler's unit in its series
-      for (const a of actions) {
-        if (a.type !== 'place') continue;
-        for (const u of a.units) {
-          if (u[0] === 'assembler' && u[1] === '?' && dist(a.at, e.p) < RADIUS) { u[1] = e.r; break; }
-        }
-      }
     } else if (e.k === 'craft') {
       if (craft && craft.recipe === e.n && e.t - craft.end <= GAP * TICKS) { craft.count += e.c; craft.end = e.t; }
       else { if (craft) actions.push(craft); craft = {t: e.t, end: e.t, type: 'craft', recipe: e.n, count: e.c}; }
@@ -210,10 +215,13 @@ function demos(lines, dump, o = {}) {
       continue;  // a ghost cancelled
     } else if (e.k === 'pick' && !MINED_TYPES.has(e.ty)) {
       picked = e;
-      const last = actions[actions.length - 1];
+      const key = e.n + '@' + e.p.join(','), b = built.get(key);
+      built.delete(key);
+      let last = actions[actions.length - 1];
       if (last && last.type === 'remove' && e.t - last.end <= GAP * TICKS) {
         last.end = e.t; last.of[e.n] = (last.of[e.n] || 0) + 1;
-      } else actions.push({t: e.t, end: e.t, type: 'remove', of: {[e.n]: 1}, at: e.p.map(Math.round)});
+      } else actions.push(last = {t: e.t, end: e.t, type: 'remove', of: {[e.n]: 1}, at: e.p.map(Math.round), lines: []});
+      if (b) { last.lines.push(b); b.removed = e.t; }
     } else if (e.k === 'got' && picked && picked.t === e.t) {
       continue;  // the item of a building picked up
     } else if (e.k === 'pick' || e.k === 'got') {
@@ -236,6 +244,14 @@ function demos(lines, dump, o = {}) {
   close('player'); close('robot'); flush();
   actions.sort((a, b) => a.t - b.t);
   linePlates(actions, guesses);
+  // what a removal took away, as units (known once the series of the build was classified)
+  for (const a of actions) {
+    if (a.type !== 'remove') continue;
+    const units = {};
+    for (const b of a.lines) if (b.unit) { const k = b.unit.join('|'); units[k] = (units[k] || 0) + 1; }
+    a.units = Object.entries(units).map(([k, c]) => [...k.split('|'), c]);
+    delete a.lines;
+  }
   return {actions, guesses};
 }
 
@@ -276,7 +292,7 @@ function describe(a) {
     case 'craft': return `крафт ${a.recipe} ×${a.count}`;
     case 'uncraft': return `отмена крафта ${a.recipe} ×${a.count}`;
     case 'mine': return 'добыча: ' + (Object.keys(a.from).length ? kv(a.from) + ' → ' : '') + kv(a.got);
-    case 'remove': return 'снято: ' + kv(a.of);
+    case 'remove': return 'снято: ' + (a.units.length ? a.units.map(([m, i, c]) => `${m} ${i} ×${c}`).join(', ') : kv(a.of));
     case 'service': return 'обслуживание: ' + [Object.keys(a.put).length && 'в ' + kv(a.put),
       Object.keys(a.take).length && 'из ' + kv(a.take)].filter(Boolean).join('; ');
     case 'research': return 'исследование ' + a.tech;
@@ -284,15 +300,71 @@ function describe(a) {
   }
 }
 
-// the units placed by a minute, by [method, item], the player's and the robots' together
+// the units standing at a minute, by [method, item]: placed (by the player and the robots) less picked up
 function standing(actions, minute) {
   const by = {};
   for (const a of actions) {
     if (a.t >= minute * 60 * TICKS) break;
-    if (a.type !== 'place') continue;
-    for (const [m, i, c] of a.units) by[m + ' ' + i] = (by[m + ' ' + i] || 0) + c;
+    const sign = a.type === 'place' ? 1 : a.type === 'remove' ? -1 : 0;
+    if (!sign) continue;
+    for (const [m, i, c] of a.units) by[m + ' ' + i] = (by[m + ' ' + i] || 0) + sign * c;
   }
   return by;
+}
+
+/*
+  The actions against the game itself: the logger's minute counts (drills by
+  resource, furnaces by recipe; the logger since 2026-11-28) next to what the
+  buildings have standing (each by its own tick, not its series': the units
+  the actions gave them, less those picked up), every `step` minutes up to
+  `until`. A furnace not yet smelting (`-`) counts for all plates as a whole
+  only, a drill run dry not at all. `lines`: the log after demos() ran on it. Returns rows and
+  the share of buildings off (|difference| over the game's count, summed).
+*/
+function checkGame(lines, until = 60, step = 4) {
+  const rows = [];
+  let off = 0, all = 0;
+  for (let m = step; m <= until; m += step) {
+    const snap = lines.find(e => e.k === 'assemblers' && e.t === m * 60 * TICKS);
+    if (!snap || !snap.drills) continue;
+    const game = {}, ours = {};
+    for (const [k, c] of Object.entries(snap.drills)) {
+      const [n, o] = k.split(':');
+      if (o === '-') continue;  // ran dry: the actions keep it on its ore
+      const key = (n === 'burner-mining-drill' ? 'burner-drill ' : n === 'pumpjack' ? 'pumpjack ' : 'electric-drill ') + o;
+      game[key] = (game[key] || 0) + c;
+    }
+    for (const [k, c] of Object.entries(snap.furnaces || {})) {
+      const [, r] = k.split(':');
+      game['furnace ' + r] = (game['furnace ' + r] || 0) + c;
+      game['furnaces'] = (game['furnaces'] || 0) + c;
+    }
+    const now = {};
+    for (const e of lines) {
+      if (e.t >= m * 60 * TICKS) break;
+      if (!e.unit || (e.removed !== undefined && e.removed < m * 60 * TICKS)) continue;
+      const k = e.unit.join(' ');
+      now[k] = (now[k] || 0) + 1;
+    }
+    for (const [k, c] of Object.entries(now)) {
+      const [meth, item] = k.split(' ');
+      if (/drill$|^pumpjack$/.test(meth)) ours[k] = (ours[k] || 0) + c;
+      if (meth === 'stone-furnace' || /-line$/.test(meth)) {
+        ours['furnace ' + item] = (ours['furnace ' + item] || 0) + c;
+        ours['furnaces'] = (ours['furnaces'] || 0) + c;
+      }
+    }
+    const keys = [...new Set([...Object.keys(game), ...Object.keys(ours)])].filter(k => k !== 'furnace -').sort();
+    const diffs = [];
+    for (const k of keys) {
+      const g = game[k] || 0, o = ours[k] || 0;
+      if (k !== 'furnaces' && !k.startsWith('furnace ')) { off += Math.abs(g - o); all += g; }
+      if (k === 'furnaces') { off += Math.abs(g - o); all += g; }
+      if (g !== o) diffs.push(`${k} ${g}/${o}`);
+    }
+    rows.push({minute: m, diffs});
+  }
+  return {rows, off: all ? off / all : 0};
 }
 
 /*
@@ -342,10 +414,15 @@ if (require.main === module) {
   if (print) for (const a of actions) { if (a.t >= print * 60 * TICKS) break; console.log(mmss(a.t), describe(a)); }
   const set = run.split('-')[0];
   const D = require('./data');
+  const g = checkGame(lines);
+  if (g.rows.length) {
+    console.log(`против игры (снимки журнала, до 60-й мин): мимо ${(100 * g.off).toFixed(1)} % зданий; расхождения игра/действия:`);
+    for (const r of g.rows) console.log(`  ${r.minute}: ${r.diffs.join(', ') || 'нет'}`);
+  }
   if (D.RECIPE_SETS[set]) {
     console.log(`фазы data.js (${set}) против журнала, нарастающим итогом: в фазах / стоит к минуте фазы`);
     for (const r of checkPhases(actions, D.RECIPE_SETS[set].phases)) console.log(`  ${r.phase}: ${r.units.join(', ')}`);
   }
 }
 
-module.exports = {demos, standing, describe, readLog, checkPhases};
+module.exports = {demos, standing, describe, readLog, checkPhases, checkGame};

@@ -12,7 +12,13 @@ local PLATES = {"iron-plate", "copper-plate", "stone", "coal", "wood", "iron-ore
   "electric-mining-drill", "small-electric-pole", "automation-science-pack"}
 local lib = {events = {}, on_nth_tick = {}}
 local E = defines.events
-local function name_of(r) return r and r.name or nil end
+-- a recipe's name: a LuaRecipe, or a furnace's previous recipe (2.0: {name = LuaRecipePrototype, quality})
+local function name_of(r)
+  if not r then return nil end
+  local n = r.name
+  if n ~= nil and type(n) ~= "string" then n = n.name end
+  return n
+end
 -- the recipe of a crafting machine (a furnace: the one it last made), nil for anything else
 local function recipe(ent)
   local ty = ent.type
@@ -46,6 +52,16 @@ local function ore(ent)
   return best
 end
 local last_recipe = {}  -- unit number -> the recipe last logged
+-- a crafting machine's first recipe, once known: a furnace learns it from its
+-- first ore, an assembler may get it from the player without its window
+-- (the minute snapshot logs what neither the build nor a recipe line told)
+local function first_recipe(tick, ent)
+  if not ent.unit_number or last_recipe[ent.unit_number] then return end
+  local r = recipe(ent)
+  if not r then return end
+  last_recipe[ent.unit_number] = r
+  put{t = tick, k = "recipe", n = ent.name, p = pos(ent.position), r = r, first = true}
+end
 local function built(kind, e)
   local ent = e.entity
   local line = {t = e.tick, k = kind, n = ent.name, p = pos(ent.position)}
@@ -107,6 +123,7 @@ lib.on_nth_tick[3600] = function(e)
   local rec = {}
   local s = game.surfaces[1]
   for _, a in pairs(s.find_entities_filtered{type = "assembling-machine", force = "player"}) do
+    first_recipe(e.tick, a)
     local r = a.get_recipe()
     local key = a.name .. ":" .. (r and r.name or "-")
     rec[key] = (rec[key] or 0) + 1
@@ -117,6 +134,7 @@ lib.on_nth_tick[3600] = function(e)
     drills[key] = (drills[key] or 0) + 1
   end
   for _, f in pairs(s.find_entities_filtered{type = "furnace", force = "player"}) do
+    first_recipe(e.tick, f)
     local key = f.name .. ":" .. (recipe(f) or "-")
     furnaces[key] = (furnaces[key] or 0) + 1
   end
