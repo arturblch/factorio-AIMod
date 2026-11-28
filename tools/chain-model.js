@@ -33,6 +33,11 @@
                one made from the seed; the bot walks straight between its places
    --at        start where the speedrun of --against stood at this minute (tools/chain/fromrun.js:
                its build order's phases standing by then, research, stock), --minutes more
+   --follow    zaspar | derek: the bot does what the player did (tools/chain/follow.js: the
+               replay log's actions up to --until minutes, 60), not what the strategy decides, and at
+               each decision writes down the state and the strategy's own choice
+               (tools/chain/speedruns/<run>-follow.json); --map and --player default to the run's,
+               research to its queue
    --teleport  a cheat: every walk of the bot is free (what walking costs)
    --serial-craft  the bot waits for its hand-crafts (the real bot's CraftRecipeTask) instead of
                walking and building while the craft queue works, as the game allows
@@ -47,6 +52,10 @@ const Strategy = require('./chain/strategy');
 const {modelValue, compareScore, runScore, RUNS, loadRun} = require('./chain/compare');
 const {runMap} = require('./chain/runmap');
 const {startFromRun} = require('./chain/fromrun');
+const Follow = require('./chain/follow');
+const Demos = require('./chain/demos');
+const path = require('path');
+const fs = require('fs');
 
 function parse(argv) {
   const args = {goal: 'engine-unit:10', minutes: null, every: 10, quiet: false, vision: true, seeds: [1], options: {}};
@@ -74,6 +83,8 @@ function parse(argv) {
     else if (a === '--teleport') args.options.teleport = true;
     else if (a === '--map') args.map = value();
     else if (a === '--at') args.at = Number(value());
+    else if (a === '--follow') args.follow = value();
+    else if (a === '--until') args.until = Number(value());
     else { console.error('unknown argument ' + a); process.exit(2); }
   }
   // "research": research every technology, the run ends when it is done;
@@ -350,6 +361,16 @@ function runSeed(args, options, road, seed, verbose) {
     if (verbose && !args.quiet) console.log(clock(e.t) + '  ' + e.text);
   }});
   world.options = options;
+  let follower = null;
+  if (args.follow) {
+    const base = path.join(__dirname, 'chain', RUNS[args.follow].file.replace(/\.json$/, ''));
+    const lines = Demos.readLog(base + '-actions.jsonl');
+    const {actions} = Demos.demos(lines, JSON.parse(fs.readFileSync(base + '.json', 'utf8')));
+    const st = Follow.steps(actions, {until: args.until || 60});
+    follower = Follow.follow(world, st.list);
+    follower.skipped = st.skipped;
+    follower.file = base + '-follow.json';
+  }
   if (args.at) startFromRun(world, args.against || args.map, args.at, options.recipes);
   if (verbose) console.log(mapText(world) + '\n');
   let last = {}, lastIdle = {};
@@ -366,7 +387,13 @@ function runSeed(args, options, road, seed, verbose) {
     console.log('');
   };
   const started = Date.now();
-  S.run(world, Strategy.decide, args.minutes, verbose ? args.every : 0, snapshot);
+  S.run(world, follower ? follower.decide : Strategy.decide, args.minutes, verbose ? args.every : 0, snapshot);
+  if (follower) {
+    fs.writeFileSync(follower.file, JSON.stringify(follower.record));
+    console.log('\n== За игроком (' + RUNS[args.follow].name + ', до ' + (args.until || 60) + '-й мин его игры)\n' +
+      Follow.summary(follower.record) + '\nне у модели: ' +
+      Object.entries(follower.skipped).map(([k, v]) => k + ' ' + v).join(', ') + '\n(точки решения: ' + follower.file + ')');
+  }
   const techs = {};
   let goalMet = null;
   for (const m of milestones) {
@@ -399,10 +426,24 @@ function summaryLine(r, road, minutes) {
 
 function main() {
   const args = parse(process.argv);
+  if (args.follow) {
+    if (!RUNS[args.follow]) { console.error('unknown run ' + args.follow); process.exit(2); }
+    args.map = args.map || args.follow;
+    args.options.player = args.options.player || RUNS[args.follow].player;
+  }
   const options = {...Strategy.DEFAULTS, ...(args.options.recipes ? {} : Strategy.OWN), ...args.options};
-  const set = options.recipes && D.RECIPE_SETS[options.recipes];
+  const set = options.recipes ? D.RECIPE_SETS[options.recipes] : args.follow && D.RECIPE_SETS[RUNS[args.follow].set];
   if (options.recipes && !set) { console.error('unknown recipe set ' + options.recipes); process.exit(2); }
-  const road = Strategy.roadmap(args.goals, set && set.research, options.robots > 0 ? ['construction-robotics'] : []);
+  // following a player: the research the player did by --until, in the player's order, joins the roadmap
+  let played = [];
+  if (args.follow) {
+    const base = path.join(__dirname, 'chain', RUNS[args.follow].file.replace(/\.json$/, ''));
+    const until = (args.until || 60) * 3600;
+    played = Demos.readLog(base + '-actions.jsonl').filter(e => e.k === 'research' && e.t < until && D.TECHS[e.n])
+      .map(e => e.n).filter((t, i, all) => all.indexOf(t) === i);
+  }
+  const road = Strategy.roadmap(args.goals, played.length ? played : set && set.research,
+    [...played, ...(options.robots > 0 ? ['construction-robotics'] : [])]);
   if (args.vision) vision(args.goals, road);
   console.log('');
   const single = args.seeds.length === 1;
