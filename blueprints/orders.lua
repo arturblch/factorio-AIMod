@@ -54,8 +54,13 @@ return {
       {id = "R27", build = {"RedScience", "RedScience2", "RedScience"}},           -- 3 red machines
       {id = "R31", research = {"electric-mining-drill"}, needs = {labs = 1}},
     }},
-    {milestone = "steel-processing", stages = {}},
-    {milestone = "logistic-science-pack", stages = {}},
+    {milestone = "steel-processing", stages = {
+      {id = "R42", research = {"logistics", "fast-inserter", "gun-turret", "military", "steel-processing"},
+        needs = {labs = 1}},
+    }},
+    {milestone = "logistic-science-pack", stages = {
+      {id = "R49", research = {"logistic-science-pack"}, needs = {labs = 1}},
+    }},
     {milestone = "oil-gathering", stages = {
       {build = {"GreenScience", "ScienceStation"}},                                -- the mod's own
     }},

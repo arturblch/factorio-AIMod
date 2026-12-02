@@ -65,7 +65,7 @@ The plan is factorio_solver's (the neighbouring project) schedule for the blocks
 |---|---|---|---|---|---|
 | `automation` (10.6) | R01–R26 | burner drills and furnaces, rocks by hand, first steam and labs | 10 R | order `replay`, short of power and labs | yes, within 25 min on seeds 1, 4, 42, 1234567, 950356627 (11.8–18.4 min); with research in its own stage R25 right after R18, in the background (below): seed 4 11.6, seed 1 16.6 min |
 | `electric-mining-drill` (16.0) | R27–R32 | red science, more steam, circuits, belts | 25 R | `replay`, short of power | yes on seed 4 (17.1 min); other seeds not run |
-| `steel-processing` (31.4) | R33–R48 | early smelting, first electric drills, stone and coal mines | 120 R | `replay`, short of power | not run |
+| `steel-processing` (31.4) | R33–R48 | early smelting, first electric drills, stone and coal mines | 120 R | `replay` and the research stage R42 (no blueprints for R33–R41, R43–R47), short of power | yes on seed 4 (29.4 min, the research of its 120 packs by hand and the three red science machines) |
 | `logistic-science-pack` (35.7) | R49–R52 | brick smelting, electric copper drills | 75 R | `replay`, short of power | not run |
 | `oil-gathering` (56.3) | R53–R70 | big mines and smelters, steel, green science, power plant, labs | 745 R, 685 G | `replay`, short of power, labs (8 of 63) and science machines | not run |
 | `chemical-science-pack` (66.4) | R71–R77 | oil refining, more smelting and power | 955 R+G | no order: the crude oil trigger | no |
