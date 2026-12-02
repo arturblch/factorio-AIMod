@@ -57,12 +57,13 @@ return {
     {milestone = "steel-processing", stages = {
       {id = "R42", research = {"logistics", "fast-inserter", "gun-turret", "military", "steel-processing"},
         needs = {labs = 1}},
+      {build = {"ElectricIron"}, needs = {researched = {"electric-mining-drill"}}},   -- the mod's own: an electric drill, a belt, a furnace
     }},
     {milestone = "logistic-science-pack", stages = {
       {id = "R49", research = {"logistic-science-pack"}, needs = {labs = 1, stages = {"R42"}}},
     }},
     {milestone = "oil-gathering", stages = {
-      {build = {"GreenScience", "ScienceStation"}},                                -- the mod's own
+      {build = {"SteamPower", "GreenScience", "ScienceStation"}},                 -- the mod's own; the second steam plant carries the electric mine
     }},
   },
 };

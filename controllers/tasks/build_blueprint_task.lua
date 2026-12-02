@@ -2,6 +2,7 @@ require 'task'
 require 'util'
 require 'util/logger'
 require 'controllers/tasks/build_building_task'
+require 'controllers/tasks/lay_belt_task'
 require 'controllers/tasks/craftRecipeTask'
 require 'controllers/managers/blueprint_resource_source'
 require 'controllers/managers/research_resource_source'
@@ -552,6 +553,12 @@ function BuildBlueprintTask:tick (args)
   -- light it up right away so it produces while the bot does other things
   for i, task in ipairs(Rules.on(player, "start_fuel") and blueprint:startTasks() or {}) do
     tasks[#tasks + 1] = task;
+  end
+  -- a powered mine away from our poles: the power line comes last
+  local pole_index = self.blueprint.powered and self.blueprint.resource and first_pole(self.blueprint);
+  if(pole_index) then
+    local at = blueprint.buildings[pole_index].position;
+    tasks[#tasks + 1] = ConnectPowerTask:new{position={x=corner.x + at.x, y=corner.y + at.y}};
   end
   args.machine:pushStart(tasks);
   -- not usable until every building stands (see BlueprintResourceSource:is_valid)

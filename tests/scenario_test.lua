@@ -267,6 +267,13 @@ local function conclude(player, machine, tick, reason)
   if player.character then watch_milestones(player, t, tick, true) end
   snapshot(tick, player, machine)
   log("[test] " .. blueprint_summary() .. "; " .. packs_made())
+  for _, drill in ipairs(player.surface.find_entities_filtered{name="electric-mining-drill"}) do
+    log("[test] electric drill at " .. drill.position.x .. ", " .. drill.position.y .. ": " .. tostring(drill.status) .. ", network " .. tostring(drill.electric_network_id))
+  end
+  for _, chest in ipairs(player.surface.find_entities_filtered{name="wooden-chest"}) do
+    local plates = chest.get_inventory(defines.inventory.chest).get_item_count("iron-plate")
+    if plates > 0 then log("[test] chest at " .. chest.position.x .. ", " .. chest.position.y .. " holds " .. plates .. " iron plates") end
+  end
   log("[test] " .. milestone_line(t))
   local failed = storage.failed_goals and storage.failed_goals[1] or {}
   if not reason and #failed > 0 then

@@ -153,3 +153,58 @@ T.describe("LayBeltTask", function()
     T.truthy(reason, "a reason")
   end)
 end)
+
+T.describe("ElectricIron blueprint", function()
+  T.it("is read as a powered mine: ore to a furnace on a belt, the plates into a chest", function()
+    local blueprint = BlueprintLibrary.get("ElectricIron")
+    T.truthy(blueprint, "in the library")
+    T.eq(blueprint.resource, "iron-ore")
+    T.truthy(blueprint.powered, "runs on our power")
+    local outputs = {}
+    for _, output in ipairs(blueprint.outputs) do outputs[#outputs + 1] = output.type .. "/" .. output.slot end
+    T.same(outputs, { "iron-plate/output" }, "the chest")
+    local inputs = {}
+    for _, input in ipairs(blueprint.inputs) do inputs[#inputs + 1] = input.type .. "/" .. input.slot end
+    T.same(inputs, { "coal/fuel" }, "the furnace's fuel is the bot's")
+  end)
+end)
+
+T.describe("ConnectPowerTask", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+  end)
+
+  local function pole(x, y)
+    return Lab.surface().create_entity{ name = "small-electric-pole", position = { x, y }, force = "player" }
+  end
+
+  T.it("thins a path to poles within reach of one another", function()
+    local path = BeltPath.find(Lab.surface(), { x = 0, y = 0 }, { x = 20, y = 0 })
+    local poles = LayPolesTask.thin(path, { x = -1, y = 0.5 }, { x = 21.5, y = 0.5 })
+    T.truthy(#poles >= 2 and #poles <= 4, "a few poles: " .. #poles)
+    local last = { x = -1, y = 0.5 }
+    for _, p in ipairs(poles) do
+      T.truthy(util.distance(p.position, last) <= 7, "within reach")
+      last = p.position
+    end
+    T.truthy(util.distance(last, { x = 21.5, y = 0.5 }) <= 7, "the last reaches the goal")
+  end)
+
+  T.it("has nothing to do when the poles already share a network", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    pole(0.5, 0.5); pole(5.5, 0.5)
+    T.truthy(ConnectPowerTask:new{ position = { x = 5.5, y = 0.5 } }:achieved{ player = player })
+  end)
+
+  T.it("lays poles to a pole of ours on another network", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    pole(0.5, 0.5); pole(30.5, 0.5)
+    local task = ConnectPowerTask:new{ position = { x = 30.5, y = 0.5 } }
+    T.falsy(task:achieved{ player = player }, "two networks")
+    local machine = GoalMachine:new()
+    task:tick{ player = player, machine = machine }
+    T.eq(getmetatable(machine.goals.current), LayPolesTask)
+    T.eq(machine.goals.current.type, "small-electric-pole")
+  end)
+end)

@@ -105,7 +105,7 @@ T.describe("Stage check", function()
     T.eq(oil.items["inserter"].source, "craft")
     T.eq(oil.items["inserter"].count, 685)
     T.truthy(oil.hand_seconds > 685, "more than a second a pair")
-    T.eq(oil.labs, 4)
+    T.eq(oil.labs, 5, "the second steam plant brings its lab")
   end)
 
   T.it("finds what chemical packs still lack", function()

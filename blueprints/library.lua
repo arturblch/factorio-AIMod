@@ -59,6 +59,9 @@ local BLUEPRINTS = {
   -- DDc    a burner drill into a wooden chest the bot empties
   -- D>     (blueprints/src/burner-chest.json)
   ["burner-chest"] = "0eNp9js1qwzAQhF9FzFkOtbBTrGNfI5TgnyVdkFdBkpsEo3cvlg8tbehx2ZnvmxWDW+gaWBLsCtcP5GDxtgShoKbAzimW5FWvbt5PJGr8oJigwYlm2B91DR69RNjTisgX6d1GlH6mLVaA1czCcqkKF1mDZaI7bJ31k84urHbhd9jkdw2SxIlpt5XjcZZlHijA1vo/q8bVR07sZVPdS/xRJmDiQOP+abZFv7hGP132B2gObUG+HNq8bf2kEMu3PZqubUzTdce6eTU5fwFguH/q",
+  -- an electric drill, a belt, an inserter into a stone furnace, an inserter into a chest
+  -- blueprints/src/electric-furnace-line.json
+  ["electric-furnace-line"] = "0eNqV01FvgjAQB/Cv0txzWQQBpe/7FItZCtzcJeVK2rrNGL77Aiojios8kebo73+lxwlKc8DWEQdQJzC6RAMKXg1WwVElakfGSKFFiSZIoVkQe3QBnSAOVmjxcXCsK5ytVZ/oA0iggA2oSZQEqix7UG8n8LRnbfp01g2CAryERw0x8T4aeoBOAnGNP6DiTs7s8sEyRpduJm8n3U4CcqBAeA4cFsd3PjQlOlCx/D9YQms9BbLcp/X5L5mE4/DsJNTksDpX076xGz0Z9eA0+9a6EPXf8p5dL2HXT7PpEjZ9ms2WsNnIXifkHswfgXEyI+Zy/t7v2O2AJt2MsXmiq2JRV9tR/La2Ro6uP8DtBK0m7IxT/J2u0cZE42C21uDjK17Na/FqGVdMuZ2EL3R+qGZ5UmRpkhZFHqebpOt+AcbDZ1s=",
   ["science-station"] = "0eNqdk91uwjAMhV8l8nWKltJQmtfY5YSmNHjMWppUSdiPUN99ovyIQQeUyyjxOf5O7A3Udo1tIJdAbcDqGi0oeDaEziCLSSfyTjHvkAVcMu2WLH15tgqIjsX9s0abd3IYGbnkmWbBfzH/xtJ7QGRW1xE4UMIG1IkdBzLeRVAvG4i0ctpuO3C6QVBg/YpiIpPtLbJWmw/oOJBb4jco0fGhKl2fvMm7BQd0iRLhzqY//Ly6dVNjACX4oTA22toMLZoUyGSttwgcWh9pi791+AY1nUgOP6CKiey29mdq+VFNx4hNbcmtsn0ymbiUE3s5OZEdh4CG2r54nXzTp37OfuE4PTqSixgShv+b3rksKaDZ3Yp8QLHgp1FeiMkTsYFqOTKBg5z4m8B/f3/hN7uD/+AxPed/GhAsHwSoHgSYjwAozwHmA4LVYxM9G/5P8XRHf+WoARPi+oRV1ydM5OMAy+srK+7ZICHGEd7YITG9gSjHIR7b6xkXHD4xxP5azvJKFnlRVTNRlHnX/QL4+fGy",
 };
 
@@ -71,6 +74,9 @@ return {
     {name="BurnerToFurnaceCopper", blueprint="burner-furnace", resource="copper-ore", product="copper-plate"},
     {name="CoalRing4", blueprint="coal-ring4", resource="coal", product="coal"},
     {name="BurnerToBurner", blueprint="coal-pair", resource="coal", product="coal"},
+    -- an electric drill on iron ore: a belt carries the ore to a furnace, an inserter puts the plates in a chest
+    -- (needs poles wired to our power)
+    {name="ElectricIron", blueprint="electric-furnace-line", resource="iron-ore", product="iron-plate"},
     -- stone, for building
     {name="StoneToChest", blueprint="burner-chest", resource="stone", product="stone"},
     -- power: an offshore pump, a boiler, a steam engine and a lab
