@@ -96,7 +96,7 @@ T.describe("Stage check", function()
     local function source(item) return (StageCheck.source(item, unlocked)) end
     T.same({ source("iron-plate"), source("automation-science-pack"), source("iron-gear-wheel"), source("wood"),
       source("stone-brick"), source("steel-plate") },
-      { "module", "machine", "craft", "mine", "smelt", "missing" })
+      { "block", "machine", "craft", "mine", "smelt", "missing" })
   end)
 
   T.it("counts the packs and the hand work of the way to oil-gathering", function()

@@ -3,22 +3,22 @@ require 'util'
 require 'util/logger'
 require 'controllers/tasks/build_building_task'
 require 'controllers/tasks/craftRecipeTask'
-require 'controllers/managers/blueprint_resource_source'
+require 'controllers/managers/production_block_resource_source'
 require 'controllers/managers/research_resource_source'
 require 'controllers/tasks/research_trigger_task'
 require 'util/inventories'
 require 'util/recipes'
-require 'controllers/blueprints/library'
-require 'controllers/blueprints/plan'
+require 'controllers/production_blocks/library'
+require 'controllers/production_blocks/plan'
 require 'controllers/rules'
 
 --[[
   BuildModuleTask
-  Finds a spot for a module (a small fixed layout of buildings), makes sure
+  Finds a spot for a production block (a small fixed layout of buildings), makes sure
   the buildings are in the inventory and then builds them. If a building
-  couldn't be placed, the ones that were are picked up again and the module
+  couldn't be placed, the ones that were are picked up again and the production block
   is tried at another spot, MAX_ATTEMPTS times in all.
-   - module: BaseModule; the module to build
+   - production block: BaseModule; the production block to build
 ]]
 BuildModuleTask = Task:new()
 local log = Logger.makeLogger("BuildModuleTask");
@@ -26,7 +26,7 @@ local log = Logger.makeLogger("BuildModuleTask");
 local MAX_ATTEMPTS = 3;
 local BAD_SPOT_RADIUS = 8; -- don't retry closer than this to a spot that failed
 
--- Done once every building of the module stands, or when it gave up.
+-- Done once every building of the production block stands, or when it gave up.
 -- (Only checked when this task is on top again, i.e. after the build tasks.)
 function BuildModuleTask:achieved (args)
   if(self.failed) then
@@ -40,7 +40,7 @@ function BuildModuleTask:achieved (args)
   return done;
 end
 
--- Remembers a module that couldn't be built, for the final message.
+-- Remembers a production block that couldn't be built, for the final message.
 local function record_failure(player, name)
   storage.failed_goals = storage.failed_goals or {};
   local list = storage.failed_goals[player.index] or {};
@@ -53,7 +53,7 @@ function BuildModuleTask:fail(player, message)
   self.plan = nil;
   log(message, "WARN");
   player.print("AIMod: " .. message);
-  record_failure(player, self.module.name);
+  record_failure(player, self.production_block.name);
   self.failed = true;
 end
 
@@ -63,7 +63,7 @@ function BuildModuleTask:retryElsewhere(player)
   for i, building in ipairs(self.built.buildings) do
     local entity = building.entity;
     if(self.reuse and self.reuse[i]) then
-      -- not ours to pick up: it belongs to another module
+      -- not ours to pick up: it belongs to another production block
     elseif(entity and entity.valid) then
       player.mine_entity(entity, true); -- back into the inventory, fuel included
     else
@@ -76,11 +76,11 @@ function BuildModuleTask:retryElsewhere(player)
   self.bad_spots = self.bad_spots or {};
   self.bad_spots[#self.bad_spots + 1] = self.location;
   self.attempts = (self.attempts or 0) + 1;
-  log(self.module.name .. " at " .. self.location.x .. ", " .. self.location.y .. " is missing " ..
+  log(self.production_block.name .. " at " .. self.location.x .. ", " .. self.location.y .. " is missing " ..
     table.concat(missing, ", ") .. " (attempt " .. self.attempts .. ")", "WARN");
   self.location, self.built, self.source, self.goal_set, self.reuse = nil, nil, nil, false, nil;
   if(self.attempts >= MAX_ATTEMPTS) then
-    self:fail(player, "could not build " .. self.module.name .. " after " .. self.attempts .. " attempts");
+    self:fail(player, "could not build " .. self.production_block.name .. " after " .. self.attempts .. " attempts");
   end
 end
 
@@ -105,7 +105,7 @@ function BuildModuleTask:needs (args)
     totals[name] = (totals[name] or 0) + amount;
   end
   local counts = {};
-  for i, building in pairs(self.module.buildings) do
+  for i, building in pairs(self.production_block.buildings) do
     if(not (self.reuse and self.reuse[i])) then
       counts[building.type] = (counts[building.type] or 0) + 1;
     end
@@ -120,14 +120,14 @@ function BuildModuleTask:needs (args)
       end
     end
   end
-  for name, amount in pairs(self.module:fuelNeeds()) do
+  for name, amount in pairs(self.production_block:fuelNeeds()) do
     add(name, amount);
   end
   return totals;
 end
 
 function BuildModuleTask:toString()
-  return "BuildModuleTask - " .. self.module.name;
+  return "BuildModuleTask - " .. self.production_block.name;
 end
 
 local SEARCH_RADII = {100, 250};
@@ -159,13 +159,13 @@ end
 -- A drill mines whatever lies in its mining area, one tile after another, so
 -- a second resource type would end up in whatever the drill feeds (a furnace
 -- with iron ore can't take stone; a drill can't burn iron ore) and stop the
--- module. Every drill of the module must have its own resource (the
--- building's `resource`, or the module's) under it and nothing else.
+-- production block. Every drill of the production block must have its own resource (the
+-- building's `resource`, or the production block's) under it and nothing else.
 function BuildModuleTask:drillsMineOnlyTheirResource(surface, corner)
-  for i, building in pairs(self.module.buildings) do
+  for i, building in pairs(self.production_block.buildings) do
     local prototype = prototypes.entity[building.type];
     if(prototype and prototype.type == "mining-drill") then
-      local expected = building.resource or self.module.resource;
+      local expected = building.resource or self.production_block.resource;
       local center = {x=corner.x + building.position.x, y=corner.y + building.position.y};
       local resources = resources_in_mining_area(surface, prototype, center);
       if(#resources == 0) then
@@ -188,14 +188,14 @@ end
 
 function BuildModuleTask:canBuildAtPosition(player, position)
   --for each item in the geometry, verify
-  --  a) it's dry land - or water where the module needs water (in front of
+  --  a) it's dry land - or water where the production block needs water (in front of
   --     an offshore pump), or either on the shore under the pump
   --  b) it has the resource it needs (if it need one)
   --  c) none of our buildings is already there
   --  d) no cliff runs through it (cliffs can't be cleared by hand)
   --then that no drill would mine a second kind of resource, and that the
   --game itself would take an offshore pump there
-  for i, item in pairs(self.module.geometry) do
+  for i, item in pairs(self.production_block.geometry) do
     local offset = item.position;
     local offsetPosition = {x=position.x + offset.x + TILE_OFFSET, y=position.y + offset.y + TILE_OFFSET};
     local tile = player.surface.get_tile(offsetPosition.x, offsetPosition.y);
@@ -209,7 +209,7 @@ function BuildModuleTask:canBuildAtPosition(player, position)
       return false;
     end
     for i, entity in pairs(player.surface.find_entities_filtered{position=offsetPosition, force=player.force}) do
-      -- (a building of ours the module takes over stands where its own would)
+      -- (a building of ours the production block takes over stands where its own would)
       if(entity.type ~= "character" and not (self.reusing and self.reusing[entity.unit_number])) then
         return false;
       end
@@ -218,8 +218,8 @@ function BuildModuleTask:canBuildAtPosition(player, position)
     if(player.surface.count_entities_filtered{area=tile_area, type="cliff", limit=1} > 0) then
       return false;
     end
-    -- a module that mines nothing keeps off ore, which later modules mine
-    if(self.module.resource == nil and player.surface.count_entities_filtered{area=tile_area, type="resource", limit=1} > 0) then
+    -- a production block that mines nothing keeps off ore, which later production blocks mine
+    if(self.production_block.resource == nil and player.surface.count_entities_filtered{area=tile_area, type="resource", limit=1} > 0) then
       return false;
     end
     if(item.resource ~= nil) then
@@ -240,7 +240,7 @@ function BuildModuleTask:canBuildAtPosition(player, position)
   end
   -- same corner as in tick(): position is the center of geometry tile (0, 0)
   local corner = {x=math.floor(position.x), y=math.floor(position.y)};
-  for i, building in pairs(self.module.buildings) do
+  for i, building in pairs(self.production_block.buildings) do
     if(prototypes.entity[building.type].type == "offshore-pump") then
       -- the game's own rules for where a pump may stand (manual: as a player
       -- would place it, tile rules included)
@@ -254,16 +254,16 @@ function BuildModuleTask:canBuildAtPosition(player, position)
   return self:drillsMineOnlyTheirResource(player.surface, corner);
 end
 
--- The module's first ore tile (top row first), relative to geometry tile
+-- The production block's first ore tile (top row first), relative to geometry tile
 -- (0, 0): a found ore tile is tried as this one, so only the drills have to
--- stand on ore. A module whose corner is a furnace (the column FF|DDDD|FF)
+-- stand on ore. A production block whose corner is a furnace (the column FF|DDDD|FF)
 -- otherwise needed ore two tiles wider than its drills.
-function BuildModuleTask.anchor(module)
+function BuildModuleTask.anchor(production_block)
   local best;
-  for i, tile in ipairs(module.geometry) do
+  for i, tile in ipairs(production_block.geometry) do
     local p = tile.position;
-    -- a power module's anchor is the water in front of its pump
-    local wanted = module.power and tile.tile == "water" or (not module.power and tile.resource);
+    -- a power production block's anchor is the water in front of its pump
+    local wanted = production_block.power and tile.tile == "water" or (not production_block.power and tile.resource);
     if(wanted and (not best or p.y < best.y or (p.y == best.y and p.x < best.x))) then
       best = p;
     end
@@ -271,8 +271,8 @@ function BuildModuleTask.anchor(module)
   return best or {x=0, y=0};
 end
 
--- Where to look for a spot: next to the nearest module of ours on the same
--- resource, so that modules go in rows along the patch instead of wherever
+-- Where to look for a spot: next to the nearest production block of ours on the same
+-- resource, so that production blocks go in rows along the patch instead of wherever
 -- the player stands (shorter rounds to fuel and empty them); else around the
 -- player.
 function BuildModuleTask:searchOrigin(player)
@@ -282,9 +282,9 @@ function BuildModuleTask:searchOrigin(player)
   local manager = storage.resource_managers[player.index];
   local best, best_distance;
   for i, source in ipairs(manager and manager.sources or {}) do
-    local module = source.module;
-    -- a power module goes near the base: next to any module of ours
-    local entity = module and (self.module.power or module.resource == self.module.resource) and module:entity(1);
+    local production_block = source.production_block;
+    -- a power production block goes near the base: next to any production block of ours
+    local entity = production_block and (self.production_block.power or production_block.resource == self.production_block.resource) and production_block:entity(1);
     if(entity) then
       local distance = util.distance(player.position, entity.position);
       if(not best_distance or distance < best_distance) then
@@ -325,9 +325,9 @@ local function shore_tiles(surface, origin, radius)
   return result;
 end
 
--- The module's first electric pole: its building index and prototype.
-local function first_pole(module)
-  for i, building in ipairs(module.buildings) do
+-- The production block's first electric pole: its building index and prototype.
+local function first_pole(production_block)
+  for i, building in ipairs(production_block.buildings) do
     local prototype = prototypes.entity[building.type];
     if(prototype and prototype.type == "electric-pole") then
       return i, prototype;
@@ -336,26 +336,26 @@ local function first_pole(module)
   return nil;
 end
 
--- A science module (module.packs) with one lab, which can be one of ours:
+-- A science production block (production block.packs) with one lab, which can be one of ours:
 -- the spot where its own lab would stand on a lab we have (the power
--- module's), so the module's inserter feeds that one and its lab isn't built (self.reuse:
--- building index -> entity), with the module's pole in wire reach of one of
+-- production block's), so the production block's inserter feeds that one and its lab isn't built (self.reuse:
+-- building index -> entity), with the production block's pole in wire reach of one of
 -- `poles`. Nil when no lab of ours has room around it.
 function BuildModuleTask:findAtOurLab(player, poles, pole_offset, pole_prototype)
-  if(not self.module.packs) then
+  if(not self.production_block.packs) then
     return nil;
   end
-  local lab_index, labs_in_module = nil, 0;
-  for i, building in ipairs(self.module.buildings) do
+  local lab_index, labs_in_production_block = nil, 0;
+  for i, building in ipairs(self.production_block.buildings) do
     if(prototypes.entity[building.type].type == "lab") then
-      lab_index, labs_in_module = i, labs_in_module + 1;
+      lab_index, labs_in_production_block = i, labs_in_production_block + 1;
     end
   end
-  if(labs_in_module ~= 1) then
+  if(labs_in_production_block ~= 1) then
     return nil; -- a station brings labs of its own
   end
-  local lab_offset = self.module.buildings[lab_index].position;
-  local labs = player.surface.find_entities_filtered{force=player.force, name=self.module.buildings[lab_index].type};
+  local lab_offset = self.production_block.buildings[lab_index].position;
+  local labs = player.surface.find_entities_filtered{force=player.force, name=self.production_block.buildings[lab_index].type};
   table.sort(labs, function(a, b)
     return util.distance(player.position, a.position) < util.distance(player.position, b.position);
   end);
@@ -379,16 +379,16 @@ function BuildModuleTask:findAtOurLab(player, poles, pole_offset, pole_prototype
   return nil;
 end
 
--- For a module that runs on our power (module.powered): the spot where its
+-- For a production block that runs on our power (production block.powered): the spot where its
 -- first pole is as close as it can be to a pole of ours on a network, yet
 -- within the wire reach of both, so the game wires them together. Our poles
 -- nearest the player first.
 function BuildModuleTask:findPoweredLocation(player)
-  local index, prototype = first_pole(self.module);
+  local index, prototype = first_pole(self.production_block);
   if(not index) then
     return nil;
   end
-  local offset = self.module.buildings[index].position;
+  local offset = self.production_block.buildings[index].position;
   local poles = {};
   for i, pole in pairs(player.surface.find_entities_filtered{force=player.force, type="electric-pole"}) do
     if(pole.electric_network_id) then poles[#poles + 1] = pole; end
@@ -430,15 +430,15 @@ function BuildModuleTask:findPoweredLocation(player)
   return nil;
 end
 
--- Center of the module's geometry tile (0, 0), or nil: the spot nearest the
+-- Center of the production block's geometry tile (0, 0), or nil: the spot nearest the
 -- search origin where it fits.
 function BuildModuleTask:findLocation(player)
-  if(self.module.powered and self.module.resource == nil) then
+  if(self.production_block.powered and self.production_block.resource == nil) then
     return self:findPoweredLocation(player);
   end
   local origin = self:searchOrigin(player);
-  local anchor = BuildModuleTask.anchor(self.module);
-  if(self.module.power) then
+  local anchor = BuildModuleTask.anchor(self.production_block);
+  if(self.production_block.power) then
     for i, radius in ipairs(SEARCH_RADII) do
       for j, water in ipairs(shore_tiles(player.surface, origin, radius)) do
         local position = {x=water.x - anchor.x, y=water.y - anchor.y};
@@ -450,7 +450,7 @@ function BuildModuleTask:findLocation(player)
     return nil;
   end
   for i, radius in ipairs(SEARCH_RADII) do
-    local resources = player.surface.find_entities_filtered{position=origin, radius=radius, name=self.module.resource}
+    local resources = player.surface.find_entities_filtered{position=origin, radius=radius, name=self.production_block.resource}
     table.sort(resources, function(a, b)
       return util.distance(origin, a.position) < util.distance(origin, b.position);
     end)
@@ -474,25 +474,25 @@ function BuildModuleTask:tick (args)
   end
 
   if(not self.location) then
-    if(self.module.resource == nil and not self.module.powered) then
-      self:fail(player, "don't know where to put " .. self.module.name .. ": it needs no resource");
+    if(self.production_block.resource == nil and not self.production_block.powered) then
+      self:fail(player, "don't know where to put " .. self.production_block.name .. ": it needs no resource");
       return;
     end
     self.location = self:findLocation(player);
     if(not self.location) then
-      local where = self.module.resource and (self.module.resource .. " spot within " .. SEARCH_RADII[#SEARCH_RADII] .. " tiles")
+      local where = self.production_block.resource and (self.production_block.resource .. " spot within " .. SEARCH_RADII[#SEARCH_RADII] .. " tiles")
         or "spot in wire reach of our poles";
-      self:fail(player, "no place to build " .. self.module.name .. ": no suitable " .. where);
+      self:fail(player, "no place to build " .. self.production_block.name .. ": no suitable " .. where);
       return;
     end
-    log("Building " .. self.module.name .. " at " .. self.location.x .. ", " .. self.location.y, "INFO");
+    log("Building " .. self.production_block.name .. " at " .. self.location.x .. ", " .. self.location.y, "INFO");
     -- show the player what is about to stand there
-    self.plan = ModulePlan.draw(self.module, self.location, player.surface);
+    self.plan = ModulePlan.draw(self.production_block, self.location, player.surface);
   end
 
   -- get the buildings first, the spot is reserved in self.location
   local required_buildings = {};
-  for i, building in pairs(self.module.buildings) do
+  for i, building in pairs(self.production_block.buildings) do
     if(not (self.reuse and self.reuse[i])) then -- one of ours stands there already
       required_buildings[building.type] = (required_buildings[building.type] or 0) + 1;
     end
@@ -509,16 +509,16 @@ function BuildModuleTask:tick (args)
       -- wait for ever
       local tech = ResearchResourceSource.technology_for(player.force, type);
       if(not tech) then
-        self:fail(player, "can't build " .. self.module.name .. ": the recipe of " .. type .. " is locked behind research");
+        self:fail(player, "can't build " .. self.production_block.name .. ": the recipe of " .. type .. " is locked behind research");
         return;
       end
-      log("Researching " .. tech .. " first: " .. self.module.name .. " needs " .. type, "INFO");
+      log("Researching " .. tech .. " first: " .. self.production_block.name .. " needs " .. type, "INFO");
       args.machine:pushSingle(ResearchTriggerTask:new{tech=tech});
       return;
     end
     if(inv_count < count) then
       local required_count = count - inv_count;
-      log("We require " .. required_count .. " more " .. type .. " for this module", "INFO");
+      log("We require " .. required_count .. " more " .. type .. " for this production block", "INFO");
       -- qty counts crafts: a belt craft makes two
       local recipe = prototypes.recipe[type];
       local per_craft = recipe and Recipes.product_amount(recipe, type) or 1;
@@ -534,13 +534,13 @@ function BuildModuleTask:tick (args)
   -- Geometry offsets are tile centers relative to tile (0, 0); building
   -- offsets are entity centers relative to that tile's top-left corner, so a
   -- 2x2 building at {x=1, y=1} covers geometry tiles 0..1 x 0..1.
-  local module = self.module:instantiate();
+  local production_block = self.production_block:instantiate();
   local corner = {x=math.floor(self.location.x), y=math.floor(self.location.y)};
   local tasks = {};
-  for i, building in pairs(module.buildings) do
+  for i, building in pairs(production_block.buildings) do
     local reused = self.reuse and self.reuse[i];
     if(reused and reused.valid) then
-      building.entity = reused; -- ours already (the power module's lab)
+      building.entity = reused; -- ours already (the power production block's lab)
     else
       local building_position = {x=corner.x + building.position.x, y=corner.y + building.position.y};
       tasks[#tasks + 1] = BuildBuildingTask:new{type=building.type,
@@ -550,13 +550,13 @@ function BuildModuleTask:tick (args)
     end
   end
   -- light it up right away so it produces while the bot does other things
-  for i, task in ipairs(Rules.on(player, "start_fuel") and module:startTasks() or {}) do
+  for i, task in ipairs(Rules.on(player, "start_fuel") and production_block:startTasks() or {}) do
     tasks[#tasks + 1] = task;
   end
   args.machine:pushStart(tasks);
   -- not usable until every building stands (see ModuleResourceSource:is_valid)
-  self.source = ModuleResourceSource:new{module=module};
+  self.source = ModuleResourceSource:new{production_block=production_block};
   storage.resource_managers[player.index]:register_source(self.source);
-  self.built = module;
+  self.built = production_block;
   self.goal_set = true;
 end

@@ -4,25 +4,25 @@ local Lab = require 'tests/lib/lab'
 
 local function top(machine) return Fakes.goals(machine)[1] end
 
--- A module of `template` on a patch of `ore` at tiles x..x+3, 0..1, its
+-- A production block of `template` on a patch of `ore` at tiles x..x+3, 0..1, its
 -- buildings standing (no fuel), registered with player 1's resource manager.
 local function built(template, ore, x)
   Lab.patch(ore, x, 0, x + 3, 1)
-  local module = template:instantiate()
-  for _, building in ipairs(module.buildings) do
+  local production_block = template:instantiate()
+  for _, building in ipairs(production_block.buildings) do
     building.entity = Lab.entity(building.type, { x + building.position.x, building.position.y })
   end
-  storage.resource_managers[1]:register_source(ModuleResourceSource:new{ module = module })
-  return module
+  storage.resource_managers[1]:register_source(ModuleResourceSource:new{ production_block = production_block })
+  return production_block
 end
 
-local function fuel_all(module, count)
-  for _, input in ipairs(module.inputs) do
-    module:entity(input.building).get_fuel_inventory().insert{ name = "coal", count = count }
+local function fuel_all(production_block, count)
+  for _, input in ipairs(production_block.inputs) do
+    production_block:entity(input.building).get_fuel_inventory().insert{ name = "coal", count = count }
   end
 end
 
-T.describe("Waiting on a module for more than it holds", function()
+T.describe("Waiting on a production block for more than it holds", function()
   T.before_each(function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
@@ -40,34 +40,34 @@ T.describe("Waiting on a module for more than it holds", function()
   end)
 
   T.it("a furnace holds a stack of plates", function()
-    local module = built(BurnerToFurnaceModule, "iron-ore", 0)
-    T.eq(module:outputCapacity("iron-plate"), 100, "one result slot")
+    local production_block = built(BurnerToFurnaceModule, "iron-ore", 0)
+    T.eq(production_block:outputCapacity("iron-plate"), 100, "one result slot")
   end)
 end)
 
-T.describe("A module the bot just failed to walk to", function()
+T.describe("A production block the bot just failed to walk to", function()
   T.before_each(function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
   end)
 
   T.it("isn't a source for a minute", function()
-    local module = built(BurnerToFurnaceModule, "iron-ore", 0)
+    local production_block = built(BurnerToFurnaceModule, "iron-ore", 0)
     local manager = storage.resource_managers[1]
-    T.truthy(manager:module_source("iron-plate", false), "before")
-    Unreachable.mark(module:entity(1))
-    T.eq(manager:module_source("iron-plate", false), nil, "just marked")
+    T.truthy(manager:production_block_source("iron-plate", false), "before")
+    Unreachable.mark(production_block:entity(1))
+    T.eq(manager:production_block_source("iron-plate", false), nil, "just marked")
     for key in pairs(storage.unreachable) do storage.unreachable[key] = game.tick - Unreachable.BUILDING_TICKS - 1 end
-    T.truthy(manager:module_source("iron-plate", false), "a minute later")
+    T.truthy(manager:production_block_source("iron-plate", false), "a minute later")
   end)
 
   T.it("isn't walked to for its output", function()
-    local module = built(BurnerToFurnaceModule, "iron-ore", 0)
-    module:entity(2).get_output_inventory().insert{ name = "iron-plate", count = 10 }
-    Unreachable.mark(module:entity(2))
+    local production_block = built(BurnerToFurnaceModule, "iron-ore", 0)
+    production_block:entity(2).get_output_inventory().insert{ name = "iron-plate", count = 10 }
+    Unreachable.mark(production_block:entity(2))
     local player = Fakes.player{ surface = Lab.surface(), can_reach = function() return false end }
     local machine = GoalMachine:new()
-    local task = CollectModuleOutputTask:new{ module = module, type = "iron-plate", qty = 10 }
+    local task = CollectModuleOutputTask:new{ production_block = production_block, type = "iron-plate", qty = 10 }
     machine:pushSingle(task)
     task:tick{ player = player, machine = machine }
     T.truthy(task:achieved{ player = player }, "done, the gather task looks elsewhere")

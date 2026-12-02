@@ -9,7 +9,7 @@ require 'controllers/tasks/gatherResourcesTask'
 --[[
   FuelBuildingTask
   Walks to a burner building and puts fuel from the inventory into it.
-   - building: table; a module building definition, its `entity` is the
+   - building: table; a production block building definition, its `entity` is the
                building to fuel (resolved when the task runs)
    - fuel: string; the fuel item, gathered first when the inventory has none
    - amount: number; how much fuel to put in (the slot holds that much then)

@@ -23,8 +23,8 @@ Rules = {};
 function Rules.stands(player, item)
   local manager = storage.resource_managers and storage.resource_managers[player.index];
   for i, source in ipairs(manager and manager.sources or {}) do
-    if(source.module and source:is_valid()) then
-      for j, output in ipairs(source.module.outputs) do
+    if(source.production_block and source:is_valid()) then
+      for j, output in ipairs(source.production_block.outputs) do
         if(output.type == item) then return true; end
       end
     end
@@ -36,8 +36,8 @@ end
 function Rules.burners(player)
   local manager = storage.resource_managers and storage.resource_managers[player.index];
   for i, source in ipairs(manager and manager.sources or {}) do
-    if(source.module and source:is_valid()) then
-      for j, input in ipairs(source.module.inputs) do
+    if(source.production_block and source:is_valid()) then
+      for j, input in ipairs(source.production_block.inputs) do
         if(input.slot == "fuel") then return true; end
       end
     end
@@ -66,28 +66,28 @@ Rules.LIST = {
   {name="research", kind="step",
     does="feeds the next research while something is due; off: the bot researches nothing for packs",
     run=function(context) return context.supplying and context.supply(false) or nil; end},
-  {name="research_after_module", kind="switch", where="BuildOrderTask.step",
-    does="no research whose pack a module still ahead in the order will make"},
+  {name="research_after_block", kind="switch", where="BuildOrderTask.step",
+    does="no research whose pack a production block still ahead in the order will make"},
   {name="build_next", kind="step",
-    does="builds the first module of the order not started whose buildings can be had",
+    does="builds the first production block of the order not started whose buildings can be had",
     run=function(context) return BuildOrderTask.build_next(context); end},
   {name="research_topup", kind="step",
     does="with nothing to build, tops the science machines up before one runs low",
     run=function(context) return context.supplying and context.supply(true) or nil; end},
 
-  -- building a module
+  -- building a production block
   {name="start_fuel", kind="switch", where="BuildModuleTask:tick",
-    does="fuels a module as soon as it stands"},
+    does="fuels a production block as soon as it stands"},
   {name="build_beside_own", kind="switch", where="BuildModuleTask:searchOrigin",
-    does="looks for a spot next to our nearest module on the same ore, else around the bot"},
+    does="looks for a spot next to our nearest production block on the same ore, else around the bot"},
 
   -- getting items
   {name="pickup", kind="switch", where="Pickup.sweep",
-    does="takes what module outputs within reach hold, on the way"},
+    does="takes what production block outputs within reach hold, on the way"},
   {name="wait_fetch", kind="switch", where="WaitForOutputTask:sideWork",
-    does="while waiting for a module, fetches what later tasks need from the map"},
+    does="while waiting for a production block, fetches what later tasks need from the map"},
   {name="wait_mine", kind="switch", where="WaitForOutputTask:sideWork",
-    does="while waiting for a module, mines the awaited item by hand"},
+    does="while waiting for a production block, mines the awaited item by hand"},
   {name="hand_smelt", kind="switch", where="WaitForOutputTask:sideWork, ResourceManager",
     does="smelts by hand: while waiting, and when nothing else gives the item"},
 };

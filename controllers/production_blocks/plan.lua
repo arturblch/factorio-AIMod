@@ -1,14 +1,14 @@
 require 'util/blueprint'
 
 --[[
-  ModulePlan: draws a module where it is going to stand, so a player can see
+  ModulePlan: draws a production block where it is going to stand, so a player can see
   what the bot is about to build. BuildModuleTask draws it once it has picked
-  the spot and removes it when the module stands or the spot is given up;
+  the spot and removes it when the production block stands or the spot is given up;
   /aimod-plan draws one for a minute (control.lua).
 
   On the ground: the ore tiles the drills need, in the ore's map colour;
   over them each building as a translucent box with its icon, a line for the
-  way drills and inserters face, an outline round the module and its name.
+  way drills and inserters face, an outline round the production block and its name.
   Only rendering objects: nothing on the map changes.
 ]]
 ModulePlan = {};
@@ -39,9 +39,9 @@ local function facing(direction)
   return x, y;
 end
 
--- Draws `module` with its tile (0, 0) at `location` on `surface`. Returns the
+-- Draws `production block` with its tile (0, 0) at `location` on `surface`. Returns the
 -- rendering objects; `time_to_live` (ticks, optional) removes them by itself.
-function ModulePlan.draw(module, location, surface, time_to_live)
+function ModulePlan.draw(production_block, location, surface, time_to_live)
   local corner = {x=math.floor(location.x), y=math.floor(location.y)};
   local objects = {};
   local function add(object) objects[#objects + 1] = object; end
@@ -52,7 +52,7 @@ function ModulePlan.draw(module, location, surface, time_to_live)
   end
 
   local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge;
-  for i, tile in ipairs(module.geometry) do
+  for i, tile in ipairs(production_block.geometry) do
     local x, y = corner.x + tile.position.x, corner.y + tile.position.y;
     x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x + 1), math.max(y1, y + 1);
     if(tile.resource) then
@@ -60,7 +60,7 @@ function ModulePlan.draw(module, location, surface, time_to_live)
         left_top={x, y}, right_bottom={x + 1, y + 1}}));
     end
   end
-  for i, building in ipairs(module.buildings) do
+  for i, building in ipairs(production_block.buildings) do
     local prototype = prototypes.entity[building.type];
     local center = {x=corner.x + building.position.x, y=corner.y + building.position.y};
     local tiles = Blueprint.footprint(prototype, center, building.direction or defines.direction.north);
@@ -75,7 +75,7 @@ function ModulePlan.draw(module, location, surface, time_to_live)
   end
   add(rendering.draw_rectangle(with{color=OUTLINE_COLOR, width=2, filled=false,
     left_top={x0, y0}, right_bottom={x1, y1}}));
-  add(rendering.draw_text(with{text=module.name, color=OUTLINE_COLOR, target={x=(x0 + x1) / 2, y=y0 - 0.8},
+  add(rendering.draw_text(with{text=production_block.name, color=OUTLINE_COLOR, target={x=(x0 + x1) / 2, y=y0 - 0.8},
     alignment="center", scale=1.2}));
   return objects;
 end

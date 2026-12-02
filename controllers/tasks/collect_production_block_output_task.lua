@@ -7,12 +7,12 @@ require 'controllers/tasks/moveToPointTask'
 
 --[[
   CollectModuleOutputTask
-  Takes a module's product into the inventory.
-   - module: BaseModule
+  Takes a production block's product into the inventory.
+   - production block: BaseModule
    - type: string; the product to collect
    - qty: number; how many the inventory should hold when done (a total)
    - all: boolean; (optional) take all there is instead (the refuel round
-          takes all the coal of the coal modules in one trip), as long as
+          takes all the coal of the coal production blocks in one trip), as long as
           Pickup.FREE_SLOTS slots stay empty
   Once it has what it came for it also takes what else the outputs within
   reach hold (Pickup.sweep): the next craft finds it on hand. With no room
@@ -35,7 +35,7 @@ end
 
 function CollectModuleOutputTask:tick (args)
   local player = args.player;
-  for i, output in ipairs(self.module:outputsForProduct(self.type)) do
+  for i, output in ipairs(self.production_block:outputsForProduct(self.type)) do
     local wanted = self.all and Inventories.spare_room(player, self.type, Pickup.FREE_SLOTS) or
       (self.qty - Inventories.total_craftable_count(player, self.type));
     if(wanted <= 0) then

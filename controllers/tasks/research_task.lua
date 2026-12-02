@@ -11,7 +11,7 @@ require 'controllers/tasks/research_trigger_task'
   Researches a technology that costs science packs, in our labs: puts it in
   the force's research queue, hand-crafts the packs a batch at a time and
   carries them into a lab that has power. Where an assembling machine of
-  ours with power makes the pack (a science module, blueprints/library.lua:
+  ours with power makes the pack (a science production block, blueprints/library.lua:
   its inserter takes the packs into a lab), the bot carries the machine its
   ingredients instead, and the packs it will make count as in the labs;
   with several such machines each gets its share.
@@ -46,7 +46,7 @@ local FULL_PACKS = 15;   -- and a machine is topped up to this many
 
 -- Our assembling machines on an electric network making `pack`, nearest
 -- the player first. (On a network, not "has power": the status only
--- follows on the next tick. The bot wires them to its power module.)
+-- follows on the next tick. The bot wires them to its power production block.)
 function ResearchTask.assemblers(player, pack)
   local result = {};
   for i, machine in pairs(player.surface.find_entities_filtered{force=player.force, type="assembling-machine"}) do

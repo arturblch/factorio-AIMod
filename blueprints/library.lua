@@ -1,10 +1,10 @@
 --[[
-  The modules the bot knows how to build, as blueprints; a build order
+  The production blocks the bot knows how to build, as blueprints; a build order
   (blueprints/orders.lua) names the ones to build.
 
   Each entry:
-   - name: the module's name (build orders, logs, storage.failed_goals); a
-     global <name>Blueprint holds some of them (controllers/blueprints/library.lua)
+   - name: the production block's name (build orders, logs, storage.failed_goals); a
+     global <name>Block holds some of them (controllers/production_blocks/library.lua)
    - blueprint: a key of BLUEPRINTS below, or a blueprint string itself
    - resource: what its drills mine
    - product: (optional) what it is there for; checked against its outputs
@@ -39,17 +39,17 @@ local BLUEPRINTS = {
   ["steam-power"] = "0eNp9kNFqwzAMRX/F6FkpxHMy6t/Y4yjDSdVW4NjGcdaW4n8fSdotrNnebKRzdKUbNHagENkl0DewpiELGt4SmU4Ef6YozpxOwghrGi2ME/5w6E8+kghDF1AY0Xi2FMdXP1HkjuwIEDhRB3oxAIFb73rQ7zfo+eiMHWc60xFomODiDmcEdnu6gC4zrjRb0yx6ZN4hkEucmGb79Ll+uKFrKIIu8QHOYQEh+J4TezdKL6DVpkK4gq7zOO8XLr/xx/LFuPyzpX5YNlVG2HOkdq6qFesLrq7+ZzS5qdbCqR9NZ6wtyFKbIrdF8HbFJv+3Vbg88RNd3mk10juET4r9VK1qua2UVNttXapXmfMXCevE+A==",
   --  AAApLLL   red science: an assembling machine (A) making automation
   --  AAA<LLL   science packs, an inserter taking them into a lab (L), a pole (p)
-  --  AAA LLL   reaching all three and wired to the power module's
+  --  AAA LLL   reaching all three and wired to the power production block's
   ["red-science"] = "0eNp9kNFqwzAMRX/F6NkZS5p01J/R11GG4ohO1FaC7YyVkn8fTtu0o92ejJDuPff6BK0baQgsCcwJHLbkwMCWOhUtk1gyCkVhjORbx7JXHu0nCymPhzzimHqPiXu5CtSA9hB1lrFEComCYkm9QuWwBQ2cyIO5A2tg20sE836CyHtBl7MIegIDN0BxARQZAJMGlo6+wZSTfqLLrNtNNe00kCROTGfQPBw/ZPQtBTClXoBL1+LStShBw9BHzikyIkNfGg3H+Z00BLI8/J/2gVgtxOs3PVJWvygdB7LnbVk9cVzp+/IPZs2d2RN1vaijR+cKcmRTYFsMvaO/o71mt52GLwpx3jbratPUVb3ZrMv6rZqmH2atzBw=",
   --  LLL   a second red science machine for a lab: an assembling machine (A)
   --  LLL   south of it and an inserter into it, a pole (p); built on a lab
-  --  LLL   of ours (the power module's: its west side holds red-science)
+  --  LLL   of ours (the power production block's: its west side holds red-science)
   --  pv    when one machine is too few for the labs
   --  AAA
   ["red-science-south"] = "0eNp9kNtuwyAQRH8F7TOOasdOG97yHVVVYbxNVoXFAlw1ivj3CueiqLk8IVhmzuwcoLcTjoE4gTqA1T1aULAREY3nQQQcRDSEbFA4bXbEqIRmoWNE11vi7flZRD+lnfBfQgure1l+EUcMCYMgTl5QAgmU0IG6okog4zmCej9ApC1rW4KwdggK9JS804k8V6cU1ajNN2QJxAP+gqqzvKe7xKtO8ar6StTkDwnIiRLhkTxf9p88uR4DqFqenazuQcLoI5UUBVGgi07Cfj5z4f9TNxf1uYDHFstFlyUMFNAcp293DJfy6WIPzbvZPKCh8XmbN8T2QoxOW1uhRZMCmWr0Fm+BL1fblG5/MMR52q2addc27Xq9qtvXJuc/RlnQeg==",
   --  AAA   green science for a lab from the north: an assembling machine, an
   --  AAA   inserter into the lab below, a pole (p); built on the power
-  --  AAA   module's lab, whose west and south sides take red packs
+  --  AAA   production block's lab, whose west and south sides take red packs
   --  pv
   --  LLL
   ["green-science-north"] = "0eNp9kNFqwzAMRX/F6NkuTZp01D+wjxhjOK6WijlysN2xEvzvI2mXBZr2yRjpnnPRAI07Yx+IE+gBnGnQgYbXgMgiWkK2qIVhYWLErnHEreiMPRGjYB/SSfhPYYQzjRy3iCOGhEEQJy8ogQRK2IFeaCSQ9RxBvw0QqWXjRjObDkGD8y3FRFbd3Ko39guyBOIj/oAuslxJ/ZdTt3KqWITK/C4BOVEivHqnz+WDz12DAXQhn5Ik9D5SIs+jc2yxqSVcpjdLCGipf1b+zlfOvr+DPXbsJseRAtrrdLsC3M1AZ5rHrHpT55V0NadjZ5xT6NCmQFb13uE9bbtoNl72G0OcpvW+PNRVWR0O+6J6KXP+BfB6yWg=",
@@ -76,7 +76,7 @@ return {
     -- power: an offshore pump, a boiler, a steam engine and a lab
     {name="SteamPower", blueprint="steam-power", resource="water"},
     -- red science packs from an assembling machine (once automation is
-    -- researched), its pole in reach of ours; its lab can be the power module's
+    -- researched), its pole in reach of ours; its lab can be the power production block's
     {name="RedScience", blueprint="red-science"},
     -- a second machine of red packs for the same lab
     {name="RedScience2", blueprint="red-science-south"},

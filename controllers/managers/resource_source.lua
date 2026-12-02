@@ -31,7 +31,7 @@ function ResourceSource:is_valid()
   return self.entity.valid;
 end
 
--- Whether the source has the item ready to be picked up right now (modules).
+-- Whether the source has the item ready to be picked up right now (production blocks).
 function ResourceSource:has_output(type)
   return false;
 end

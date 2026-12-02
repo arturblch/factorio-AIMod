@@ -23,7 +23,7 @@ function BaseModule:new(o)
   return o;
 end
 
--- A private copy of a module definition, so every built module (and every
+-- A private copy of a production block definition, so every built production block (and every
 -- player) keeps its own building -> entity links.
 function BaseModule:instantiate()
   return util.table.deepcopy(self);
@@ -38,7 +38,7 @@ function BaseModule:entity(index)
   return nil;
 end
 
--- Every building of the module stands.
+-- Every building of the production block stands.
 function BaseModule:allPlaced()
   for i, building in ipairs(self.buildings) do
     if(not self:entity(i)) then
@@ -116,9 +116,9 @@ function BaseModule:hasOutputAvailable(product)
   return self:outputCount(product) > 0;
 end
 
--- Production rates. Everything is derived from prototypes, so a module's rate
+-- Production rates. Everything is derived from prototypes, so a production block's rate
 -- follows the game's numbers (a burner drill mines 0.25 ore/s, a stone
--- furnace smelts a plate in 3.2 s) and needs no tuning in the module data.
+-- furnace smelts a plate in 3.2 s) and needs no tuning in the production block data.
 
 local function average_amount(product)
   local amount = product.amount or ((product.amount_min or 0) + (product.amount_max or 0)) / 2;
@@ -127,9 +127,9 @@ end
 
 -- Items per second a drill building mines and which item, or 0, nil when the
 -- building is no drill.
-local function drill_rate(module, building)
+local function drill_rate(production_block, building)
   local drill = prototypes.entity[building.type];
-  local resource = prototypes.entity[building.resource or module.resource or ""];
+  local resource = prototypes.entity[building.resource or production_block.resource or ""];
   if(not (drill and drill.type == "mining-drill" and resource)) then
     return 0, nil;
   end
@@ -185,12 +185,12 @@ local function machine_recipe(machine, product, inputs)
   return nil;
 end
 
--- Items of `product` per second the module makes when it runs without a
+-- Items of `product` per second the production block makes when it runs without a
 -- break (fueled, output emptied in time), net of what it burns itself; 0 if
 -- it doesn't make it.
 -- - "output" outputs: the machines' crafting speed, or what the drills feed
 --   them, whichever is less (a burner drill can't keep a stone furnace busy).
--- - "fuel" outputs: what the drills mine, less what the module's own
+-- - "fuel" outputs: what the drills mine, less what the production block's own
 --   burners take of it (BurnerToBurner feeds itself from its own coal).
 function BaseModule:productionRate(product)
   local mined = {};
@@ -269,7 +269,7 @@ function BaseModule:isStarved()
 end
 
 -- Prefix fuel tasks with one GatherResourceTask per fuel type, so the bot
--- fetches fuel for the whole module in one trip instead of one per building.
+-- fetches fuel for the whole production block in one trip instead of one per building.
 local function gather_fuel_first(fuel_tasks)
   local totals = {};
   for i, task in ipairs(fuel_tasks) do
@@ -309,7 +309,7 @@ function BaseModule:fuelTasks()
   return gather_fuel_first(tasks);
 end
 
--- Fuel every fuel input once, right after the module is built. The buildings
+-- Fuel every fuel input once, right after the production block is built. The buildings
 -- don't exist yet when these tasks are created; FuelBuildingTask resolves
 -- the entity when it runs.
 function BaseModule:startTasks()
@@ -323,7 +323,7 @@ function BaseModule:startTasks()
 end
 
 -- Tasks that end with at least `qty` of `product` waiting in the outputs
--- (or with the module out of fuel, so the caller can re-plan). `total`
+-- (or with the production block out of fuel, so the caller can re-plan). `total`
 -- (optional): what the caller wants in the inventory in the end, see
 -- WaitForOutputTask.
 function BaseModule:generateTasksForOutput(product, qty, total)
@@ -332,7 +332,7 @@ function BaseModule:generateTasksForOutput(product, qty, total)
   -- task that asked plans again while it has too few
   qty = math.min(qty, self:outputCapacity(product));
   if(self:outputCount(product) < qty) then
-    tasks[#tasks + 1] = WaitForOutputTask:new{module=self, type=product, qty=qty, total=total};
+    tasks[#tasks + 1] = WaitForOutputTask:new{production_block=self, type=product, qty=qty, total=total};
   end
   return tasks;
 end

@@ -50,7 +50,7 @@ T.describe("PlaceBuildingTask", function()
     task:tick{ player = player, machine = GoalMachine:new() }
     T.truthy(task.placed and task.placed.valid, "placed")
     T.eq(task.placed.name, "burner-mining-drill", "entity")
-    T.eq(building.entity, task.placed, "linked to the module building")
+    T.eq(building.entity, task.placed, "linked to the production block building")
     T.eq(player.inventory.get_item_count("burner-mining-drill"), 0, "item used")
     T.truthy(task:achieved{ player = player }, "achieved")
   end)

@@ -1,5 +1,5 @@
 require 'util/recipes'
-require 'controllers/blueprints/library'
+require 'controllers/production_blocks/library'
 require 'controllers/managers/resource_manager'
 require 'controllers/tasks/build_order_task'
 
@@ -8,19 +8,19 @@ require 'controllers/tasks/build_order_task'
   solver's milestones (blueprints/milestones.lua, stages.lua) - before a build
   order is made for it. The solver plans with blocks the mod may not have, a
   shared storage and no hand work; this says, from the game's prototypes and
-  the module library, where every item of the stage would really come from and
+  the production block library, where every item of the stage would really come from and
   what is left to the bot's hands.
 
   An item's source, the first that applies:
-   - "module": a module holds it in an output
-   - "machine": a module has a machine making it (the bot carries it the
+   - "block": a production block holds it in an output
+   - "machine": a production block has a machine making it (the bot carries it the
      ingredients)
    - "craft": the bot hand-crafts it
    - "mine": the bot mines it by hand
    - "smelt": the bot smelts it by hand from ore it mines
    - "missing": the mod can't get it
-  Not counted: what the buildings of the stage's modules cost, and the walking
-  and carrying (the mod moves nothing between modules by itself).
+  Not counted: what the buildings of the stage's production blocks cost, and the walking
+  and carrying (the mod moves nothing between production blocks by itself).
 ]]
 StageCheck = {};
 
@@ -51,12 +51,12 @@ function StageCheck.counts(name, milestone)
   local function add(key, count)
     counts[key] = counts[key] + count;
   end
-  for i, module_name in ipairs(BuildOrderTask.queue(name, milestone)) do
-    local module = ModuleLibrary.get(module_name);
-    for j, building in ipairs(module.buildings) do
+  for i, production_block_name in ipairs(BuildOrderTask.queue(name, milestone)) do
+    local production_block = ModuleLibrary.get(production_block_name);
+    for j, building in ipairs(production_block.buildings) do
       local prototype = prototypes.entity[building.type];
       if(building.type == "burner-mining-drill") then
-        add(DRILLS[building.resource or module.resource], 1);
+        add(DRILLS[building.resource or production_block.resource], 1);
       elseif(building.type == "stone-furnace") then
         add("furnaces", 1);
       elseif(prototype.type == "lab") then
@@ -126,7 +126,7 @@ end
 
 -- Machines that work with fluids, and the blocks whose assembling machines
 -- take one. (Pipes alone say nothing: a block's share of the replay's pipes
--- includes some that ran past it. The power module connects its own water.)
+-- includes some that ran past it. The power production block connects its own water.)
 local FLUID_MACHINES = {["pumpjack"]=true, ["oil-refinery"]=true, ["chemical-plant"]=true};
 local FLUID_BLOCKS = {blue_circuits=true, rocket_fuel=true};
 local BASIC_BELTS = {["transport-belt"]=true, ["underground-belt"]=true, ["splitter"]=true};
@@ -162,11 +162,11 @@ end
 function StageCheck.source(item, unlocked)
   local recipe = recipe_for(item, unlocked);
   local machine = false;
-  for i, module in ipairs(ModuleLibrary.listed()) do
-    for j, output in ipairs(module.outputs) do
-      if(output.type == item) then return "module", recipe; end
+  for i, production_block in ipairs(ModuleLibrary.listed()) do
+    for j, output in ipairs(production_block.outputs) do
+      if(output.type == item) then return "block", recipe; end
     end
-    for j, building in ipairs(module.buildings) do
+    for j, building in ipairs(production_block.buildings) do
       local made = building.recipe and prototypes.recipe[building.recipe];
       if(made and Recipes.product_amount(made, item) > 0) then machine = made; end
     end
@@ -184,7 +184,7 @@ local function demand(report, unlocked, item, count, depth)
   local entry = report.items[item] or {count=0, source=source};
   report.items[item] = entry;
   entry.count = entry.count + count;
-  if(source == "module" or source == "mine" or not recipe or depth >= MAX_DEPTH) then
+  if(source == "block" or source == "mine" or not recipe or depth >= MAX_DEPTH) then
     return;
   end
   local crafts = count / Recipes.product_amount(recipe, item);
@@ -201,17 +201,17 @@ local function demand(report, unlocked, item, count, depth)
   end
 end
 
--- What one `module` makes a minute, {item = count}: its outputs at full work
+-- What one `production block` makes a minute, {item = count}: its outputs at full work
 -- and the products of its machines.
-local function module_rates(module)
+local function production_block_rates(production_block)
   local rates, seen = {}, {};
-  for i, output in ipairs(module.outputs) do
+  for i, output in ipairs(production_block.outputs) do
     if(not seen[output.type]) then
       seen[output.type] = true;
-      rates[output.type] = module:productionRate(output.type) * 60;
+      rates[output.type] = production_block:productionRate(output.type) * 60;
     end
   end
-  for i, building in ipairs(module.buildings) do
+  for i, building in ipairs(production_block.buildings) do
     local made = building.recipe and prototypes.recipe[building.recipe];
     if(made) then
       local speed = prototypes.entity[building.type].get_crafting_speed();
@@ -228,16 +228,16 @@ end
 local function capacities(report, name, milestone)
   local labs, lab_speed, supply, usage = 0, 0, 0, 0;
   local rates = {};
-  for i, module_name in ipairs(BuildOrderTask.queue(name, milestone)) do
-    local module = ModuleLibrary.get(module_name);
-    -- a science module with one lab is built on a lab of ours when there is
+  for i, production_block_name in ipairs(BuildOrderTask.queue(name, milestone)) do
+    local production_block = ModuleLibrary.get(production_block_name);
+    -- a science production block with one lab is built on a lab of ours when there is
     -- one (BuildModuleTask:findAtOurLab)
     local own = 0;
-    for j, building in ipairs(module.buildings) do
+    for j, building in ipairs(production_block.buildings) do
       if(prototypes.entity[building.type].type == "lab") then own = own + 1; end
     end
-    local shared = module.packs ~= nil and own == 1 and labs > 0;
-    for j, building in ipairs(module.buildings) do
+    local shared = production_block.packs ~= nil and own == 1 and labs > 0;
+    for j, building in ipairs(production_block.buildings) do
       local prototype = prototypes.entity[building.type];
       local reused = shared and prototype.type == "lab";
       if(prototype.type == "lab" and not reused) then
@@ -250,7 +250,7 @@ local function capacities(report, name, milestone)
         usage = usage + prototype.get_max_energy_usage() * 60;
       end
     end
-    for item, rate in pairs(module_rates(module)) do
+    for item, rate in pairs(production_block_rates(production_block)) do
       rates[item] = (rates[item] or 0) + rate;
     end
   end
@@ -258,10 +258,10 @@ local function capacities(report, name, milestone)
   report.labs = labs;
   report.lab_minutes = lab_speed > 0 and report.lab_seconds / lab_speed / 60 or nil;
   report.power = {supply=supply / 1000, usage=usage / 1000};
-  -- minutes the order's machines and modules, all standing, take for the stage
+  -- minutes the order's machines and production blocks, all standing, take for the stage
   for i, item in ipairs(sorted_keys(report.items)) do
     local entry = report.items[item];
-    local rate = (entry.source == "module" or entry.source == "machine") and rates[item];
+    local rate = (entry.source == "block" or entry.source == "machine") and rates[item];
     if(rate and rate > 0) then
       entry.minutes = entry.count / rate;
     end
@@ -270,7 +270,7 @@ end
 
 --[[
   A report for every stage of `stages` (default STAGES), in order:
-   {name=, order=, minute=, modules=, source= (the solver's),
+   {name=, order=, minute=, production blocks=, source= (the solver's),
     technologies={names}, packs={pack = count},
     items={item = {count=, source=, minutes= (with an order)}},
     hand_seconds=, lab_seconds=, missing={texts}, ready=, and with an order
@@ -374,7 +374,7 @@ function StageCheck.lines(report)
     packs[#packs + 1] = pack:gsub("%-science%-pack", "") .. " " .. report.packs[pack];
   end
   add("  packs: " .. (#packs > 0 and table.concat(packs, ", ") or "none"));
-  for i, source in ipairs({"module", "machine", "craft", "mine", "smelt"}) do
+  for i, source in ipairs({"block", "machine", "craft", "mine", "smelt"}) do
     local parts = {};
     for j, item in ipairs(sorted_keys(report.items)) do
       local entry = report.items[item];

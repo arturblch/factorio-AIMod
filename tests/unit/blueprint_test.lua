@@ -4,7 +4,7 @@ local Lab = require 'tests/lib/lab'
 local LIBRARY = require 'blueprints/library'
 
 local function string_of(key) return LIBRARY.blueprints[key] end
-local function module_of(key, resource, product)
+local function production_block_of(key, resource, product)
   return Blueprint.parse{ name = key, blueprint = string_of(key), resource = resource, product = product }
 end
 -- a blueprint string made in game from `blueprint` (a table)
@@ -44,56 +44,56 @@ T.describe("Blueprint.decode", function()
 end)
 
 T.describe("Blueprint.parse", function()
-  T.it("makes the same furnace module as the old hand-written one", function()
-    local module = module_of("burner-furnace", "iron-ore", "iron-plate")
+  T.it("makes the same furnace production block as the old hand-written one", function()
+    local production_block = production_block_of("burner-furnace", "iron-ore", "iron-plate")
     local ore, free = {}, {}
-    for _, tile in ipairs(module.geometry) do
+    for _, tile in ipairs(production_block.geometry) do
       local list = tile.resource and ore or free
       list[#list + 1] = tile.position.x .. "," .. tile.position.y .. (tile.resource and (":" .. tile.resource) or "")
     end
     T.same(ore, { "0,0:iron-ore", "0,1:iron-ore", "1,0:iron-ore", "1,1:iron-ore" }, "ore tiles")
     T.same(free, { "2,0", "2,1", "3,0", "3,1" }, "free tiles")
-    T.same(module.buildings, {
+    T.same(production_block.buildings, {
       { type = "burner-mining-drill", position = { x = 1, y = 1 }, direction = defines.direction.east },
       { type = "stone-furnace", position = { x = 3, y = 1 } },
     }, "buildings")
-    T.same(module.inputs, {
+    T.same(production_block.inputs, {
       { building = 1, type = "coal", slot = "fuel", ongoing = true },
       { building = 2, type = "coal", slot = "fuel", ongoing = true },
     }, "inputs")
-    T.same(module.outputs, { { building = 2, type = "iron-plate", slot = "output" } }, "outputs")
+    T.same(production_block.outputs, { { building = 2, type = "iron-plate", slot = "output" } }, "outputs")
   end)
 
-  T.it("makes the same coal module as the old hand-written one", function()
-    local module = module_of("coal-pair", "coal", "coal")
-    T.eq(#module.geometry, 8, "tiles")
-    for _, tile in ipairs(module.geometry) do T.eq(tile.resource, "coal", "all coal") end
-    T.same(module.buildings, {
+  T.it("makes the same coal production block as the old hand-written one", function()
+    local production_block = production_block_of("coal-pair", "coal", "coal")
+    T.eq(#production_block.geometry, 8, "tiles")
+    for _, tile in ipairs(production_block.geometry) do T.eq(tile.resource, "coal", "all coal") end
+    T.same(production_block.buildings, {
       { type = "burner-mining-drill", position = { x = 1, y = 1 }, direction = defines.direction.east },
       { type = "burner-mining-drill", position = { x = 3, y = 1 }, direction = defines.direction.west },
     }, "buildings")
-    T.same(module.inputs, { { building = 1, type = "coal", slot = "fuel", ongoing = false } }, "only the first is fueled to start")
-    T.same(module.outputs, {
+    T.same(production_block.inputs, { { building = 1, type = "coal", slot = "fuel", ongoing = false } }, "only the first is fueled to start")
+    T.same(production_block.outputs, {
       { building = 1, type = "coal", slot = "fuel", keep = 5 },
       { building = 2, type = "coal", slot = "fuel", keep = 5 },
     }, "outputs")
   end)
 
   T.it("a ring of coal drills is fueled once, to start", function()
-    local module = module_of("coal-ring4", "coal", "coal")
-    T.eq(#module.geometry, 16, "a 4x4 patch")
-    for _, tile in ipairs(module.geometry) do T.eq(tile.resource, "coal", "all coal") end
-    T.same(module.inputs, { { building = 1, type = "coal", slot = "fuel", ongoing = false } }, "only the first")
-    T.eq(#module.outputs, 4, "every drill's fuel")
-    for _, output in ipairs(module.outputs) do T.eq(output.slot, "fuel", "fuel slot") end
-    local ring = BaseModule:new(module):productionRate("coal")
-    local pair = BaseModule:new(module_of("coal-pair", "coal", "coal")):productionRate("coal")
+    local production_block = production_block_of("coal-ring4", "coal", "coal")
+    T.eq(#production_block.geometry, 16, "a 4x4 patch")
+    for _, tile in ipairs(production_block.geometry) do T.eq(tile.resource, "coal", "all coal") end
+    T.same(production_block.inputs, { { building = 1, type = "coal", slot = "fuel", ongoing = false } }, "only the first")
+    T.eq(#production_block.outputs, 4, "every drill's fuel")
+    for _, output in ipairs(production_block.outputs) do T.eq(output.slot, "fuel", "fuel slot") end
+    local ring = BaseModule:new(production_block):productionRate("coal")
+    local pair = BaseModule:new(production_block_of("coal-pair", "coal", "coal")):productionRate("coal")
     T.near(ring, 2 * pair, 1e-9, "twice a pair")
   end)
 
   T.it("a column is pairs of drill and furnace", function()
-    local column = BaseModule:new(module_of("furnace-column4", "iron-ore", "iron-plate"))
-    local pair = BaseModule:new(module_of("burner-furnace", "iron-ore", "iron-plate"))
+    local column = BaseModule:new(production_block_of("furnace-column4", "iron-ore", "iron-plate"))
+    local pair = BaseModule:new(production_block_of("burner-furnace", "iron-ore", "iron-plate"))
     T.near(column:productionRate("iron-plate"), 4 * pair:productionRate("iron-plate"), 1e-9, "four pairs")
     T.eq(#column.inputs, 8, "every building fueled")
     T.eq(#column.outputs, 4, "a furnace each")
@@ -111,18 +111,18 @@ T.describe("Blueprint.parse", function()
       entity.position = { x = entity.position.x + 10, y = entity.position.y - 7 }
     end
     local moved = Blueprint.parse{ name = "moved", blueprint = encode(blueprint), resource = "copper-ore" }
-    T.same(moved.buildings, module_of("burner-furnace", "copper-ore").buildings, "buildings")
+    T.same(moved.buildings, production_block_of("burner-furnace", "copper-ore").buildings, "buildings")
   end)
 
   T.it("says when a blueprint doesn't make the product", function()
-    local module, problem = module_of("burner-furnace", "iron-ore", "copper-plate")
-    T.eq(module, nil, "module")
+    local production_block, problem = production_block_of("burner-furnace", "iron-ore", "copper-plate")
+    T.eq(production_block, nil, "production block")
     T.truthy(problem:find("copper%-plate"), problem)
   end)
 end)
 
 T.describe("ModuleLibrary from blueprints", function()
-  T.it("has every listed module", function()
+  T.it("has every listed production block", function()
     T.eq(#ModuleLibrary.listed(), #LIBRARY.entries, "none left out")
     T.eq(ModuleLibrary.get("BurnerToFurnace"), BurnerToFurnaceModule, "by name")
   end)
@@ -142,11 +142,11 @@ T.describe("ModulePlan", function()
     for _, object in ipairs(objects) do T.falsy(object.valid, "gone") end
   end)
 
-  T.it("is drawn while a module is built and gone when the bot gives up", function()
+  T.it("is drawn while a production block is built and gone when the bot gives up", function()
     Lab.patch("iron-ore", 10, 10, 11, 11)
     local player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
     local machine = GoalMachine:new()
-    local task = BuildModuleTask:new{ module = BurnerToFurnaceModule }
+    local task = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }
     machine:pushSingle(task)
     task:tick{ player = player, machine = machine }
     T.truthy(task.location and task.plan and #task.plan > 0, "drawn at the spot")
@@ -195,8 +195,8 @@ T.describe("Blueprint checks", function()
   end)
 
   T.it("a library entry with errors is left out", function()
-    for _, module in ipairs(ModuleLibrary.listed()) do
-      T.same(ModuleLibrary.checks(module.name).errors, {}, module.name)
+    for _, production_block in ipairs(ModuleLibrary.listed()) do
+      T.same(ModuleLibrary.checks(production_block.name).errors, {}, production_block.name)
     end
   end)
 end)

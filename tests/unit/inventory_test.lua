@@ -44,9 +44,9 @@ T.describe("GoalMachine:needs", function()
     T.eq(machine:entryBelow(gather), nil, "below the last")
   end)
 
-  T.it("knows what a module still needs before it is built", function()
+  T.it("knows what a production block still needs before it is built", function()
     local player = Fakes.player{ items = { ["iron-plate"] = 8 } }
-    local needs = BuildModuleTask:new{ module = BurnerToBurnerModule }:needs{ player = player }
+    local needs = BuildModuleTask:new{ production_block = BurnerToBurnerModule }:needs{ player = player }
     T.same(needs, { ["burner-mining-drill"] = 2, ["iron-plate"] = 18, stone = 10, coal = 5 }, "needs")
   end)
 end)
@@ -176,12 +176,12 @@ T.describe("MakeRoomTask", function()
     T.truthy(task:achieved{ player = player, machine = machine }, "room for iron ore")
   end)
 
-  T.it("keeps a round of fuel for the bot's modules", function()
+  T.it("keeps a round of fuel for the bot's production blocks", function()
     local player = full_player()
-    manager:register_source(ModuleResourceSource:new{ module = BurnerToFurnaceModule:instantiate() })
+    manager:register_source(ModuleResourceSource:new{ production_block = BurnerToFurnaceModule:instantiate() })
     local chest = stash_at({ 2.5, 0.5 })
     run(MakeRoomTask:new{ item = "iron-ore" }, player, 2)
-    T.eq(player.inventory.get_item_count("coal"), 20, "10 for the gather + 10 for the module")
+    T.eq(player.inventory.get_item_count("coal"), 20, "10 for the gather + 10 for the production block")
   end)
 
   T.it("walks to a stash chest out of reach", function()
@@ -286,7 +286,7 @@ T.describe("Stash chests", function()
     manager:register_source(ChestResourceSource:new{ entity = chest })
     local player = Fakes.player{ surface = Lab.surface() }
     T.eq(getmetatable(manager:best_resource_source(player, "stone")), ChestResourceSource, "stone")
-    -- optional: no coal anywhere, and building a coal module is off the table
+    -- optional: no coal anywhere, and building a coal production block is off the table
     T.eq(getmetatable(manager:best_resource_source(player, "coal", true)), nil, "coal")
   end)
 

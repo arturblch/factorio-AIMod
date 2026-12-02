@@ -4,11 +4,11 @@ require 'util/logger'
 require 'util/inventories'
 require 'util/pickup'
 require 'controllers/tasks/fuel_building_task'
-require 'controllers/tasks/collect_blueprint_output_task'
+require 'controllers/tasks/collect_production_block_output_task'
 require 'controllers/tasks/gatherResourcesTask'
-require 'controllers/tasks/build_blueprint_task'
+require 'controllers/tasks/build_production_block_task'
 require 'controllers/tasks/research_task'
-require 'controllers/blueprints/library'
+require 'controllers/production_blocks/library'
 require 'controllers/rules'
 
 --[[
@@ -18,8 +18,8 @@ require 'controllers/rules'
   blueprints need upkeep for as long as the game goes on. The upkeep and the
   behaviour around it are the rules' (controllers/rules.lua); the order holds
   only the chain. Each time it is on top it pushes one step:
-   - Upkeep first (the "upkeep" rules): burner modules stop within minutes
-     otherwise. Plates and stone wait in their modules until something takes
+   - Upkeep first (the "upkeep" rules): burner production blocks stop within minutes
+     otherwise. Plates and stone wait in their production blocks until something takes
      them.
    - Then the next step of the order (BuildOrderTask.step, the "step" rules).
      Once the order is through and the research done, only the upkeep is left.
@@ -73,12 +73,12 @@ function BuildOrderTask:toString()
   return "BuildOrderTask - " .. self.order;
 end
 
-local function modules(player)
+local function production_blocks(player)
   local manager = storage.resource_managers[player.index];
   local result = {};
   for i, source in ipairs(manager and manager.sources or {}) do
-    if(source.module and source:is_valid()) then
-      result[#result + 1] = source.module;
+    if(source.production_block and source:is_valid()) then
+      result[#result + 1] = source.production_block;
     end
   end
   return result;
@@ -89,21 +89,21 @@ end
 -- "refuel_little_by_hand" when our own coal doesn't cover those; a burner
 -- drill burns 2.25 coal a minute). Once one is below, every one below
 -- `below` is topped up to `amount` in the same round: unless the inventory holds that much
--- already, the bot first takes all the coal waiting in our modules (nearest
+-- already, the bot first takes all the coal waiting in our production blocks (nearest
 -- first), gathers what is still missing, then goes from burner to burner,
 -- always to the nearest one left. The rest of the coal stays in the inventory
 -- for the next round, which then needs no trip to the coal at all.
 function BuildOrderTask.fuel_round(player)
   local fuel = BuildOrderTask.FUEL;
   local burners, supply = {}, Inventories.total_craftable_count(player, fuel);
-  for i, module in ipairs(modules(player)) do
-    supply = supply + module:outputCount(fuel);
-    for j, input in ipairs(module.inputs) do
-      local entity = module:entity(input.building);
+  for i, production_block in ipairs(production_blocks(player)) do
+    supply = supply + production_block:outputCount(fuel);
+    for j, input in ipairs(production_block.inputs) do
+      local entity = production_block:entity(input.building);
       local inventory = entity and input.slot == "fuel" and input.type == fuel and input.ongoing ~= false and
         entity.get_fuel_inventory();
       if(inventory) then
-        burners[#burners + 1] = {building=module.buildings[input.building], position=entity.position,
+        burners[#burners + 1] = {building=production_block.buildings[input.building], position=entity.position,
           count=inventory.get_item_count(fuel)};
       end
     end
@@ -136,18 +136,18 @@ function BuildOrderTask.fuel_round(player)
   wanted = math.min(wanted, math.max(have + Inventories.spare_room(player, fuel, Pickup.FREE_SLOTS), level.amount));
   if(have < wanted) then
     local sources = {};
-    for i, module in ipairs(modules(player)) do
-      local outputs = module:outputsForProduct(fuel);
-      if(module:outputCount(fuel) > 0) then
-        sources[#sources + 1] = {module=module, position=outputs[1].entity.position};
+    for i, production_block in ipairs(production_blocks(player)) do
+      local outputs = production_block:outputsForProduct(fuel);
+      if(production_block:outputCount(fuel) > 0) then
+        sources[#sources + 1] = {production_block=production_block, position=outputs[1].entity.position};
       end
     end
     table.sort(sources, function(a, b) return util.distance(at, a.position) < util.distance(at, b.position); end);
     for i, source in ipairs(sources) do
-      tasks[#tasks + 1] = CollectModuleOutputTask:new{module=source.module, type=fuel, qty=wanted, all=true};
+      tasks[#tasks + 1] = CollectModuleOutputTask:new{production_block=source.production_block, type=fuel, qty=wanted, all=true};
       at = source.position;
     end
-    -- what the coal modules didn't have
+    -- what the coal production blocks didn't have
     tasks[#tasks + 1] = GatherResourceTask:new{type=fuel, qty=wanted};
   end
   while(#stops > 0) do
@@ -165,29 +165,29 @@ function BuildOrderTask.fuel_round(player)
   return tasks;
 end
 
--- Tasks that empty `module`'s output of the fuel once it is half full, or nil.
-local function empty_fuel(player, module)
-  for i, output in ipairs(module.outputs) do
+-- Tasks that empty `production block`'s output of the fuel once it is half full, or nil.
+local function empty_fuel(player, production_block)
+  for i, output in ipairs(production_block.outputs) do
     local half = prototypes.item[output.type].stack_size / 2;
-    for j, found in ipairs(output.type == BuildOrderTask.FUEL and module:outputsForProduct(output.type) or {}) do
+    for j, found in ipairs(output.type == BuildOrderTask.FUEL and production_block:outputsForProduct(output.type) or {}) do
       -- no further coal once the inventory is nearly full: it stays in the
-      -- module, and the bot goes on with the order
+      -- production block, and the bot goes on with the order
       local room = Inventories.spare_room(player, output.type, Pickup.FREE_SLOTS);
       if(found.available >= half and room > 0) then
         local qty = Inventories.total_craftable_count(player, output.type) + math.min(found.available, room);
-        return {CollectModuleOutputTask:new{module=module, type=output.type, qty=qty}};
+        return {CollectModuleOutputTask:new{production_block=production_block, type=output.type, qty=qty}};
       end
     end
   end
   return nil;
 end
 
--- Emptying the nearest coal module whose output is half full, or nil.
+-- Emptying the nearest coal production block whose output is half full, or nil.
 function BuildOrderTask.empty_coal(player)
   local best, best_distance;
-  for i, module in ipairs(modules(player)) do
-    local tasks = empty_fuel(player, module);
-    local entity = module:entity(1);
+  for i, production_block in ipairs(production_blocks(player)) do
+    local tasks = empty_fuel(player, production_block);
+    local entity = production_block:entity(1);
     if(tasks and entity) then
       local distance = util.distance(player.position, entity.position);
       if(not best_distance or distance < best_distance) then
@@ -203,7 +203,7 @@ function BuildOrderTask.upkeep(player)
   return Rules.run("upkeep", {player=player});
 end
 
--- Whether building a module, or a research ("research <tech>"), was given up on.
+-- Whether building a production block, or a research ("research <tech>"), was given up on.
 local function given_up(player, name)
   for i, failed in ipairs(storage.failed_goals and storage.failed_goals[player.index] or {}) do
     if(failed == name) then return true; end
@@ -211,11 +211,11 @@ local function given_up(player, name)
   return false;
 end
 
--- Whether every building of `module` can be crafted now (an assembling
+-- Whether every building of `production block` can be crafted now (an assembling
 -- machine waits for automation) and its machines' recipes are unlocked (green
 -- science waits for its research).
-local function can_make(player, module)
-  for i, building in ipairs(module.buildings) do
+local function can_make(player, production_block)
+  for i, building in ipairs(production_block.buildings) do
     local recipe = player.force.recipes[building.type];
     if(not (recipe and recipe.enabled)) then
       return false;
@@ -267,7 +267,7 @@ function BuildOrderTask.next_research(player, goals)
 end
 
 -- The index in `order` of the first entry to start now: not in `taken`
--- ({index = true}) and of a module `usable(name)` allows. Nil when none is.
+-- ({index = true}) and of a production block `usable(name)` allows. Nil when none is.
 function BuildOrderTask.next(order, taken, usable)
   for i, name in ipairs(order) do
     if(not taken[i] and usable(name)) then
@@ -285,9 +285,9 @@ function BuildOrderTask.build_next(context)
     return nil;
   end
   context.taken[index] = true;
-  local module = ModuleLibrary.get(context.order[index]);
-  log("Building " .. module.name .. ", " .. index .. " of " .. #context.order .. " of the build order", "INFO");
-  return {BuildModuleTask:new{module=module}};
+  local production_block = ModuleLibrary.get(context.order[index]);
+  log("Building " .. production_block.name .. ", " .. index .. " of " .. #context.order .. " of the build order", "INFO");
+  return {BuildModuleTask:new{production_block=production_block}};
 end
 
 --[[
@@ -298,28 +298,28 @@ end
   are on are asked in turn:
    - The next research first (once power stands and while something is due:
      a lab lacking packs, a science machine running low, see ResearchTask),
-     unless a module of the order that can be built now makes a pack of it no
-     module of ours makes yet: then the order goes on up to it, so that the
+     unless a production block of the order that can be built now makes a pack of it no
+     production block of ours makes yet: then the order goes on up to it, so that the
      packs come from machines and not from the hand-craft queue.
    - Else the first entry not started whose buildings can be had: one that
-     waits for a research (a science module before automation) is passed
-     over until it can be built. A module given up on is passed over for good.
+     waits for a research (a science production block before automation) is passed
+     over until it can be built. A production block given up on is passed over for good.
    - With nothing to build, the science machines are topped up before one of
      them runs low.
 ]]
 function BuildOrderTask.step(player, order, taken, goals)
   local powered, making = false, {};
-  for i, module in ipairs(modules(player)) do
-    powered = powered or module.power == true;
-    for j, pack in ipairs(module.packs or {}) do
+  for i, production_block in ipairs(production_blocks(player)) do
+    powered = powered or production_block.power == true;
+    for j, pack in ipairs(production_block.packs or {}) do
       making[pack] = true;
     end
   end
   local function usable(name)
-    local module = ModuleLibrary.get(name);
-    -- a power module's buildings wait for triggers only, which
+    local production_block = ModuleLibrary.get(name);
+    -- a power production block's buildings wait for triggers only, which
     -- BuildModuleTask researches itself
-    return module ~= nil and not given_up(player, name) and (module.power == true or can_make(player, module));
+    return production_block ~= nil and not given_up(player, name) and (production_block.power == true or can_make(player, production_block));
   end
   local left = false;
   for i, name in ipairs(order) do
@@ -335,7 +335,7 @@ function BuildOrderTask.step(player, order, taken, goals)
     for i, ingredient in ipairs(player.force.technologies[research].research_unit_ingredients) do
       takes[ingredient.name] = true;
     end
-    local coming = Rules.on(player, "research_after_module") and BuildOrderTask.next(order, taken, function(name)
+    local coming = Rules.on(player, "research_after_block") and BuildOrderTask.next(order, taken, function(name)
       for j, pack in ipairs(usable(name) and ModuleLibrary.get(name).packs or {}) do
         if(takes[pack] and not making[pack]) then return true; end
       end

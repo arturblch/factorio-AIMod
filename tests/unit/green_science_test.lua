@@ -30,11 +30,11 @@ end
 
 local AFTER_GREEN = { "steam-power", "electronics", "automation-science-pack", "automation", "logistic-science-pack" }
 
--- the module's buildings at `location`, all but those in `skip`
-local function place(module, location, skip)
+-- the production block's buildings at `location`, all but those in `skip`
+local function place(production_block, location, skip)
   local corner = { x = math.floor(location.x), y = math.floor(location.y) }
   local placed = {}
-  for i, building in ipairs(module.buildings) do
+  for i, building in ipairs(production_block.buildings) do
     if not (skip and skip[i]) then
       placed[i] = Lab.surface().create_entity{ name = building.type, force = "player",
         position = { corner.x + building.position.x, corner.y + building.position.y },
@@ -72,7 +72,7 @@ local function supplied(placed, entity)
   return false
 end
 
-T.describe("Green science modules", function()
+T.describe("Green science production blocks", function()
   T.it("read without errors or warnings, with their packs", function()
     for _, case in ipairs({ { "green-science-north", { GREEN } }, { "science-station", { RED, GREEN } } }) do
       local data, problem, checks = Blueprint.parse{ name = case[1], blueprint = LIBRARY.blueprints[case[1]] }
@@ -93,9 +93,9 @@ T.describe("Building green science", function()
     player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 } }
   end)
 
-  T.it("goes on the power module's lab from the north, between the red machines' sides", function()
+  T.it("goes on the power production block's lab from the north, between the red machines' sides", function()
     with_research(AFTER_GREEN, function()
-      -- the power module's pole and lab, and a red machine on the lab's west and south
+      -- the power production block's pole and lab, and a red machine on the lab's west and south
       local pole = Lab.entity("small-electric-pole", { 2.5, 2.5 })
       local lab = Lab.entity("lab", { 1.5, 4.5 })
       for _, e in ipairs({ { "assembling-machine-1", -2.5, 4.5 }, { "inserter", -0.5, 4.5 },
@@ -103,12 +103,12 @@ T.describe("Building green science", function()
           { "small-electric-pole", 0.5, 6.5 }, { "steam-engine", 4.5, 2.5 } }) do
         Lab.entity(e[1], { e[2], e[3] })
       end
-      local module = ModuleLibrary.get("GreenScience"):instantiate()
-      local task = BuildModuleTask:new{ module = module }
+      local production_block = ModuleLibrary.get("GreenScience"):instantiate()
+      local task = BuildModuleTask:new{ production_block = production_block }
       local location = task:findLocation(player)
       T.truthy(location, "a spot")
-      T.eq(task.reuse and task.reuse[3], lab, "the power module's lab")
-      local placed = place(module, location, { [3] = true })
+      T.eq(task.reuse and task.reuse[3], lab, "the power production block's lab")
+      local placed = place(production_block, location, { [3] = true })
       T.truthy(placed[1].position.y < lab.position.y, "north of the lab")
       T.truthy(inside(lab, placed[2].drop_position), "into the lab")
       T.truthy(inside(placed[1], placed[2].pickup_position), "from the machine")
@@ -120,12 +120,12 @@ T.describe("Building green science", function()
     with_research(AFTER_GREEN, function()
       local pole = Lab.entity("small-electric-pole", { 2.5, 2.5 })
       Lab.entity("lab", { 1.5, 4.5 })
-      local module = ModuleLibrary.get("ScienceStation"):instantiate()
-      local task = BuildModuleTask:new{ module = module }
+      local production_block = ModuleLibrary.get("ScienceStation"):instantiate()
+      local task = BuildModuleTask:new{ production_block = production_block }
       local location = task:findLocation(player)
       T.truthy(location, "a spot")
       T.eq(task.reuse, nil, "brings its own labs")
-      local placed = place(module, location)
+      local placed = place(production_block, location)
       local labs, inserters = 0, 0
       for i, entity in pairs(placed) do
         if entity.type == "lab" then labs = labs + 1 end
@@ -154,7 +154,7 @@ T.describe("Building green science", function()
     end)
     with_research(AFTER_GREEN, function()
       local tasks = BuildOrderTask.step(player, ORDER, {})
-      T.eq(tasks[1].module.name, "GreenScience")
+      T.eq(tasks[1].production_block.name, "GreenScience")
     end)
   end)
 end)

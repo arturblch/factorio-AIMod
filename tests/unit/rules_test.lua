@@ -24,11 +24,11 @@ T.describe("Rules", function()
     local player = Fakes.player{ surface = Lab.surface() }
     local before = { Rules.on(player, "refuel"), Rules.on(player, "empty_coal") }
     Lab.patch("coal", 0, 0, 3, 1)
-    local module = BurnerToBurnerModule:instantiate()
-    for _, building in ipairs(module.buildings) do
+    local production_block = BurnerToBurnerModule:instantiate()
+    for _, building in ipairs(production_block.buildings) do
       building.entity = Lab.entity(building.type, { building.position.x, building.position.y })
     end
-    storage.resource_managers[1]:register_source(ModuleResourceSource:new{ module = module })
+    storage.resource_managers[1]:register_source(ModuleResourceSource:new{ production_block = production_block })
     T.same({ before, { Rules.on(player, "refuel"), Rules.on(player, "empty_coal") } },
       { { false, false }, { true, true } })
   end)
@@ -37,11 +37,11 @@ T.describe("Rules", function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
     Lab.patch("iron-ore", 0, 0, 1, 1) -- a drill the bot feeds itself
-    local module = BurnerToFurnaceModule:instantiate()
-    for _, building in ipairs(module.buildings) do
+    local production_block = BurnerToFurnaceModule:instantiate()
+    for _, building in ipairs(production_block.buildings) do
       building.entity = Lab.entity(building.type, { building.position.x, building.position.y })
     end
-    storage.resource_managers[1]:register_source(ModuleResourceSource:new{ module = module })
+    storage.resource_managers[1]:register_source(ModuleResourceSource:new{ production_block = production_block })
     local player = Fakes.player{ surface = Lab.surface(), items = { coal = 5 } }
     T.truthy(BuildOrderTask.upkeep(player), "a refuel round")
     Rules.switch_off(player, { "refuel" })

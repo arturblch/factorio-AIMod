@@ -16,7 +16,7 @@ require 'controllers/managers/chest_resource_source'
   nothing is ever mined, and a hand-craft finishes but waits until its
   product has a slot, so those tasks push this one first. It merges stacks,
   then puts away the surplus: everything beyond what the tasks on the stack
-  still need (GoalMachine:needs) and a round of fuel for the bot's modules.
+  still need (GoalMachine:needs) and a round of fuel for the bot's production blocks.
 
   The surplus goes into a stash chest within STASH_DISTANCE. If there is none
   with space, a chest from the inventory is placed next to the player and
@@ -72,12 +72,12 @@ local function manager(player)
 end
 
 -- How much of each item to keep: what the stack needs, a round of fuel for
--- every module, and all of what there must be room for.
+-- every production block, and all of what there must be room for.
 function MakeRoomTask:keep(args)
   local keep = args.machine:needs(args);
   for i, source in ipairs(manager(args.player).sources) do
-    if(source.module) then
-      for name, amount in pairs(source.module:fuelNeeds()) do
+    if(source.production_block) then
+      for name, amount in pairs(source.production_block:fuelNeeds()) do
         keep[name] = (keep[name] or 0) + amount;
       end
     end

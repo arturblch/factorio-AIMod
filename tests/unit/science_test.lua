@@ -9,12 +9,12 @@ local function red_science()
   return Blueprint.parse{ name = "RedScience", blueprint = LIBRARY.blueprints["red-science"] }
 end
 
--- The module's buildings placed at `location` the way BuildModuleTask and
+-- The production block's buildings placed at `location` the way BuildModuleTask and
 -- PlaceBuildingTask do, recipe included.
-local function place(module, location)
+local function place(production_block, location)
   local corner = { x = math.floor(location.x), y = math.floor(location.y) }
   local placed = {}
-  for _, building in ipairs(module.buildings) do
+  for _, building in ipairs(production_block.buildings) do
     local entity = Lab.surface().create_entity{ name = building.type, force = game.forces.player,
       position = { corner.x + building.position.x, corner.y + building.position.y },
       direction = building.direction or defines.direction.north, recipe = building.recipe }
@@ -45,7 +45,7 @@ local function researched(names)
   end
 end
 
-T.describe("A science module from a blueprint", function()
+T.describe("A science production block from a blueprint", function()
   T.it("makes red packs for its lab from what the bot brings, on our power", function()
     local data, problem, checks = red_science()
     T.truthy(data, tostring(problem))
@@ -65,12 +65,12 @@ T.describe("A science module from a blueprint", function()
   end)
 
   T.it("is in the library, with nothing for the bot to take", function()
-    local module = ModuleLibrary.get("RedScience")
-    T.truthy(module and module.powered, "listed")
-    T.same(module.outputs, {}, "packs go to the lab, not to the bot")
+    local production_block = ModuleLibrary.get("RedScience")
+    T.truthy(production_block and production_block.powered, "listed")
+    T.same(production_block.outputs, {}, "packs go to the lab, not to the bot")
   end)
 
-  T.it("a module making nothing anyone takes is still an error", function()
+  T.it("a production block making nothing anyone takes is still an error", function()
     local text = Blueprint.decode(LIBRARY.blueprints["red-science"])
     text.entities[3] = nil -- no lab: the inserter drops nowhere, nothing ends anywhere
     local json = helpers.table_to_json({ blueprint = text })
@@ -79,7 +79,7 @@ T.describe("A science module from a blueprint", function()
   end)
 end)
 
-T.describe("Building a science module by our network", function()
+T.describe("Building a science production block by our network", function()
   local player, pole
   T.before_each(function()
     Lab.reset()
@@ -89,11 +89,11 @@ T.describe("Building a science module by our network", function()
   end)
 
   T.it("puts its pole in wire reach of ours, and the inserter between machine and lab", function()
-    local module = ModuleLibrary.get("RedScience"):instantiate()
-    local location = BuildModuleTask:new{ module = module }:findLocation(player)
+    local production_block = ModuleLibrary.get("RedScience"):instantiate()
+    local location = BuildModuleTask:new{ production_block = production_block }:findLocation(player)
     T.truthy(location, "a spot")
-    local placed = place(module, location)
-    for _, building in ipairs(module.buildings) do T.truthy(building.entity, building.type .. " placed") end
+    local placed = place(production_block, location)
+    for _, building in ipairs(production_block.buildings) do T.truthy(building.entity, building.type .. " placed") end
     local new_pole = placed["small-electric-pole"]
     T.truthy(util.distance(new_pole.position, pole.position) <= 7.5, "in wire reach")
     T.eq(new_pole.electric_network_id, pole.electric_network_id, "wired to ours")
@@ -107,27 +107,27 @@ T.describe("Building a science module by our network", function()
 
   T.it("keeps off ore", function()
     Lab.patch("iron-ore", -12, -12, 12, 3)
-    local module = ModuleLibrary.get("RedScience"):instantiate()
-    local location = BuildModuleTask:new{ module = module }:findLocation(player)
+    local production_block = ModuleLibrary.get("RedScience"):instantiate()
+    local location = BuildModuleTask:new{ production_block = production_block }:findLocation(player)
     T.truthy(location, "a spot")
     local corner = { x = math.floor(location.x), y = math.floor(location.y) }
     local area = { { corner.x, corner.y }, { corner.x + 7, corner.y + 3 } }
     T.eq(Lab.surface().count_entities_filtered{ area = area, type = "resource" }, 0, "no ore under it")
   end)
 
-  T.it("takes over the power module's lab when there is room by it", function()
+  T.it("takes over the power production block's lab when there is room by it", function()
     pole.destroy()
-    -- the power module's pole and lab, as blueprints/library.lua has them
+    -- the power production block's pole and lab, as blueprints/library.lua has them
     local station_pole = Lab.entity("small-electric-pole", { 2.5, 2.5 })
     local lab = Lab.entity("lab", { 1.5, 4.5 })
-    local module = ModuleLibrary.get("RedScience"):instantiate()
-    local task = BuildModuleTask:new{ module = module }
+    local production_block = ModuleLibrary.get("RedScience"):instantiate()
+    local task = BuildModuleTask:new{ production_block = production_block }
     local location = task:findLocation(player)
     T.truthy(location, "a spot")
     T.eq(task.reuse and task.reuse[3], lab, "the lab is ours already")
     local corner = { x = math.floor(location.x), y = math.floor(location.y) }
-    T.same({ corner.x + module.buildings[3].position.x, corner.y + module.buildings[3].position.y },
-      { lab.position.x, lab.position.y }, "the module's lab on it")
+    T.same({ corner.x + production_block.buildings[3].position.x, corner.y + production_block.buildings[3].position.y },
+      { lab.position.x, lab.position.y }, "the production block's lab on it")
     T.eq(task:needs{ player = player }.lab, nil, "no lab to make")
     -- the buildings: all but the lab
     player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 },
@@ -152,14 +152,14 @@ T.describe("Building a science module by our network", function()
           direction = building.direction or defines.direction.north, recipe = building.recipe }
       end
     end
-    T.truthy(inside(lab, placed["inserter"].drop_position), "into the power module's lab")
+    T.truthy(inside(lab, placed["inserter"].drop_position), "into the power production block's lab")
     T.eq(placed["small-electric-pole"].electric_network_id, station_pole.electric_network_id, "wired to the station")
   end)
 
   T.it("finds no spot without a network", function()
     pole.destroy()
-    local module = ModuleLibrary.get("RedScience"):instantiate()
-    T.eq(BuildModuleTask:new{ module = module }:findLocation(player), nil, "no spot")
+    local production_block = ModuleLibrary.get("RedScience"):instantiate()
+    T.eq(BuildModuleTask:new{ production_block = production_block }:findLocation(player), nil, "no spot")
   end)
 end)
 
@@ -210,9 +210,9 @@ T.describe("BuildModuleTask with a locked building", function()
     storage.resource_managers[1] = ResourceManager:new()
     player = Fakes.player{ surface = Lab.surface() }
   end)
-  local function tick(module)
+  local function tick(production_block)
     local machine = GoalMachine:new()
-    local task = BuildModuleTask:new{ module = module:instantiate() }
+    local task = BuildModuleTask:new{ production_block = production_block:instantiate() }
     task.location = { x = 0.5, y = 0.5 }
     machine:pushSingle(task)
     task:tick{ player = player, machine = machine }
@@ -262,28 +262,28 @@ T.describe("A second red science machine", function()
     restore()
   end)
 
-  T.it("goes on the power module's lab, south of it, next to the first machine", function()
-    -- the power module's pole and lab, and the first red machine west of the lab
+  T.it("goes on the power production block's lab, south of it, next to the first machine", function()
+    -- the power production block's pole and lab, and the first red machine west of the lab
     local station_pole = Lab.entity("small-electric-pole", { 2.5, 2.5 })
     local lab = Lab.entity("lab", { 1.5, 4.5 })
     machine_at({ -2.5, 4.5 })
     Lab.surface().create_entity{ name = "inserter", position = { -0.5, 4.5 }, force = "player", direction = defines.direction.west }
     Lab.entity("small-electric-pole", { -0.5, 3.5 })
-    local module = ModuleLibrary.get("RedScience2"):instantiate()
-    local task = BuildModuleTask:new{ module = module }
+    local production_block = ModuleLibrary.get("RedScience2"):instantiate()
+    local task = BuildModuleTask:new{ production_block = production_block }
     local location = task:findLocation(player)
     T.truthy(location, "a spot")
     T.eq(task.reuse and task.reuse[1], lab, "the lab is ours already")
     local corner = { x = math.floor(location.x), y = math.floor(location.y) }
     local placed = {}
-    for i, building in ipairs(module.buildings) do
+    for i, building in ipairs(production_block.buildings) do
       if i ~= 1 then
         placed[building.type] = Lab.surface().create_entity{ name = building.type, force = "player",
           position = { corner.x + building.position.x, corner.y + building.position.y },
           direction = building.direction or defines.direction.north, recipe = building.recipe }
       end
     end
-    T.truthy(inside(lab, placed["inserter"].drop_position), "into the power module's lab")
+    T.truthy(inside(lab, placed["inserter"].drop_position), "into the power production block's lab")
     T.truthy(inside(placed["assembling-machine-1"], placed["inserter"].pickup_position), "from its machine")
     T.truthy(placed["assembling-machine-1"].position.y > lab.position.y, "south of the lab")
     T.eq(placed["small-electric-pole"].electric_network_id, station_pole.electric_network_id, "wired to the station")
@@ -387,8 +387,8 @@ T.describe("Keeping science machines supplied", function()
   T.it("queues the research after, and the order goes on while the machines hold enough", function()
     local force = game.forces.player
     storage.resource_managers[1].sources = {
-      { module = { name = "SteamPower", power = true }, is_valid = function() return true end },
-      { module = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
+      { production_block = { name = "SteamPower", power = true }, is_valid = function() return true end },
+      { production_block = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
     }
     local order, research = { "IronColumn4" }, { TECH, AFTER }
     local first = BuildOrderTask.step(player, order, {}, research)[1]
@@ -400,14 +400,14 @@ T.describe("Keeping science machines supplied", function()
     restore()
     T.eq(first.tech, TECH, "the machines first")
     T.same(queue, { TECH, AFTER }, "both queued")
-    T.eq(next_step.module and next_step.module.name, "IronColumn4", "then the order goes on")
+    T.eq(next_step.production_block and next_step.production_block.name, "IronColumn4", "then the order goes on")
   end)
 
   T.it("with nothing to build, tops a machine up before it runs low", function()
     game.forces.player.add_research(TECH)
     storage.resource_managers[1].sources = {
-      { module = { name = "SteamPower", power = true }, is_valid = function() return true end },
-      { module = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
+      { production_block = { name = "SteamPower", power = true }, is_valid = function() return true end },
+      { production_block = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
     }
     hold(near, 7); hold(far, 12)
     local order, research = { "IronColumn4" }, { TECH }
@@ -416,7 +416,7 @@ T.describe("Keeping science machines supplied", function()
     hold(near, 12)
     local full = BuildOrderTask.step(player, order, { true }, research)
     restore()
-    T.eq(building.module and building.module.name, "IronColumn4", "the module first")
+    T.eq(building.production_block and building.production_block.name, "IronColumn4", "the production block first")
     T.eq(idle.tech, TECH, "then the machine at 7")
     T.same(full, {}, "nothing due: wait")
   end)
