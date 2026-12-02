@@ -9,58 +9,53 @@
   A stage is a stage of STAGES.md (`id`, "R03"), or one of the mod's own (no
   `id`). MilestoneGoalTask plays them one StageTask each, up to the milestone
   of its scenario (MilestoneGoalTask.stages, .queue). Only a research stage
-  researches (R25, R31); where a section has none, what its milestone still
+  researches (R10, R13); where a section has none, what its milestone still
   needs is researched once the stages are through (MilestoneGoalTask.research_until).
-  "replay", the default, follows the plan factorio_solver (the neighbouring
-  project) found for a speedrun replay's blocks (STAGES.md). The mod takes only
-  the order, not the solver's times. The first blueprint is the one the
-  starting drill and furnace make. Nothing here says how to keep the base
-  running: that is the rules'.
+  "replay", the default, follows the speedrun replay of STAGES.md (the waves
+  of factorio_solver's replay Gantt chart). The mod takes only the order, not
+  the times. The first blueprint is the one the starting drill and furnace
+  make. Nothing here says how to keep the base running: that is the rules'.
 
-  The plan as far as the mod has the blueprints: its burner drills in its
+  The replay as far as the mod has the blueprints: its burner drills in its
   sequence (a stage's blueprints make the counts of the comment: the
-  blueprints are bigger than the plan's blocks) and as many red science
-  machines. Left out, for want of blueprints: its electric drills, smelters,
-  circuits and belts (from R29 on), and most of its power (7200-82800 kW),
-  which feeds them. Not in the mod yet: breaking rocks by hand (R02). The
-  green science near the end is the mod's own, not the plan's.
+  blueprints are bigger than the replay's waves) and as many red science
+  machines. Left out, for want of blueprints: its electric drills (one
+  smelter in place of its 15 drills), belts and circuits (from R14 on), most
+  of its labs and the boilers and engines after the first. The green science
+  near the end is the mod's own, not the replay's.
 ]]
 return {
   replay = {
     {milestone = "automation", stages = {
-      {id = "R01", build = {"BurnerToFurnace"}},                                   -- the starting pair, iron 1
-      {id = "R03", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 3
-      {id = "R04", build = {"CoalRing4"}},                                         -- coal 4
-      {id = "R05", build = {"BurnerToFurnaceCopper", "BurnerToFurnaceCopper"}},    -- copper 2
-      {id = "R07", build = {"IronColumn4"}},                                       -- iron 7
-      {id = "R08", build = {"CoalRing4"}},                                         -- coal 8
-      {id = "R09", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 9
-      {id = "R10", build = {"CoalRing4"}},                                         -- coal 12
-      {id = "R11", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 11
-      {id = "R12", build = {"CoalRing4", "CoalRing4"}},                            -- coal 20
-      {id = "R13", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 13
-      {id = "R14", build = {"CoalRing4"}},                                         -- coal 24
-      {id = "R15", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 15
-      {id = "R18", build = {"SteamPower"}},
-      -- the mod's lab stands with SteamPower, earlier than the plan's R23: the research starts then, and the
-      -- stages after it go on while the labs work (a research stage is in the background once fed)
-      {id = "R25", research = {"steam-power", "electronics", "automation-science-pack", "automation"},
+      -- the first BurnerToFurnace is the starting pair; the replay has 16 iron drills by 3:08. Its fuel comes
+      -- from rocks broken by hand (not in the mod), so the first coal ring is built here, not in R03
+      {id = "R01", build = {"BurnerToFurnace", "CoalRing4", "BurnerToFurnace", "BurnerToFurnace", "BurnerToFurnace",
+        "IronColumn4", "IronColumn4", "IronColumn4"}},                              -- iron 16, coal 4
+      {id = "R03", build = {"CoalRing4", "CoalRing4", "CoalRing4", "CoalRing4", "CoalRing4"}},   -- coal 24
+      {id = "R04", build = {"CopperColumn4", "CopperColumn4"}},                    -- copper 8
+      {id = "R06", build = {"StoneToChest", "StoneToChest", "StoneToChest", "StoneToChest"}},   -- stone 4
+      -- the mod's lab stands with SteamPower (the replay's R07-R09 and R11): the research starts then, and
+      -- the stages after it go on while the labs work (a research stage is in the background once fed)
+      {id = "R07", build = {"SteamPower"}},
+      {id = "R10", research = {"steam-power", "electronics", "automation-science-pack", "automation"},
         needs = {labs = 1}},
-      {id = "R20", build = {"StoneToChest", "StoneToChest", "StoneToChest", "StoneToChest"}}, -- stone 4
-      {id = "R21", build = {"CopperColumn4", "BurnerToFurnaceCopper", "BurnerToFurnaceCopper"}}, -- copper 8
-      {id = "R22", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 17
     }},
     {milestone = "electric-mining-drill", stages = {
-      {id = "R27", build = {"RedScience", "RedScience2", "RedScience"}},           -- 3 red machines
-      {id = "R31", research = {"electric-mining-drill"}, needs = {labs = 1}},
+      {id = "R13", research = {"electric-mining-drill"}, needs = {labs = 1}},
+      {id = "R14", build = {"GearAssembler", "GearAssembler"}},                    -- gears 2
+      {id = "R15", build = {"CableAssembler"}},                                    -- cable 1
+      {id = "R16", build = {"PipeAssembler"}},                                     -- pipes 1
+      {id = "R17", build = {"RedScience", "RedScience2", "RedScience"}},           -- 3 red machines
+      {id = "R18", build = {"LabRow"}},                                            -- labs 3
+      {id = "R19", build = {"SteamPowerRow"}},                                     -- boilers and engines 4 (R20 with it)
     }},
     {milestone = "steel-processing", stages = {
-      {id = "R42", research = {"logistics", "fast-inserter", "gun-turret", "military", "steel-processing"},
+      {id = "R22", research = {"logistics", "fast-inserter", "gun-turret", "military", "steel-processing"},
         needs = {labs = 1}},
-      {id = "R33", build = {"IronSmelterEarly"}, needs = {researched = {"electric-mining-drill"}}},   -- one drill and six furnaces in place of the plan's iron_smelter_early
+      {id = "R23", build = {"IronSmelterEarly"}, needs = {researched = {"electric-mining-drill"}}},   -- one drill and six furnaces in place of the replay's 15 drills
     }},
     {milestone = "logistic-science-pack", stages = {
-      {id = "R49", research = {"logistic-science-pack"}, needs = {labs = 1, stages = {"R42"}}},
+      {id = "R41", research = {"logistic-science-pack"}, needs = {labs = 1, stages = {"R22"}}},
     }},
     {milestone = "oil-gathering", stages = {
       {build = {"SteamPower", "GreenScience", "ScienceStation"}},                 -- the mod's own; the second steam plant carries the electric mine

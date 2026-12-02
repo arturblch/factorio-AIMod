@@ -10,6 +10,7 @@ require 'controllers/tasks/mine_entity_task'
 require 'controllers/tasks/clear_area_task'
 require 'controllers/tasks/build_building_task'
 require 'controllers/tasks/fuel_building_task'
+require 'controllers/tasks/feed_machine_task'
 require 'controllers/tasks/wait_for_output_task'
 require 'controllers/tasks/hand_smelt_task'
 require 'controllers/tasks/collect_blueprint_output_task'
@@ -55,6 +56,7 @@ local persistent_classes = {
   ClearAreaTask = ClearAreaTask,
   BuildBuildingTask = BuildBuildingTask,
   FuelBuildingTask = FuelBuildingTask,
+  FeedMachineTask = FeedMachineTask,
   WaitForOutputTask = WaitForOutputTask,
   HandSmeltTask = HandSmeltTask,
   ResearchTriggerTask = ResearchTriggerTask,

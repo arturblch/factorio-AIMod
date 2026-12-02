@@ -1,50 +1,38 @@
--- Written by tools/solver-milestones.py from factorio_solver's replay plan
--- (STAGES.md): the milestones, the researches it has to finish, in
--- its sequence. `minute` is when it finishes one, `research` what it
--- researches for it (since the milestone before), `blocks` what it has
--- built by then (their make-up: plan_blocks.lua) and `need` the buildings of
--- those the mod counts, the starting pair included: burner drills by ore,
--- stone furnaces on burner drills, labs, red and green science assembling
--- machines, and the power in kW.
+-- Written by tools/replay-milestones.py from the speedrun replay (STAGES.md):
+-- the milestones, the researches it finishes, in its sequence. `minute` is
+-- when the replay finishes one, `research` what it researches for it (since
+-- the milestone before) and `need` the buildings of the replay standing by then
+-- that the mod counts: burner drills by ore, stone furnaces on burner drills,
+-- labs, red and green science assembling machines, and the power in kW.
 return {
-  {tech="automation", minute=10.6,
+  {tech="automation", minute=8.4,
    research={"steam-power", "electronics", "automation-science-pack", "automation"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["iron"]=17, ["labs"]=3, ["power"]=7200, ["stone"]=4},
-   blocks={["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["labs_early"]=1, ["power_plant_early"]=2}},
-  {tech="electric-mining-drill", minute=16.0,
+   need={["coal"]=24, ["copper"]=8, ["furnaces"]=24, ["iron"]=16, ["labs"]=1, ["power"]=900, ["stone"]=4}},
+  {tech="electric-mining-drill", minute=10.4,
    research={"electric-mining-drill"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["iron"]=17, ["labs"]=3, ["power"]=10800, ["red"]=3, ["stone"]=4},
-   blocks={["belt_mall"]=1, ["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["green_circuits_early"]=2, ["labs_early"]=1, ["power_plant_early"]=3, ["science_red_early"]=1}},
-  {tech="steel-processing", minute=31.4,
+   need={["coal"]=24, ["copper"]=8, ["furnaces"]=24, ["iron"]=16, ["labs"]=3, ["power"]=3600, ["red"]=3, ["stone"]=4}},
+  {tech="steel-processing", minute=18.8,
    research={"logistics", "fast-inserter", "gun-turret", "military", "steel-processing"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["iron"]=17, ["labs"]=3, ["power"]=10800, ["red"]=3, ["stone"]=4},
-   blocks={["belt_mall"]=1, ["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["coal_mine"]=1, ["copper_smelter_early"]=3, ["fuel_mine"]=2, ["fuel_mine_early"]=1, ["green_circuits_early"]=2, ["iron_mine_early"]=2, ["iron_smelter_early"]=6, ["labs_early"]=1, ["power_plant_early"]=3, ["science_red_early"]=1, ["stone_mine"]=1}},
-  {tech="logistic-science-pack", minute=35.7,
+   need={["coal"]=24, ["copper"]=8, ["furnaces"]=24, ["iron"]=16, ["labs"]=3, ["power"]=7200, ["red"]=3, ["stone"]=4}},
+  {tech="logistic-science-pack", minute=27.1,
    research={"logistic-science-pack"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["iron"]=17, ["labs"]=3, ["power"]=10800, ["red"]=3, ["stone"]=4},
-   blocks={["belt_mall"]=1, ["belt_mall_early"]=1, ["brick_furnace"]=1, ["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["coal_mine"]=1, ["copper_smelter_early"]=3, ["fuel_mine"]=2, ["fuel_mine_early"]=1, ["green_circuits_early"]=2, ["iron_mine_early"]=2, ["iron_smelter_early"]=6, ["labs_early"]=1, ["power_plant_early"]=3, ["science_red_early"]=1, ["stone_mine"]=1}},
-  {tech="oil-gathering", minute=56.3,
+   need={["copper"]=4, ["furnaces"]=20, ["iron"]=16, ["labs"]=3, ["power"]=25200, ["red"]=3, ["stone"]=4}},
+  {tech="oil-gathering", minute=44.5,
    research={"steel-axe", "heavy-armor", "radar", "stone-wall", "military-2", "automation-2", "advanced-material-processing", "engine", "logistics-2", "automobilism", "fluid-handling", "oil-gathering"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["green"]=12, ["iron"]=17, ["labs"]=63, ["power"]=82800, ["red"]=13, ["stone"]=4},
-   blocks={["belt_mall"]=1, ["belt_mall_early"]=1, ["brick_furnace"]=1, ["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["coal_mine"]=1, ["copper_mine"]=1, ["copper_mine_early"]=1, ["copper_smelter"]=1, ["copper_smelter_early"]=3, ["fuel_mine"]=2, ["fuel_mine_early"]=1, ["green_circuits"]=1, ["green_circuits_early"]=2, ["iron_mine"]=1, ["iron_mine_early"]=2, ["iron_smelter"]=2, ["iron_smelter_early"]=6, ["labs"]=2, ["labs_early"]=1, ["power_plant"]=3, ["power_plant_early"]=3, ["science_green"]=2, ["science_red"]=2, ["science_red_early"]=1, ["steel_furnace"]=3, ["stone_mine"]=1}},
-  {tech="chemical-science-pack", minute=66.4,
+   need={["green"]=12, ["labs"]=35, ["power"]=61200, ["red"]=13}},
+  {tech="chemical-science-pack", minute=55.4,
    research={"research-speed-1", "oil-processing", "research-speed-2", "military-science-pack", "plastics", "advanced-circuit", "sulfur-processing", "chemical-science-pack"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["green"]=12, ["iron"]=17, ["labs"]=63, ["power"]=106800, ["red"]=13, ["stone"]=4},
-   blocks={["belt_mall"]=1, ["belt_mall_early"]=1, ["brick_furnace"]=1, ["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["coal_mine"]=1, ["copper_mine"]=2, ["copper_mine_early"]=1, ["copper_smelter"]=2, ["copper_smelter_early"]=3, ["fuel_mine"]=2, ["fuel_mine_early"]=1, ["green_circuits"]=3, ["green_circuits_early"]=2, ["iron_mine"]=1, ["iron_mine_early"]=2, ["iron_smelter"]=3, ["iron_smelter_early"]=6, ["labs"]=2, ["labs_early"]=1, ["oil_refinery"]=2, ["power_plant"]=4, ["power_plant_early"]=3, ["science_green"]=2, ["science_red"]=2, ["science_red_early"]=1, ["steel_furnace"]=3, ["stone_mine"]=1}},
-  {tech="processing-unit", minute=89.4,
+   need={["labs"]=35, ["power"]=61200, ["red"]=3}},
+  {tech="processing-unit", minute=80.5,
    research={"modules", "productivity-module", "speed-module", "battery", "explosives", "advanced-oil-processing", "lubricant", "electric-engine", "robotics", "construction-robotics", "worker-robots-speed-1", "worker-robots-speed-2", "land-mine", "mining-productivity-1", "low-density-structure", "processing-unit"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["green"]=12, ["iron"]=17, ["labs"]=63, ["power"]=106800, ["red"]=13, ["stone"]=4},
-   blocks={["belt_mall"]=1, ["belt_mall_early"]=1, ["brick_furnace"]=1, ["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["coal_mine"]=1, ["copper_mine"]=2, ["copper_mine_early"]=1, ["copper_smelter"]=2, ["copper_smelter_early"]=3, ["fuel_mine"]=2, ["fuel_mine_early"]=1, ["green_circuits"]=3, ["green_circuits_early"]=2, ["iron_mine"]=4, ["iron_mine_early"]=2, ["iron_smelter"]=4, ["iron_smelter_early"]=6, ["labs"]=2, ["labs_early"]=1, ["oil_refinery"]=2, ["plastic"]=2, ["power_plant"]=4, ["power_plant_early"]=3, ["red_circuits"]=2, ["science_blue"]=2, ["science_green"]=2, ["science_red"]=2, ["science_red_early"]=1, ["solid_fuel"]=2, ["steel_furnace"]=3, ["stone_mine"]=1, ["sulfur"]=1}},
-  {tech="utility-science-pack", minute=94.9,
+   need={["labs"]=43, ["power"]=97200, ["red"]=3}},
+  {tech="utility-science-pack", minute=85.0,
    research={"advanced-material-processing-2", "railway", "production-science-pack", "utility-science-pack"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["green"]=12, ["iron"]=17, ["labs"]=63, ["power"]=106800, ["red"]=13, ["stone"]=4},
-   blocks={["belt_mall"]=1, ["belt_mall_early"]=1, ["blue_circuits"]=2, ["brick_furnace"]=1, ["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["coal_mine"]=1, ["copper_mine"]=2, ["copper_mine_early"]=1, ["copper_smelter"]=2, ["copper_smelter_early"]=3, ["fuel_mine"]=2, ["fuel_mine_early"]=1, ["green_circuits"]=3, ["green_circuits_early"]=2, ["iron_mine"]=4, ["iron_mine_early"]=2, ["iron_smelter"]=4, ["iron_smelter_early"]=6, ["labs"]=2, ["labs_early"]=1, ["low_density"]=2, ["oil_refinery"]=2, ["plastic"]=2, ["power_plant"]=4, ["power_plant_early"]=3, ["red_circuits"]=2, ["science_blue"]=2, ["science_green"]=2, ["science_red"]=2, ["science_red_early"]=1, ["solid_fuel"]=2, ["steel_furnace"]=3, ["stone_mine"]=1, ["sulfur"]=1}},
-  {tech="rocket-fuel", minute=99.0,
+   need={["labs"]=43, ["power"]=108000, ["red"]=3}},
+  {tech="rocket-fuel", minute=90.3,
    research={"circuit-network", "flammables", "rocket-fuel"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["green"]=12, ["iron"]=17, ["labs"]=63, ["power"]=106800, ["red"]=13, ["stone"]=4},
-   blocks={["belt_mall"]=1, ["belt_mall_early"]=1, ["blue_circuits"]=2, ["brick_furnace"]=1, ["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["coal_mine"]=1, ["copper_mine"]=2, ["copper_mine_early"]=1, ["copper_smelter"]=2, ["copper_smelter_early"]=3, ["fuel_mine"]=2, ["fuel_mine_early"]=1, ["green_circuits"]=3, ["green_circuits_early"]=2, ["iron_mine"]=4, ["iron_mine_early"]=2, ["iron_smelter"]=4, ["iron_smelter_early"]=6, ["labs"]=2, ["labs_early"]=1, ["low_density"]=2, ["oil_refinery"]=2, ["plastic"]=2, ["power_plant"]=4, ["power_plant_early"]=3, ["red_circuits"]=2, ["science_blue"]=2, ["science_green"]=2, ["science_purple"]=2, ["science_red"]=2, ["science_red_early"]=1, ["science_yellow"]=1, ["solid_fuel"]=2, ["steel_furnace"]=3, ["stone_mine"]=1, ["sulfur"]=1}},
-  {tech="rocket-silo", minute=128.5,
+   need={["labs"]=43, ["power"]=155700, ["red"]=3}},
+  {tech="rocket-silo", minute=114.3,
    research={"productivity-module-2", "speed-module-2", "solar-energy", "concrete", "electric-energy-distribution-1", "electric-energy-accumulators", "effect-transmission", "productivity-module-3", "speed-module-3", "rocket-silo"},
-   need={["coal"]=24, ["copper"]=8, ["furnaces"]=25, ["green"]=12, ["iron"]=17, ["labs"]=63, ["power"]=106800, ["red"]=13, ["stone"]=4},
-   blocks={["belt_mall"]=1, ["belt_mall_early"]=1, ["blue_circuits"]=2, ["brick_furnace"]=1, ["burner_copper"]=4, ["burner_fuel"]=8, ["burner_iron"]=8, ["burner_stone"]=2, ["coal_mine"]=1, ["copper_mine"]=2, ["copper_mine_early"]=1, ["copper_smelter"]=2, ["copper_smelter_early"]=3, ["fuel_mine"]=2, ["fuel_mine_early"]=1, ["green_circuits"]=3, ["green_circuits_early"]=2, ["iron_mine"]=4, ["iron_mine_early"]=2, ["iron_smelter"]=4, ["iron_smelter_early"]=6, ["labs"]=2, ["labs_early"]=1, ["low_density"]=2, ["oil_refinery"]=2, ["plastic"]=2, ["power_plant"]=4, ["power_plant_early"]=3, ["red_circuits"]=2, ["rocket_fuel"]=2, ["science_blue"]=2, ["science_green"]=2, ["science_purple"]=2, ["science_red"]=2, ["science_red_early"]=1, ["science_yellow"]=1, ["solid_fuel"]=2, ["steel_furnace"]=3, ["stone_mine"]=1, ["sulfur"]=1}},
+   need={["labs"]=69, ["power"]=158400, ["red"]=3}},
 };

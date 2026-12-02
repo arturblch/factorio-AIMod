@@ -636,7 +636,8 @@ function BlueprintString.parse(spec)
       end
     end
   end
-  if(not power and #outputs == 0 and #pack_list == 0) then
+  -- a lab with no machine making its packs is fed them by hand (the bot carries them)
+  if(not power and #outputs == 0 and #pack_list == 0 and not kinds["lab"]) then
     errors[#errors + 1] = "nothing ends where the bot can take it (a furnace's result, a chest) or in a lab";
   end
   if(spec.product) then

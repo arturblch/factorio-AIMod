@@ -35,6 +35,7 @@ require 'tests/unit/milestone_test'
 require 'tests/unit/stage_task_test'
 require 'tests/unit/belt_test'
 require 'tests/unit/rules_test'
+require 'tests/unit/feed_assemblers_test'
 
 -- shared state every test starts without
 T.global_before[#T.global_before + 1] = function()

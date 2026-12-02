@@ -1,0 +1,95 @@
+{
+ "blueprint": {
+  "label": "Steam power row: an offshore pump, three boilers in a row, a steam engine on each",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "steam-engine"
+    },
+    "index": 1
+   },
+   {
+    "signal": {
+     "name": "boiler"
+    },
+    "index": 2
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "boiler",
+    "position": {
+     "x": 7.5,
+     "y": 7
+    }
+   },
+   {
+    "entity_number": 2,
+    "name": "boiler",
+    "position": {
+     "x": 4.5,
+     "y": 7
+    }
+   },
+   {
+    "entity_number": 3,
+    "name": "boiler",
+    "position": {
+     "x": 1.5,
+     "y": 7
+    }
+   },
+   {
+    "entity_number": 4,
+    "name": "steam-engine",
+    "position": {
+     "x": 7.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 5,
+    "name": "steam-engine",
+    "position": {
+     "x": 4.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 6,
+    "name": "steam-engine",
+    "position": {
+     "x": 1.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 7,
+    "name": "offshore-pump",
+    "position": {
+     "x": 9.5,
+     "y": 7.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 8,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 7.5,
+     "y": 0.5
+    }
+   },
+   {
+    "entity_number": 9,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 1.5,
+     "y": 0.5
+    }
+   }
+  ]
+ }
+}

@@ -21,6 +21,7 @@ require 'controllers/rules/research'
 require 'controllers/rules/research_after_blueprint'
 require 'controllers/rules/build_next'
 require 'controllers/rules/research_topup'
+require 'controllers/rules/feed_assemblers'
 require 'controllers/rules/start_fuel'
 require 'controllers/rules/build_beside_own'
 require 'controllers/rules/pickup'
@@ -34,7 +35,7 @@ Rules.LIST = {
   -- upkeep, first each time the order is on top
   Refuel, RefuelLittleByHand, EmptyCoal, WirePoles,
   -- the step of the order, once no upkeep is due
-  Research, ResearchAfterBlueprint, BuildNext, ResearchTopup,
+  Research, ResearchAfterBlueprint, BuildNext, ResearchTopup, FeedAssemblers,
   -- building a blueprint
   StartFuel, BuildBesideOwn,
   -- getting items

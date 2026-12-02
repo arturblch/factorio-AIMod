@@ -160,8 +160,8 @@ T.describe("MilestoneGoalTask with stages", function()
   T.it("gives each stage the buildings that stand once it is done", function()
     local stages = MilestoneGoalTask.stages("replay", "automation")
     local names = {}
-    for i = 1, 2 do for _, name in ipairs(stages[i].build) do names[#names + 1] = name end end
+    for i = 1, 1 do for _, name in ipairs(stages[i].build) do names[#names + 1] = name end end
     local counts = Milestone.counts(names)
-    T.same({ counts.iron, counts.furnaces }, { 3, 3 }, "iron 3 after R03")
+    T.same({ counts.iron, counts.furnaces }, { 16, 16 }, "iron 16 after R01")
   end)
 end)

@@ -288,7 +288,7 @@ def main():
     lines = [
         "# Stages of the plan",
         "",
-        "Written by `tools/solver-stages.py` from `factorio_solver/%s`; don't edit by" % SOLUTION,
+        "Written by `tools/solver-stages.py` (not the mod's STAGES.md: that is tools/replay-stages.py) from `factorio_solver/%s`; don't edit by" % SOLUTION,
         "hand. The plan is the solver's schedule for the blocks of Zaspar's 1:59 speedrun,",
         "from the landing to the rocket. It is a model: not checked in the game, not proven",
         "optimal.",
@@ -323,7 +323,7 @@ def main():
         "it is not a layout.",
         "",
     ] + catalogue(plan, replay_parts())
-    (MOD / "STAGES.md").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    (MOD / ".claude" / "runs" / "solver-plan-stages.md").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     print("%d stages" % len(rows))
 
 

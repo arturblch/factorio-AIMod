@@ -67,7 +67,7 @@ T.describe("Stage check", function()
   T.it("counts the burner drills and furnaces of the replay order as the plan's", function()
     local has = StageCheck.counts("replay", "electric-mining-drill")
     T.same({ has.iron, has.copper, has.coal, has.stone, has.furnaces, has.red },
-      { 17, 8, 24, 4, 25, 3 })
+      { 16, 8, 24, 4, 24, 3 })
   end)
 
   T.it("has the make-up of every block of the solver's plans", function()
@@ -96,7 +96,7 @@ T.describe("Stage check", function()
     local function source(item) return (StageCheck.source(item, unlocked)) end
     T.same({ source("iron-plate"), source("automation-science-pack"), source("iron-gear-wheel"), source("wood"),
       source("stone-brick"), source("steel-plate") },
-      { "block", "machine", "craft", "mine", "smelt", "missing" })
+      { "block", "machine", "block", "mine", "smelt", "missing" }, "gears: the gear assembler")
   end)
 
   T.it("counts the packs and the hand work of the way to oil-gathering", function()
@@ -105,7 +105,7 @@ T.describe("Stage check", function()
     T.eq(oil.items["inserter"].source, "craft")
     T.eq(oil.items["inserter"].count, 685)
     T.truthy(oil.hand_seconds > 685, "more than a second a pair")
-    T.eq(oil.labs, 5, "the second steam plant brings its lab")
+    T.eq(oil.labs, 8, "the second steam plant brings its lab, the lab row three")
   end)
 
   T.it("finds what chemical packs still lack", function()

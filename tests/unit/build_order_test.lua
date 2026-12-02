@@ -33,7 +33,7 @@ T.describe("Build orders", function()
     local more = MilestoneGoalTask.queue("replay", "electric-mining-drill")
     local all = MilestoneGoalTask.queue("replay", "oil-gathering")
     T.eq(first[1], "BurnerToFurnace")
-    T.eq(#more - #first, 3, "the red science machines")
+    T.eq(#more - #first, 9, "the assemblers, the red science machines and the steam row")
     T.same(MilestoneGoalTask.queue("replay", "rocket-silo"), all)
     T.eq(all[#all], "ScienceStation")
   end)
@@ -41,11 +41,13 @@ T.describe("Build orders", function()
   T.it("lists the stages up to the milestone, each with its blueprints", function()
     local stages = MilestoneGoalTask.stages("replay", "electric-mining-drill")
     T.eq(stages[1].id, "R01")
-    T.same(stages[1].build, { "BurnerToFurnace" })
-    T.eq(stages[#stages].id, "R31")
-    T.same(stages[#stages].research, { "electric-mining-drill" }, "a research stage")
-    T.same(stages[#stages].build, {}, "with nothing to build")
-    T.eq(stages[#stages].milestone, "electric-mining-drill")
+    T.eq(stages[1].build[1], "BurnerToFurnace")
+    T.eq(stages[#stages].id, "R19")
+    local research
+    for _, stage in ipairs(stages) do if stage.id == "R13" then research = stage end end
+    T.same(research.research, { "electric-mining-drill" }, "a research stage")
+    T.same(research.build, {}, "with nothing to build")
+    T.eq(research.milestone, "electric-mining-drill")
     local seen = {}
     for _, stage in ipairs(MilestoneGoalTask.stages("replay", "oil-gathering")) do
       if stage.id then

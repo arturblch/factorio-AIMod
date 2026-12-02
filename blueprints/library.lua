@@ -63,6 +63,21 @@ local BLUEPRINTS = {
   -- blueprints/src/iron-smelter-early.json
   ["iron-smelter-early"] = "0eNqd1tGO2jAQBdBfsebZqYjjOCTv/YpqVYUw3bXk2Mg27SKUf68ILYuK3fXwFKGE4zu5huQMO3PEg9c2wnAGM+7QwABfR29OTHtnWZjRRPQDGy1Dg1P0emJ7r41hzrKR7dBEzoJ+Zz+O3o4TBoY6vqFnQe+Rs4MZIwambXRsesMQA3DQEWcY7tbmoCdnAwzfzhD0qx3NJY4dZ4QBQnQWqz88LBy03eM7DPXCE1f/DVnN2mr7Wq1Z774llhcOaKOOGq8Lrh9O3+1x3qGHoeb/pzgcXNBRO3tZ9ZLjS8vhtB4XDnvtcbqe3V4C/qOLmx79aMPB+Vhd7mGebUrYhszKElaS2baEbcmsKmEVme1K2I6nd+KDKq83dkkY21KjqvNITwuiUka9ISZJKzUtyjaJCGKUtPKx9bUN6CP6R0Dkfku1SJGygGxp5MeW/+XcHm21/hk+suqOTTmqINomF02mxK5ArASJ3BYOWzWfTNsTum2LihAbQreFZE3stk1PKwSh27akCNFQui0jJbXb3LQtoduurAhF6LaQ7Ijddplpt4Ruu6Iiekq3RWSzoXabmba5ezzMozHV7U3q4Azma5YZTjzHqQzX0Dj1STr5HJdL19K4Wxe5eOpJb833wuEn+rCebpXoWylk36tadmJZfgMCVAKM",
   ["science-station"] = "0eNqdk91uwjAMhV8l8nWKltJQmtfY5YSmNHjMWppUSdiPUN99ovyIQQeUyyjxOf5O7A3Udo1tIJdAbcDqGi0oeDaEziCLSSfyTjHvkAVcMu2WLH15tgqIjsX9s0abd3IYGbnkmWbBfzH/xtJ7QGRW1xE4UMIG1IkdBzLeRVAvG4i0ctpuO3C6QVBg/YpiIpPtLbJWmw/oOJBb4jco0fGhKl2fvMm7BQd0iRLhzqY//Ly6dVNjACX4oTA22toMLZoUyGSttwgcWh9pi791+AY1nUgOP6CKiey29mdq+VFNx4hNbcmtsn0ymbiUE3s5OZEdh4CG2r54nXzTp37OfuE4PTqSixgShv+b3rksKaDZ3Yp8QLHgp1FeiMkTsYFqOTKBg5z4m8B/f3/hN7uD/+AxPed/GhAsHwSoHgSYjwAozwHmA4LVYxM9G/5P8XRHf+WoARPi+oRV1ydM5OMAy+srK+7ZICHGEd7YITG9gSjHIR7b6xkXHD4xxP5azvJKFnlRVTNRlHnX/QL4+fGy",
+  -- a gear assembler: an assembling machine making iron gear wheels, a pole;
+  -- the bot carries it the plates (blueprints/src/gear-assembler.json)
+  ["gear-assembler"] = "0eNptj9FKxDAQRX8l3OdksbVdaX7AjxCRtA7dwWRakqy6lP67pHZV1KfhMsw5dxb0/kxzZMmwC7zrycPinlxULiUKvadolZNrYhlVcMOJhVRwLyVynESN5eLtROSTVk7NkydocKYA+8OhwcMkCfZhQeJRnC9acYFgUUCmgMwGwqrB8kzvsNX6qEGSOTN9Hm/h8iTn0FOErfQV8t3T7D1NBY15Spx5kqIrwEOrcdnmqhFp4Pn/Bn9M9ZcpBee9IU9DjjyY/eVfottddHNo1/LEK8W0bdtj3bVN3XTdsWru6nX9AC27hBY=",
+  -- the same for copper cable (blueprints/src/cable-assembler.json)
+  ["cable-assembler"] = "0eNptj8FqwzAQRH9FzFkOtWunWNd8RilFVpd0qSQLSQkJRv9e5DhtaXtahmXmzSyY7IlCZJ+hFlg9kYXCQU+WhE6J3GQpKqH9XbE/CqfNO3sSTn9UaeYQKApTTVJoEWZLkOBMDuoHQILN7BPU84LER69tZXrtCAq3kGYNQZFg/0YXqLa8SJDPnJluzlVcX/3JTRShWnlP+C7YbAWbFhJhTpx59pVVA3eDxHW9RSKS4fAP/g+m+8Ikp61tyJLJkU2zjf1FedwoD7uh1AVnimn9DvtuHPquH8d92z91pXwCM7OAvQ==",
+  -- the same for pipes (blueprints/src/pipe-assembler.json)
+  ["pipe-assembler"] = "0eNplj9FKxDAQRX8l3Od0sbVdab7CdxFJ67AOJtOQZMWl5N8ltbuKPoVLuOfcWTG5M4XIkmFWODuRg8EjB1I2JfKTo2iUlWtiOSlv5zcWUt6+1xg4UNLKqrA4ggZn8jC/wBo8L5JgnlYkPol11SXWEwxqG0WD5ZU+YdryrEGSOTN9N7ZweZGznyjCtPra/FnU7IuaFhphSZx5keqowMOgcdneohFprr6b9h++u+GTt8415GjOkedmP+4P/X6n3x2GUpd/UEzb73DsxqHv+nE8tv1DV8oXwYJ39w==",
+  --     p     p   steam power in a row: an offshore pump (W), three boilers
+  --  SSSSSSSSS    (O) the bot keeps fuelled, a steam engine (S) above each,
+  --  SSSSSSSSS    two poles (p) over the engines
+  --  OOOOOOOOO>W  (blueprints/src/steam-power-row.json)
+  ["steam-power-row"] = "0eNqVktFugzAMRX8l8nNAgwYY+Y09TtUUqNtaCglK0rVVlX+fAHWrOka7x8g+xzeWL9DoA/aOTAB5Aa0a1CDhLaDqWG+P6JizR8mUYXa79XvrkPWHrucs7B0iayxpdJ6RYWro5EwxP8JodmSQWcNQtXvgQAE7kDfzOFBrjQf5fgFPO6P0EMGoDkHCKEkmCUQOZDZ4AplFPtM8pbhpy+OaA5pAgXAaMD7OH+bQNehAZvyO5dBbT4GsGbwnkFVacDiDrOIw8g7PH+JiCV89xLMlXPDZLf35hVVazGmKJzViWVM+qcmWNdW35npoyXBovz31dTVpETlsyGE7VcWM9fUnXKe0TlBjGxy1SW/1wsZe5jPW/7Nlt7Y1h090fqwWZV4XIhd1XWaiymP8AsSHKQ0=",
+  -- three labs in a row, an inserter passing packs from one to the next, two
+  -- poles; the bot puts the packs in the first by hand (blueprints/src/lab-row.json)
+  ["lab-row"] = "0eNqVkd1qwzAMRl/F6Foda5of4mfoG4wynFRkYo4cbHddCXn34ZSVQLuwXhlbnPNJ8giNPdHgWSLoEaxpyIKGvWmUd2et4ocnUtY0QbEokx5RsQTykXxQgwmBpVODaT+DMtZJhyqenRqcpQAIHKkHvQhB4NZJAP02QuBOjE25YnoCneJhQmA50jfo7XRAIIkcma7AfLm8y6lvyIPe4hJEGFzgyE6SMfEvBcJlPqcJ7+hsnS7W6d06Xa/T+Y3+3eW9YrdQIBzZU3ut5g+ExT+E1TPC8iYMvbF2Q5ba6LndpJ/9u9nXx/NWz9mqpe2A8EU+zNWizOoiz/K6Lrd5lU3TD/6E5Ws=",
 };
 
 return {
@@ -81,6 +96,15 @@ return {
     {name="StoneToChest", blueprint="burner-chest", resource="stone", product="stone"},
     -- power: an offshore pump, a boiler, a steam engine and a lab
     {name="SteamPower", blueprint="steam-power", resource="water"},
+    -- three more boilers with their engines on a pump of their own (the replay's R19-R20)
+    {name="SteamPowerRow", blueprint="steam-power-row", resource="water"},
+    -- assembling machines making what the bot would hand-craft, once automation
+    -- is researched; its pole in reach of ours, the plates carried to them
+    -- three labs for the packs the bot carries (the replay's R18)
+    {name="LabRow", blueprint="lab-row"},
+    {name="GearAssembler", blueprint="gear-assembler", product="iron-gear-wheel"},
+    {name="CableAssembler", blueprint="cable-assembler", product="copper-cable"},
+    {name="PipeAssembler", blueprint="pipe-assembler", product="pipe"},
     -- red science packs from an assembling machine (once automation is
     -- researched), its pole in reach of ours; its lab can be the power blueprint's
     {name="RedScience", blueprint="red-science"},

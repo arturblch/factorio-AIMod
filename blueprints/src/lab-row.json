@@ -1,0 +1,74 @@
+{
+ "blueprint": {
+  "label": "Lab row: three labs in a row, inserters passing packs along, two poles",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "lab"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "lab",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 2,
+    "name": "lab",
+    "position": {
+     "x": 5.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 3,
+    "name": "lab",
+    "position": {
+     "x": 9.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 4,
+    "name": "inserter",
+    "position": {
+     "x": 3.5,
+     "y": 1.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 5,
+    "name": "inserter",
+    "position": {
+     "x": 7.5,
+     "y": 1.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 6,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 3.5,
+     "y": 0.5
+    }
+   },
+   {
+    "entity_number": 7,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 7.5,
+     "y": 0.5
+    }
+   }
+  ]
+ }
+}
