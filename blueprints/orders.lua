@@ -1,12 +1,13 @@
 --[[
   The build order of each speedrun plan: a chain of the solver's milestones
   (blueprints/milestones.lua), each with the stages leading to it, a stage
-  with the blueprints it builds:
-    {<plan> = {{milestone=<technology>, stages={{id=<stage>, build={<blueprint name>, ...}}, ...}}, ...}}
+  with the blueprints it builds or the technologies it researches:
+    {<plan> = {{milestone=<technology>, stages={{id=<stage>, build={<blueprint name>, ...}, research={<technology>, ...}}, ...}}, ...}}
   A stage is a stage of STAGES.md (`id`, "R03"), or one of the mod's own (no
   `id`). MilestoneGoalTask plays them one StageTask each, up to the milestone
-  of its scenario (MilestoneGoalTask.stages, .queue), and its research is
-  MilestoneGoalTask.research_until.
+  of its scenario (MilestoneGoalTask.stages, .queue). Only a research stage
+  researches (R25, R31); where a section has none, what its milestone still
+  needs is researched once the stages are through (MilestoneGoalTask.research_until).
   "replay", the default, follows the plan factorio_solver (the neighbouring
   project) found for a speedrun replay's blocks (STAGES.md). The mod takes only
   the order, not the solver's times. The first blueprint is the one the
@@ -41,9 +42,11 @@ return {
       {id = "R20", build = {"StoneToChest", "StoneToChest", "StoneToChest", "StoneToChest"}}, -- stone 4
       {id = "R21", build = {"CopperColumn4", "BurnerToFurnaceCopper", "BurnerToFurnaceCopper"}}, -- copper 8
       {id = "R22", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 17
+      {id = "R25", research = {"steam-power", "electronics", "automation-science-pack", "automation"}},
     }},
     {milestone = "electric-mining-drill", stages = {
       {id = "R27", build = {"RedScience", "RedScience2", "RedScience"}},           -- 3 red machines
+      {id = "R31", research = {"electric-mining-drill"}},
     }},
     {milestone = "steel-processing", stages = {}},
     {milestone = "logistic-science-pack", stages = {}},

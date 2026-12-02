@@ -6,22 +6,26 @@ local log = Logger.makeLogger("StageTask");
 
 --[[
   StageTask: one stage of the plan (a numbered stage of STAGES.md, or one of
-  the mod's own), carried out by building its blueprints. Done once every
+  the mod's own), carried out by building its blueprints (a build stage) or by
+  researching its technologies (a research stage, "R25"). Done once every
   blueprint of the stage is started, and the building tasks it pushed are
-  through, or the blueprint was given up on: then what the stage makes stands,
-  as far as the mod can make it (`result`, told in the log).
+  through, or the blueprint was given up on, and its research is done: then
+  what the stage makes stands, as far as the mod can make it (`result`, told in
+  the log).
 
-  Responsible for: the blueprints of its stage, nothing before or after it. As
-  long as it is on top it asks what MilestoneGoalTask asks each time (upkeep,
-  then the research and building steps, MilestoneGoalTask.work), but builds
-  only its own blueprints.
+  Responsible for: the blueprints and research of its stage, nothing before or
+  after it. As long as it is on top it asks what MilestoneGoalTask asks each
+  time (upkeep, then the research and building steps,
+  MilestoneGoalTask.work), but builds only its own blueprints and researches
+  only its own technologies.
   Made by: MilestoneGoalTask, one at a time, in the order of the plan's chain.
   Makes, through the rules: BuildBlueprintTask, ResearchTask, and the upkeep
   rules' tasks.
 
    - id: string; the stage ("R03"), or nil for one of the mod's own
-   - build: the names of the stage's blueprints (blueprints/orders.lua)
-   - milestone: string; the technology the scenario researches up to
+   - build: the names of the stage's blueprints (blueprints/orders.lua), maybe none
+   - research: the technologies a research stage researches (prerequisites
+     come by themselves), or nil
    - ahead: the names of the blueprints of the stages after it: a research
      waits for a science blueprint among them (MilestoneGoalTask.step)
    - result: {key = count} the buildings that stand once it and the stages
@@ -44,7 +48,8 @@ function StageTask:achieved (args)
       return false;
     end
   end
-  return true;
+  -- research left: those a trigger unlocks and those given up on don't count
+  return MilestoneGoalTask.next_research(args.player, self.research or {}) == nil;
 end
 
 -- The result as "iron 3/3 coal 4/4": what stands against what the stage and
@@ -63,17 +68,17 @@ end
 function StageTask:tick (args)
   local player = args.player;
   self.taken = self.taken or {};
-  local tasks = MilestoneGoalTask.work(player, self.build, self.taken,
-    MilestoneGoalTask.research_until(self.milestone), self.ahead);
+  local tasks = MilestoneGoalTask.work(player, self.build, self.taken, self.research or {}, self.ahead);
   if(not tasks) then
-    -- nothing left to build, and nothing the research needs
+    -- nothing to do that the rules allow (research switched off, say)
     self.finished = true;
     return;
   end
   if(#tasks > 0) then
     if(not self.announced) then
       self.announced = true;
-      log("Stage " .. (self.id or "own") .. ": " .. table.concat(self.build, ", "), "INFO");
+      log("Stage " .. (self.id or "own") .. ": " .. table.concat(self.build, ", ") ..
+        (self.research and ("research " .. table.concat(self.research, ", ")) or ""), "INFO");
     end
     args.machine:pushStart(tasks);
   end

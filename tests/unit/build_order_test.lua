@@ -20,7 +20,7 @@ T.describe("Build orders", function()
       for i, section in ipairs(chain) do
         T.truthy(known[section.milestone], name .. ": milestone " .. section.milestone)
         for j, stage in ipairs(section.stages) do
-          for k, blueprint in ipairs(stage.build) do
+          for k, blueprint in ipairs(stage.build or {}) do
             T.truthy(BlueprintLibrary.get(blueprint), name .. " " .. section.milestone .. ": " .. blueprint)
           end
         end
@@ -42,7 +42,9 @@ T.describe("Build orders", function()
     local stages = MilestoneGoalTask.stages("replay", "electric-mining-drill")
     T.eq(stages[1].id, "R01")
     T.same(stages[1].build, { "BurnerToFurnace" })
-    T.eq(stages[#stages].id, "R27")
+    T.eq(stages[#stages].id, "R31")
+    T.same(stages[#stages].research, { "electric-mining-drill" }, "a research stage")
+    T.same(stages[#stages].build, {}, "with nothing to build")
     T.eq(stages[#stages].milestone, "electric-mining-drill")
     local ids, last = {}, 0
     for _, stage in ipairs(MilestoneGoalTask.stages("replay", "oil-gathering")) do

@@ -10,8 +10,20 @@ T.describe("StageTask", function()
   end)
 
   local function stage(build, taken)
-    return StageTask:new{ id = "R03", build = build, milestone = "automation", taken = taken, result = {} }
+    return StageTask:new{ id = "R03", build = build, taken = taken, result = {} }
   end
+
+  T.it("a research stage is done once its technologies are researched", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local task = StageTask:new{ id = "R25", build = {}, research = { "automation" }, result = {} }
+    T.falsy(task:achieved{ player = player }, "automation is not researched")
+    local tech = game.forces.player.technologies["automation"]
+    local saved = tech.researched
+    tech.researched = true
+    local done = task:achieved{ player = player }
+    tech.researched = saved
+    T.truthy(done, "researched")
+  end)
 
   T.it("is done once every blueprint of its stage is started", function()
     local player = Fakes.player{ surface = Lab.surface() }

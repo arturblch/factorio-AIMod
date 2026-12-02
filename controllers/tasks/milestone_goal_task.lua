@@ -46,12 +46,13 @@ MilestoneGoalTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-s
 -- The stages of plan `name` to carry out on the way to milestone `milestone`, in
 -- order: those of the sections of its chain up to that one, or all of them for a
 -- milestone past its end (the plan goes on, the mod's blueprints do not). Each
--- is {id=, build={blueprint names}, milestone=}.
+-- is {id=, build={blueprint names}, research={technologies} or nil, milestone=}.
 function MilestoneGoalTask.stages(name, milestone)
   local result = {};
   for i, section in ipairs(MilestoneGoalTask.ORDERS[name]) do
     for j, stage in ipairs(section.stages) do
-      result[#result + 1] = {id=stage.id, build=stage.build, milestone=section.milestone};
+      result[#result + 1] = {id=stage.id, build=stage.build or {}, research=stage.research,
+        milestone=section.milestone};
     end
     if(section.milestone == milestone) then
       return result;
@@ -272,7 +273,7 @@ end
 
 -- The stage task for stage `index` of `stages`, with the result that stands once
 -- it is done and what the stages after it build.
-local function stage_task(stages, index, milestone)
+local function stage_task(stages, index)
   local before, ahead = {}, {};
   for i, stage in ipairs(stages) do
     for j, name in ipairs(stage.build) do
@@ -281,22 +282,18 @@ local function stage_task(stages, index, milestone)
     end
   end
   local stage = stages[index];
-  return StageTask:new{id=stage.id, build=stage.build, milestone=milestone, ahead=ahead,
+  return StageTask:new{id=stage.id, build=stage.build, research=stage.research, ahead=ahead,
     result=Milestone.counts(before)};
 end
 
 function MilestoneGoalTask:tick (args)
   local player = args.player;
   local milestone = self.milestone or AIMod.DEFAULT_MILESTONE;
-  if(self.pushed) then
-    -- the stage task pushed last is through
-    self.finished, self.pushed = self.pushed, nil;
-  end
+  -- ticked again only once the stage task pushed last is through
   local stages = MilestoneGoalTask.stages(self.order, milestone);
-  local index = (self.finished or 0) + 1;
-  if(stages[index]) then
-    self.pushed = index;
-    args.machine:pushSingle(stage_task(stages, index, milestone));
+  self.index = (self.index or 0) + 1;
+  if(stages[self.index]) then
+    args.machine:pushSingle(stage_task(stages, self.index));
     return;
   end
   -- the stages are through: what is left is the upkeep and the research
