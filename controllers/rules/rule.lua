@@ -29,32 +29,32 @@ function Rule:applies(player)
   return self.when == nil or self.when(player);
 end
 
--- The production blocks of ours that stand.
-function Rule.production_blocks(player)
+-- The blueprints of ours that stand.
+function Rule.blueprints(player)
   local manager = storage.resource_managers and storage.resource_managers[player.index];
   local result = {};
   for i, source in ipairs(manager and manager.sources or {}) do
-    if(source.production_block and source:is_valid()) then
-      result[#result + 1] = source.production_block;
+    if(source.blueprint and source:is_valid()) then
+      result[#result + 1] = source.blueprint;
     end
   end
   return result;
 end
 
--- Whether a production block of ours that stands makes `item`.
+-- Whether a blueprint of ours that stands makes `item`.
 function Rule.stands(player, item)
-  for i, production_block in ipairs(Rule.production_blocks(player)) do
-    for j, output in ipairs(production_block.outputs) do
+  for i, blueprint in ipairs(Rule.blueprints(player)) do
+    for j, output in ipairs(blueprint.outputs) do
       if(output.type == item) then return true; end
     end
   end
   return false;
 end
 
--- Whether a production block of ours that stands has a burner to fuel.
+-- Whether a blueprint of ours that stands has a burner to fuel.
 function Rule.burners(player)
-  for i, production_block in ipairs(Rule.production_blocks(player)) do
-    for j, input in ipairs(production_block.inputs) do
+  for i, blueprint in ipairs(Rule.blueprints(player)) do
+    for j, input in ipairs(blueprint.inputs) do
       if(input.slot == "fuel") then return true; end
     end
   end

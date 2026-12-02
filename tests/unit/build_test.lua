@@ -50,7 +50,7 @@ T.describe("PlaceBuildingTask", function()
     task:tick{ player = player, machine = GoalMachine:new() }
     T.truthy(task.placed and task.placed.valid, "placed")
     T.eq(task.placed.name, "burner-mining-drill", "entity")
-    T.eq(building.entity, task.placed, "linked to the production block building")
+    T.eq(building.entity, task.placed, "linked to the blueprint building")
     T.eq(player.inventory.get_item_count("burner-mining-drill"), 0, "item used")
     T.truthy(task:achieved{ player = player }, "achieved")
   end)
@@ -107,7 +107,7 @@ end)
 T.describe("Picking a building up again (real character)", function()
   T.before_each(function() Lab.reset() end)
 
-  -- BuildProductionBlockTask's retry relies on mine_entity returning the building
+  -- BuildBlueprintTask's retry relies on mine_entity returning the building
   -- and its fuel to the inventory; the fake player only pretends to.
   T.it("mine_entity puts the building and its fuel back into the inventory", function()
     local character = Lab.entity("character", { 0.5, 0.5 })

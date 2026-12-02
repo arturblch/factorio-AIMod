@@ -4,32 +4,32 @@ require 'controllers/tasks/wait_for_output_task'
 require 'controllers/tasks/gatherResourcesTask'
 
 --[[
-  ProductionBlock: a small fixed layout of buildings, made from a blueprint
-  (blueprints/library.lua, util/blueprint.lua).
+  Blueprint: a small fixed layout of buildings, made from a blueprint string
+  (blueprints/library.lua, util/blueprint_string.lua).
    - buildings[i].entity is set by PlaceBuildingTask once the building stands
    - inputs: {building=i, type="coal", slot="fuel"} - fuel the bot keeps topped up
    - outputs: {building=i, type="iron-plate", slot="output"|"fuel", keep=n}
        slot "output" (default) is the building's result inventory (a chest's
        own inventory); slot "fuel" takes surplus fuel, leaving `keep` behind
 ]]
-ProductionBlock = {}
+Blueprint = {}
 
 local LOW_FUEL = 2; -- refuel when fewer items than this are left
 local FUEL_AMOUNT = 5;
-function ProductionBlock:new(o)
+function Blueprint:new(o)
   o = o or {};
   setmetatable(o, self);
   self.__index = self;
   return o;
 end
 
--- A private copy of a production block definition, so every built production block (and every
+-- A private copy of a blueprint definition, so every built blueprint (and every
 -- player) keeps its own building -> entity links.
-function ProductionBlock:instantiate()
+function Blueprint:instantiate()
   return util.table.deepcopy(self);
 end
 
-function ProductionBlock:entity(index)
+function Blueprint:entity(index)
   local building = self.buildings[index];
   local entity = building and building.entity;
   if(entity and entity.valid) then
@@ -38,8 +38,8 @@ function ProductionBlock:entity(index)
   return nil;
 end
 
--- Every building of the production block stands.
-function ProductionBlock:allPlaced()
+-- Every building of the blueprint stands.
+function Blueprint:allPlaced()
   for i, building in ipairs(self.buildings) do
     if(not self:entity(i)) then
       return false;
@@ -49,7 +49,7 @@ function ProductionBlock:allPlaced()
 end
 
 -- All buildings stand and none of them ran out of ore to mine.
-function ProductionBlock:isOperational()
+function Blueprint:isOperational()
   for i, building in ipairs(self.buildings) do
     local entity = self:entity(i);
     if(not entity) then
@@ -73,7 +73,7 @@ local function output_inventory(entity, output)
 end
 
 -- {entity=, inventory=, available=} for every output that gives `product`
-function ProductionBlock:outputsForProduct(product)
+function Blueprint:outputsForProduct(product)
   local result = {};
   for i, output in ipairs(self.outputs) do
     local entity = self:entity(output.building);
@@ -88,7 +88,7 @@ function ProductionBlock:outputsForProduct(product)
   return result;
 end
 
-function ProductionBlock:outputCount(product)
+function Blueprint:outputCount(product)
   local total = 0;
   for i, output in ipairs(self:outputsForProduct(product)) do
     total = total + output.available;
@@ -99,7 +99,7 @@ end
 -- The most of `product` the outputs can hold at once for the bot (beyond
 -- what each keeps): a pair of coal drills holds 2 x 45, so waiting for 94
 -- coal there would never end.
-function ProductionBlock:outputCapacity(product)
+function Blueprint:outputCapacity(product)
   local total = 0;
   for i, output in ipairs(self.outputs) do
     local entity = self:entity(output.building);
@@ -112,13 +112,13 @@ function ProductionBlock:outputCapacity(product)
   return total;
 end
 
-function ProductionBlock:hasOutputAvailable(product)
+function Blueprint:hasOutputAvailable(product)
   return self:outputCount(product) > 0;
 end
 
--- Production rates. Everything is derived from prototypes, so a production block's rate
+-- Production rates. Everything is derived from prototypes, so a blueprint's rate
 -- follows the game's numbers (a burner drill mines 0.25 ore/s, a stone
--- furnace smelts a plate in 3.2 s) and needs no tuning in the production block data.
+-- furnace smelts a plate in 3.2 s) and needs no tuning in the blueprint data.
 
 local function average_amount(product)
   local amount = product.amount or ((product.amount_min or 0) + (product.amount_max or 0)) / 2;
@@ -127,9 +127,9 @@ end
 
 -- Items per second a drill building mines and which item, or 0, nil when the
 -- building is no drill.
-local function drill_rate(production_block, building)
+local function drill_rate(blueprint, building)
   local drill = prototypes.entity[building.type];
-  local resource = prototypes.entity[building.resource or production_block.resource or ""];
+  local resource = prototypes.entity[building.resource or blueprint.resource or ""];
   if(not (drill and drill.type == "mining-drill" and resource)) then
     return 0, nil;
   end
@@ -185,14 +185,14 @@ local function machine_recipe(machine, product, inputs)
   return nil;
 end
 
--- Items of `product` per second the production block makes when it runs without a
+-- Items of `product` per second the blueprint makes when it runs without a
 -- break (fueled, output emptied in time), net of what it burns itself; 0 if
 -- it doesn't make it.
 -- - "output" outputs: the machines' crafting speed, or what the drills feed
 --   them, whichever is less (a burner drill can't keep a stone furnace busy).
--- - "fuel" outputs: what the drills mine, less what the production block's own
+-- - "fuel" outputs: what the drills mine, less what the blueprint's own
 --   burners take of it (BurnerToBurner feeds itself from its own coal).
-function ProductionBlock:productionRate(product)
+function Blueprint:productionRate(product)
   local mined = {};
   for i, building in ipairs(self.buildings) do
     local rate, item = drill_rate(self, building);
@@ -259,7 +259,7 @@ local function burnt_out(entity)
 end
 
 -- A fuel input that has burnt out: nothing in the slot, nothing burning.
-function ProductionBlock:isStarved()
+function Blueprint:isStarved()
   for i, input in ipairs(self.inputs) do
     if(input.slot == "fuel" and burnt_out(self:entity(input.building))) then
       return true;
@@ -269,7 +269,7 @@ function ProductionBlock:isStarved()
 end
 
 -- Prefix fuel tasks with one GatherResourceTask per fuel type, so the bot
--- fetches fuel for the whole production block in one trip instead of one per building.
+-- fetches fuel for the whole blueprint in one trip instead of one per building.
 local function gather_fuel_first(fuel_tasks)
   local totals = {};
   for i, task in ipairs(fuel_tasks) do
@@ -286,7 +286,7 @@ local function gather_fuel_first(fuel_tasks)
 end
 
 -- Fuel for one round of fueling every fuel input, {fuel = amount}.
-function ProductionBlock:fuelNeeds()
+function Blueprint:fuelNeeds()
   local totals = {};
   for i, input in ipairs(self.inputs) do
     if(input.slot == "fuel") then
@@ -297,7 +297,7 @@ function ProductionBlock:fuelNeeds()
 end
 
 -- FuelBuildingTasks for every fuel input that is running low.
-function ProductionBlock:fuelTasks()
+function Blueprint:fuelTasks()
   local tasks = {};
   for i, input in ipairs(self.inputs) do
     local entity = self:entity(input.building);
@@ -309,10 +309,10 @@ function ProductionBlock:fuelTasks()
   return gather_fuel_first(tasks);
 end
 
--- Fuel every fuel input once, right after the production block is built. The buildings
+-- Fuel every fuel input once, right after the blueprint is built. The buildings
 -- don't exist yet when these tasks are created; FuelBuildingTask resolves
 -- the entity when it runs.
-function ProductionBlock:startTasks()
+function Blueprint:startTasks()
   local tasks = {};
   for i, input in ipairs(self.inputs) do
     if(input.slot == "fuel") then
@@ -323,16 +323,16 @@ function ProductionBlock:startTasks()
 end
 
 -- Tasks that end with at least `qty` of `product` waiting in the outputs
--- (or with the production block out of fuel, so the caller can re-plan). `total`
+-- (or with the blueprint out of fuel, so the caller can re-plan). `total`
 -- (optional): what the caller wants in the inventory in the end, see
 -- WaitForOutputTask.
-function ProductionBlock:generateTasksForOutput(product, qty, total)
+function Blueprint:generateTasksForOutput(product, qty, total)
   local tasks = self:fuelTasks();
   -- no more than the outputs hold: the rest comes on the next round, as the
   -- task that asked plans again while it has too few
   qty = math.min(qty, self:outputCapacity(product));
   if(self:outputCount(product) < qty) then
-    tasks[#tasks + 1] = WaitForOutputTask:new{production_block=self, type=product, qty=qty, total=total};
+    tasks[#tasks + 1] = WaitForOutputTask:new{blueprint=self, type=product, qty=qty, total=total};
   end
   return tasks;
 end

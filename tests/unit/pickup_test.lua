@@ -2,19 +2,19 @@ local T = require 'tests/lib/testing'
 local Fakes = require 'tests/lib/fakes'
 local Lab = require 'tests/lib/lab'
 
--- A production block of `template` on a patch of `ore` at tiles x..x+3, 0..1, its
+-- A blueprint of `template` on a patch of `ore` at tiles x..x+3, 0..1, its
 -- buildings standing, registered with player 1's resource manager.
 local function built(template, ore, x)
   Lab.patch(ore, x, 0, x + 3, 1)
-  local production_block = template:instantiate()
-  for _, building in ipairs(production_block.buildings) do
+  local blueprint = template:instantiate()
+  for _, building in ipairs(blueprint.buildings) do
     building.entity = Lab.entity(building.type, { x + building.position.x, building.position.y })
   end
-  storage.resource_managers[1]:register_source(ProductionBlockResourceSource:new{ production_block = production_block })
-  return production_block
+  storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = blueprint })
+  return blueprint
 end
 
-local function furnace_output(production_block) return production_block:entity(2).get_output_inventory() end
+local function furnace_output(blueprint) return blueprint:entity(2).get_output_inventory() end
 
 T.describe("Pickup", function()
   T.before_each(function()
@@ -23,25 +23,25 @@ T.describe("Pickup", function()
   end)
 
   T.it("takes what the outputs within reach hold, up to two stacks of an item", function()
-    local production_block = built(BurnerToFurnaceBlock, "iron-ore", 0)
-    furnace_output(production_block).insert{ name = "iron-plate", count = 80 }
+    local blueprint = built(BurnerToFurnaceBlueprint, "iron-ore", 0)
+    furnace_output(blueprint).insert{ name = "iron-plate", count = 80 }
     local player = Fakes.player{ surface = Lab.surface(), items = { ["iron-plate"] = 150 } }
     T.same(Pickup.sweep(player), { ["iron-plate"] = 50 }, "taken")
     T.eq(player.inventory.get_item_count("iron-plate"), 200, "two stacks on hand")
-    T.eq(furnace_output(production_block).get_item_count("iron-plate"), 30, "the rest stays in the furnace")
+    T.eq(furnace_output(blueprint).get_item_count("iron-plate"), 30, "the rest stays in the furnace")
   end)
 
   T.it("leaves what the character can't reach", function()
-    local production_block = built(BurnerToFurnaceBlock, "iron-ore", 0)
-    furnace_output(production_block).insert{ name = "iron-plate", count = 80 }
+    local blueprint = built(BurnerToFurnaceBlueprint, "iron-ore", 0)
+    furnace_output(blueprint).insert{ name = "iron-plate", count = 80 }
     local player = Fakes.player{ surface = Lab.surface(), can_reach = function() return false end }
     T.same(Pickup.sweep(player), {}, "nothing")
-    T.eq(furnace_output(production_block).get_item_count("iron-plate"), 80, "still in the furnace")
+    T.eq(furnace_output(blueprint).get_item_count("iron-plate"), 80, "still in the furnace")
   end)
 
   T.it("keeps the last free slots empty", function()
-    local production_block = built(BurnerToFurnaceBlock, "iron-ore", 0)
-    furnace_output(production_block).insert{ name = "iron-plate", count = 100 }
+    local blueprint = built(BurnerToFurnaceBlueprint, "iron-ore", 0)
+    furnace_output(blueprint).insert{ name = "iron-plate", count = 100 }
     -- 2 of 12 slots hold stone: 10 empty, all of them kept free
     local player = Fakes.player{ surface = Lab.surface(), items = { stone = 100 }, slots = 12 }
     T.same(Pickup.sweep(player), {}, "no room on the way")
@@ -51,8 +51,8 @@ T.describe("Pickup", function()
     T.same(Pickup.sweep(player), { ["iron-plate"] = 30 }, "one slot beyond the free ones")
   end)
 
-  T.it("leaves the coal a coal production block keeps for its drills", function()
-    local pair = built(BurnerToBurnerBlock, "coal", 0)
+  T.it("leaves the coal a coal blueprint keeps for its drills", function()
+    local pair = built(BurnerToBurnerBlueprint, "coal", 0)
     for i = 1, 2 do pair:entity(i).get_fuel_inventory().insert{ name = "coal", count = 30 } end
     local player = Fakes.player{ surface = Lab.surface() }
     local taken = Pickup.sweep(player)
@@ -61,13 +61,13 @@ T.describe("Pickup", function()
   end)
 
   T.it("a collect takes what it came for and what else is within reach", function()
-    local iron = built(BurnerToFurnaceBlock, "iron-ore", 0)
-    local copper = built(BurnerToFurnaceCopperBlock, "copper-ore", 6)
+    local iron = built(BurnerToFurnaceBlueprint, "iron-ore", 0)
+    local copper = built(BurnerToFurnaceCopperBlueprint, "copper-ore", 6)
     furnace_output(iron).insert{ name = "iron-plate", count = 40 }
     furnace_output(copper).insert{ name = "copper-plate", count = 25 }
     local player = Fakes.player{ surface = Lab.surface() }
     local machine = GoalMachine:new()
-    local task = CollectProductionBlockOutputTask:new{ production_block = iron, type = "iron-plate", qty = 10 }
+    local task = CollectBlueprintOutputTask:new{ blueprint = iron, type = "iron-plate", qty = 10 }
     task:tick{ player = player, machine = machine }
     T.truthy(task.done, "done")
     T.same({ player.inventory.get_item_count("iron-plate"), player.inventory.get_item_count("copper-plate") }, { 40, 25 }, "both")

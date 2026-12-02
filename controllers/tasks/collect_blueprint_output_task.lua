@@ -6,36 +6,36 @@ require 'util/pickup'
 require 'controllers/tasks/moveToPointTask'
 
 --[[
-  CollectProductionBlockOutputTask
-  Takes a production block's product into the inventory.
-   - production block: ProductionBlock
+  CollectBlueprintOutputTask
+  Takes a blueprint's product into the inventory.
+   - blueprint: Blueprint
    - type: string; the product to collect
    - qty: number; how many the inventory should hold when done (a total)
    - all: boolean; (optional) take all there is instead (the refuel round
-          takes all the coal of the coal production blocks in one trip), as long as
+          takes all the coal of the coal blueprints in one trip), as long as
           Pickup.FREE_SLOTS slots stay empty
   Once it has what it came for it also takes what else the outputs within
   reach hold (Pickup.sweep): the next craft finds it on hand. With no room
   even after a MakeRoomTask it ends with what it has.
 ]]
-CollectProductionBlockOutputTask = Task:new()
-local log = Logger.makeLogger("CollectProductionBlockOutputTask");
+CollectBlueprintOutputTask = Task:new()
+local log = Logger.makeLogger("CollectBlueprintOutputTask");
 
-function CollectProductionBlockOutputTask:achieved (args)
+function CollectBlueprintOutputTask:achieved (args)
   return self.done;
 end
 
-function CollectProductionBlockOutputTask:toString()
-  return "CollectProductionBlockOutputTask - " .. self.type .. " up to " .. self.qty;
+function CollectBlueprintOutputTask:toString()
+  return "CollectBlueprintOutputTask - " .. self.type .. " up to " .. self.qty;
 end
 
-function CollectProductionBlockOutputTask:needs (args)
+function CollectBlueprintOutputTask:needs (args)
   return {[self.type] = self.qty};
 end
 
-function CollectProductionBlockOutputTask:tick (args)
+function CollectBlueprintOutputTask:tick (args)
   local player = args.player;
-  for i, output in ipairs(self.production_block:outputsForProduct(self.type)) do
+  for i, output in ipairs(self.blueprint:outputsForProduct(self.type)) do
     local wanted = self.all and Inventories.spare_room(player, self.type, Pickup.FREE_SLOTS) or
       (self.qty - Inventories.total_craftable_count(player, self.type));
     if(wanted <= 0) then

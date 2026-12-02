@@ -1,11 +1,11 @@
 --[[
-  Pickup: what the bot's production blocks have made and the character can reach goes
+  Pickup: what the bot's blueprints have made and the character can reach goes
   into its inventory on the way, so that the next craft or building finds it
   on hand instead of sending the bot back to the furnaces for a few plates (a
   gather takes only what it lacks).
 
   It costs no walking: AIMod.tick_bot looks every EVERY ticks, and
-  CollectProductionBlockOutputTask looks once it has what it came for. Of each item the
+  CollectBlueprintOutputTask looks once it has what it came for. Of each item the
   inventory keeps no more than STACKS stacks, and FREE_SLOTS slots stay empty,
   so the bot doesn't end up making room (MakeRoomTask) for plates it took on
   the way.
@@ -17,8 +17,8 @@ Pickup = {};
 Pickup.EVERY = 10;      -- ticks between looks around
 Pickup.STACKS = 2;      -- of each item, at most, in the inventory
 Pickup.FREE_SLOTS = 10; -- empty slots left alone
--- production blocks whose first building is further away are skipped without a look
--- at their outputs (a production block is a few tiles across, the reach 10 tiles)
+-- blueprints whose first building is further away are skipped without a look
+-- at their outputs (a blueprint is a few tiles across, the reach 10 tiles)
 local NEAR = 40;
 
 -- How many more of `item` the inventory takes on the way.
@@ -34,8 +34,8 @@ function Pickup.room(player, item)
   return math.max(0, math.min(Pickup.STACKS * stack - have, partial + free * stack));
 end
 
-local function near(player, production_block)
-  local entity = production_block:entity(1);
+local function near(player, blueprint)
+  local entity = blueprint:entity(1);
   if(not entity) then
     return true;
   end
@@ -43,7 +43,7 @@ local function near(player, production_block)
   return dx * dx + dy * dy <= NEAR * NEAR;
 end
 
--- Takes into the inventory what the outputs of the player's production blocks within
+-- Takes into the inventory what the outputs of the player's blueprints within
 -- reach hold, up to Pickup.room of each item. Returns {item = count} taken.
 function Pickup.sweep(player)
   local taken = {};
@@ -52,13 +52,13 @@ function Pickup.sweep(player)
     return taken;
   end
   for i, source in ipairs(manager.sources or {}) do
-    local production_block = source.production_block;
-    if(production_block and source:is_valid() and near(player, production_block)) then
+    local blueprint = source.blueprint;
+    if(blueprint and source:is_valid() and near(player, blueprint)) then
       local seen = {};
-      for j, output in ipairs(production_block.outputs) do
+      for j, output in ipairs(blueprint.outputs) do
         if(not seen[output.type]) then
           seen[output.type] = true;
-          for k, found in ipairs(production_block:outputsForProduct(output.type)) do
+          for k, found in ipairs(blueprint:outputsForProduct(output.type)) do
             if(found.available > 0 and player.can_reach_entity(found.entity)) then
               local count = math.min(found.available, Pickup.room(player, output.type));
               local inserted = count > 0 and player.insert{name=output.type, count=count} or 0;

@@ -20,7 +20,7 @@ require 'controllers/tasks/build_building_task'
   Fuel is put in one piece at a time (a coal lasts ~14 plates).
    - item: string; the product (iron-plate, copper-plate, stone-brick)
    - qty: number; how many the inventory should hold when done (a total)
-   - production block: ProductionBlock; (optional) a production block the bot is waiting for: what
+   - blueprint: Blueprint; (optional) a blueprint the bot is waiting for: what
              waits in its outputs counts as well
    - keep: {name = count}; (optional) what the tasks below need: that much
            stone, fuel, furnaces and ore stays in the inventory
@@ -45,7 +45,7 @@ end
 -- The furnace for `ingredient`: the one remembered, else the one a task
 -- had built (storage.hand_furnace_builds: its building table, whose entity
 -- PlaceBuildingTask sets). The task that placed it may be gone by then:
--- done once the production block it waited for made enough, before it looked at the
+-- done once the blueprint it waited for made enough, before it looked at the
 -- furnace again - and the next task put down a furnace of its own.
 local function placed_furnace(player, ingredient)
   local furnaces = storage.hand_furnaces and storage.hand_furnaces[player.index];
@@ -109,11 +109,11 @@ function HandSmeltTask.possible(player, item, keep)
   return true;
 end
 
--- What the inventory and the production block's outputs hold.
+-- What the inventory and the blueprint's outputs hold.
 function HandSmeltTask:count(player)
   local count = Inventories.total_craftable_count(player, self.item);
-  if(self.production_block) then
-    count = count + self.production_block:outputCount(self.item);
+  if(self.blueprint) then
+    count = count + self.blueprint:outputCount(self.item);
   end
   return count;
 end

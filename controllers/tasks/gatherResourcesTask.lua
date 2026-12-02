@@ -16,7 +16,7 @@ require 'util/inventories'
    - from_map: boolean; (Optional) only from the map (ore, trees, rocks),
                by hand, and give up at once when the map has none near: a
                WaitForOutputTask mining its own item meanwhile, which a
-               production block source would only send back to the wait
+               blueprint source would only send back to the wait
 ]]
 GatherResourceTask = Task:new{goalSet=false}
 local log = Logger.makeLogger("GatherResourceTask");

@@ -8,7 +8,7 @@
 
   A blueprint string is "0" + base64(zlib(JSON)). `encode` stamps the
   version of Factorio 2.1.24 when the JSON has none. The bot reads the same
-  strings in game (util/blueprint.lua); blueprints/library.lua lists the
+  strings in game (util/blueprint_string.lua); blueprints/library.lua lists the
   ones it uses.
 */
 'use strict';

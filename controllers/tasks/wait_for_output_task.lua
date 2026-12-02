@@ -8,7 +8,7 @@ require 'controllers/rules'
 
 --[[
   WaitForOutputTask
-  Waits until a production block has produced enough. Gives up as soon as the production block
+  Waits until a blueprint has produced enough. Gives up as soon as the blueprint
   runs out of fuel or ore, so the task that asked can re-plan (refuel, or
   pick another source).
 
@@ -17,13 +17,13 @@ require 'controllers/rules'
   now, one item at a time, instead of after the wait; then the item it
   waits for, if the map has it, is mined by hand HAND_BATCH at a time
   (GatherResourceTask from_map). When there is nothing left to fetch and
-  the production block needs a while yet, it smelts the product by hand
+  the blueprint needs a while yet, it smelts the product by hand
   (HandSmeltTask), once per wait: a burner drill can't keep a stone
   furnace busy, hand mining can. What the tasks below need stays in the
   inventory for them.
-   - production block: ProductionBlock
+   - blueprint: Blueprint
    - type: string; the product to wait for
-   - qty: number; how many should be waiting in the production block's outputs
+   - qty: number; how many should be waiting in the blueprint's outputs
    - total: number; (optional) how many the inventory should hold in the
             end; what gets into the inventory meanwhile (smelted by hand)
             shortens the wait. Without it there is no hand smelting.
@@ -33,33 +33,33 @@ local log = Logger.makeLogger("WaitForOutputTask");
 
 local SIDE_WORK_EVERY = 60; -- ticks between looks for something to do
 -- Hand smelting takes a few seconds to get going (craft and place a furnace,
--- mine the first ore, smelt it); not worth it when the production block is nearly done.
+-- mine the first ore, smelt it); not worth it when the blueprint is nearly done.
 local MIN_SMELT_SECONDS = 10;
-local HAND_BATCH = 10; -- of its own item mined by hand between looks at the production block
+local HAND_BATCH = 10; -- of its own item mined by hand between looks at the blueprint
 
 function WaitForOutputTask:achieved (args)
-  local waiting = self.production_block:outputCount(self.type);
+  local waiting = self.blueprint:outputCount(self.type);
   if(waiting >= self.qty) then
     return true;
   end
   if(self.total and waiting + Inventories.total_craftable_count(args.player, self.type) >= self.total) then
     return true;
   end
-  if(self.started and (self.production_block:isStarved() or not self.production_block:isOperational())) then
-    log("Production block stopped while waiting for " .. self.type, "INFO");
+  if(self.started and (self.blueprint:isStarved() or not self.blueprint:isOperational())) then
+    log("Blueprint stopped while waiting for " .. self.type, "INFO");
     return true;
   end
   return false;
 end
 
--- Seconds until the production block has made what is still missing, at its rate.
+-- Seconds until the blueprint has made what is still missing, at its rate.
 function WaitForOutputTask:secondsLeft(player)
-  local rate = self.production_block:productionRate(self.type);
+  local rate = self.blueprint:productionRate(self.type);
   local wanted = self.qty;
   if(self.total) then
     wanted = math.min(wanted, self.total - Inventories.total_craftable_count(player, self.type));
   end
-  local missing = wanted - self.production_block:outputCount(self.type);
+  local missing = wanted - self.blueprint:outputCount(self.type);
   if(missing <= 0) then
     return 0;
   end
@@ -94,7 +94,7 @@ function WaitForOutputTask:sideWork(args)
   -- hands 30, and the bot used to stand by the chest for its 40 stone
   if(self.total and Rules.on(player, "wait_mine") and manager:find_natural_source(player, self.type)) then
     local have = Inventories.total_craftable_count(player, self.type);
-    local missing = self.total - have - self.production_block:outputCount(self.type);
+    local missing = self.total - have - self.blueprint:outputCount(self.type);
     if(missing > 0) then
       return GatherResourceTask:new{type=self.type, qty=have + math.min(missing, HAND_BATCH), from_map=true};
     end
@@ -103,7 +103,7 @@ function WaitForOutputTask:sideWork(args)
     -- decided once, when there is nothing else to fetch any more
     self.smelt_considered = true;
     if(self:secondsLeft(player) >= MIN_SMELT_SECONDS and HandSmeltTask.possible(player, self.type, needs)) then
-      return HandSmeltTask:new{item=self.type, qty=self.total, production_block=self.production_block, keep=needs};
+      return HandSmeltTask:new{item=self.type, qty=self.total, blueprint=self.blueprint, keep=needs};
     end
   end
   return nil;

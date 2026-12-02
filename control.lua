@@ -5,14 +5,14 @@ require 'controllers/tasks/gatherResourcesTask'
 require 'controllers/tasks/placeBuildingTask'
 require 'controllers/tasks/craftRecipeTask'
 require 'controllers/tasks/moveToPointTask'
-require 'controllers/tasks/build_production_block_task'
+require 'controllers/tasks/build_blueprint_task'
 require 'controllers/tasks/mine_entity_task'
 require 'controllers/tasks/clear_area_task'
 require 'controllers/tasks/build_building_task'
 require 'controllers/tasks/fuel_building_task'
 require 'controllers/tasks/wait_for_output_task'
 require 'controllers/tasks/hand_smelt_task'
-require 'controllers/tasks/collect_production_block_output_task'
+require 'controllers/tasks/collect_blueprint_output_task'
 require 'controllers/tasks/take_from_chest_task'
 require 'controllers/tasks/make_room_task'
 require 'controllers/tasks/research_trigger_task'
@@ -20,7 +20,7 @@ require 'controllers/tasks/research_task'
 require 'controllers/tasks/build_order_task'
 require 'controllers/managers/chest_resource_source'
 require 'controllers/managers/research_resource_source'
-require 'controllers/production_blocks/library'
+require 'controllers/blueprints/library'
 require 'controllers/managers/resource_manager'
 require 'controllers/milestone'
 require 'controllers/goalMachine'
@@ -38,16 +38,16 @@ local persistent_classes = {
   GroundResourceSource = GroundResourceSource,
   TreeResourceSource = TreeResourceSource,
   CraftResourceSource = CraftResourceSource,
-  ProductionBlockResourceSource = ProductionBlockResourceSource,
+  BlueprintResourceSource = BlueprintResourceSource,
   ChestResourceSource = ChestResourceSource,
   ResearchResourceSource = ResearchResourceSource,
   HandSmeltResourceSource = HandSmeltResourceSource,
-  ProductionBlock = ProductionBlock,
+  Blueprint = Blueprint,
   GatherResourceTask = GatherResourceTask,
   PlaceBuildingTask = PlaceBuildingTask,
   CraftRecipeTask = CraftRecipeTask,
   MoveToPointTask = MoveToPointTask,
-  BuildProductionBlockTask = BuildProductionBlockTask,
+  BuildBlueprintTask = BuildBlueprintTask,
   MineEntityTask = MineEntityTask,
   MineResourceTask = MineResourceTask,
   ClearAreaTask = ClearAreaTask,
@@ -58,7 +58,7 @@ local persistent_classes = {
   ResearchTriggerTask = ResearchTriggerTask,
   ResearchTask = ResearchTask,
   BuildOrderTask = BuildOrderTask,
-  CollectProductionBlockOutputTask = CollectProductionBlockOutputTask,
+  CollectBlueprintOutputTask = CollectBlueprintOutputTask,
   TakeFromChestTask = TakeFromChestTask,
   MakeRoomTask = MakeRoomTask,
 }

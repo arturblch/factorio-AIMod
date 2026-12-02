@@ -15,8 +15,8 @@
    - extra: (optional) {item = count} the stage can't do without beside the
      science packs of its research
 ]]
--- The plan's power and labs feed what the mod has no production blocks for; the order
--- has one steam production block.
+-- The plan's power and labs feed what the mod has no blueprints for; the order
+-- has one steam blueprint.
 local BURNER = {power=true, labs=true};
 
 return {

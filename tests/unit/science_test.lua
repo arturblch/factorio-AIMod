@@ -6,15 +6,15 @@ local LIBRARY = require 'blueprints/library'
 local PACK = "automation-science-pack"
 
 local function red_science()
-  return Blueprint.parse{ name = "RedScience", blueprint = LIBRARY.blueprints["red-science"] }
+  return BlueprintString.parse{ name = "RedScience", blueprint = LIBRARY.blueprints["red-science"] }
 end
 
--- The production block's buildings placed at `location` the way BuildProductionBlockTask and
+-- The blueprint's buildings placed at `location` the way BuildBlueprintTask and
 -- PlaceBuildingTask do, recipe included.
-local function place(production_block, location)
+local function place(blueprint, location)
   local corner = { x = math.floor(location.x), y = math.floor(location.y) }
   local placed = {}
-  for _, building in ipairs(production_block.buildings) do
+  for _, building in ipairs(blueprint.buildings) do
     local entity = Lab.surface().create_entity{ name = building.type, force = game.forces.player,
       position = { corner.x + building.position.x, corner.y + building.position.y },
       direction = building.direction or defines.direction.north, recipe = building.recipe }
@@ -45,7 +45,7 @@ local function researched(names)
   end
 end
 
-T.describe("A science production block from a blueprint", function()
+T.describe("A science blueprint from a blueprint", function()
   T.it("makes red packs for its lab from what the bot brings, on our power", function()
     local data, problem, checks = red_science()
     T.truthy(data, tostring(problem))
@@ -65,21 +65,21 @@ T.describe("A science production block from a blueprint", function()
   end)
 
   T.it("is in the library, with nothing for the bot to take", function()
-    local production_block = ProductionBlockLibrary.get("RedScience")
-    T.truthy(production_block and production_block.powered, "listed")
-    T.same(production_block.outputs, {}, "packs go to the lab, not to the bot")
+    local blueprint = BlueprintLibrary.get("RedScience")
+    T.truthy(blueprint and blueprint.powered, "listed")
+    T.same(blueprint.outputs, {}, "packs go to the lab, not to the bot")
   end)
 
-  T.it("a production block making nothing anyone takes is still an error", function()
-    local text = Blueprint.decode(LIBRARY.blueprints["red-science"])
+  T.it("a blueprint making nothing anyone takes is still an error", function()
+    local text = BlueprintString.decode(LIBRARY.blueprints["red-science"])
     text.entities[3] = nil -- no lab: the inserter drops nowhere, nothing ends anywhere
     local json = helpers.table_to_json({ blueprint = text })
-    local _, _, checks = Blueprint.parse{ name = "x", blueprint = "0" .. helpers.encode_string(json) }
+    local _, _, checks = BlueprintString.parse{ name = "x", blueprint = "0" .. helpers.encode_string(json) }
     T.truthy(#checks.errors > 0, "errors")
   end)
 end)
 
-T.describe("Building a science production block by our network", function()
+T.describe("Building a science blueprint by our network", function()
   local player, pole
   T.before_each(function()
     Lab.reset()
@@ -89,11 +89,11 @@ T.describe("Building a science production block by our network", function()
   end)
 
   T.it("puts its pole in wire reach of ours, and the inserter between machine and lab", function()
-    local production_block = ProductionBlockLibrary.get("RedScience"):instantiate()
-    local location = BuildProductionBlockTask:new{ production_block = production_block }:findLocation(player)
+    local blueprint = BlueprintLibrary.get("RedScience"):instantiate()
+    local location = BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player)
     T.truthy(location, "a spot")
-    local placed = place(production_block, location)
-    for _, building in ipairs(production_block.buildings) do T.truthy(building.entity, building.type .. " placed") end
+    local placed = place(blueprint, location)
+    for _, building in ipairs(blueprint.buildings) do T.truthy(building.entity, building.type .. " placed") end
     local new_pole = placed["small-electric-pole"]
     T.truthy(util.distance(new_pole.position, pole.position) <= 7.5, "in wire reach")
     T.eq(new_pole.electric_network_id, pole.electric_network_id, "wired to ours")
@@ -107,27 +107,27 @@ T.describe("Building a science production block by our network", function()
 
   T.it("keeps off ore", function()
     Lab.patch("iron-ore", -12, -12, 12, 3)
-    local production_block = ProductionBlockLibrary.get("RedScience"):instantiate()
-    local location = BuildProductionBlockTask:new{ production_block = production_block }:findLocation(player)
+    local blueprint = BlueprintLibrary.get("RedScience"):instantiate()
+    local location = BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player)
     T.truthy(location, "a spot")
     local corner = { x = math.floor(location.x), y = math.floor(location.y) }
     local area = { { corner.x, corner.y }, { corner.x + 7, corner.y + 3 } }
     T.eq(Lab.surface().count_entities_filtered{ area = area, type = "resource" }, 0, "no ore under it")
   end)
 
-  T.it("takes over the power production block's lab when there is room by it", function()
+  T.it("takes over the power blueprint's lab when there is room by it", function()
     pole.destroy()
-    -- the power production block's pole and lab, as blueprints/library.lua has them
+    -- the power blueprint's pole and lab, as blueprints/library.lua has them
     local station_pole = Lab.entity("small-electric-pole", { 2.5, 2.5 })
     local lab = Lab.entity("lab", { 1.5, 4.5 })
-    local production_block = ProductionBlockLibrary.get("RedScience"):instantiate()
-    local task = BuildProductionBlockTask:new{ production_block = production_block }
+    local blueprint = BlueprintLibrary.get("RedScience"):instantiate()
+    local task = BuildBlueprintTask:new{ blueprint = blueprint }
     local location = task:findLocation(player)
     T.truthy(location, "a spot")
     T.eq(task.reuse and task.reuse[3], lab, "the lab is ours already")
     local corner = { x = math.floor(location.x), y = math.floor(location.y) }
-    T.same({ corner.x + production_block.buildings[3].position.x, corner.y + production_block.buildings[3].position.y },
-      { lab.position.x, lab.position.y }, "the production block's lab on it")
+    T.same({ corner.x + blueprint.buildings[3].position.x, corner.y + blueprint.buildings[3].position.y },
+      { lab.position.x, lab.position.y }, "the blueprint's lab on it")
     T.eq(task:needs{ player = player }.lab, nil, "no lab to make")
     -- the buildings: all but the lab
     player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 },
@@ -152,14 +152,14 @@ T.describe("Building a science production block by our network", function()
           direction = building.direction or defines.direction.north, recipe = building.recipe }
       end
     end
-    T.truthy(inside(lab, placed["inserter"].drop_position), "into the power production block's lab")
+    T.truthy(inside(lab, placed["inserter"].drop_position), "into the power blueprint's lab")
     T.eq(placed["small-electric-pole"].electric_network_id, station_pole.electric_network_id, "wired to the station")
   end)
 
   T.it("finds no spot without a network", function()
     pole.destroy()
-    local production_block = ProductionBlockLibrary.get("RedScience"):instantiate()
-    T.eq(BuildProductionBlockTask:new{ production_block = production_block }:findLocation(player), nil, "no spot")
+    local blueprint = BlueprintLibrary.get("RedScience"):instantiate()
+    T.eq(BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player), nil, "no spot")
   end)
 end)
 
@@ -203,16 +203,16 @@ T.describe("ResearchTask with an assembling machine", function()
   end)
 end)
 
-T.describe("BuildProductionBlockTask with a locked building", function()
+T.describe("BuildBlueprintTask with a locked building", function()
   local player
   T.before_each(function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
     player = Fakes.player{ surface = Lab.surface() }
   end)
-  local function tick(production_block)
+  local function tick(blueprint)
     local machine = GoalMachine:new()
-    local task = BuildProductionBlockTask:new{ production_block = production_block:instantiate() }
+    local task = BuildBlueprintTask:new{ blueprint = blueprint:instantiate() }
     task.location = { x = 0.5, y = 0.5 }
     machine:pushSingle(task)
     task:tick{ player = player, machine = machine }
@@ -222,7 +222,7 @@ T.describe("BuildProductionBlockTask with a locked building", function()
   T.it("researches what unlocks it by its trigger first", function()
     local force = game.forces.player
     T.falsy(force.recipes["small-electric-pole"].enabled, "the pole is locked")
-    local _, top = tick(ProductionBlockLibrary.get("SteamPower"))
+    local _, top = tick(BlueprintLibrary.get("SteamPower"))
     T.eq(getmetatable(top), ResearchTriggerTask, "a trigger research")
     T.truthy(top.tech == "electronics" or top.tech == "steam-power", top.tech)
   end)
@@ -234,7 +234,7 @@ T.describe("BuildProductionBlockTask with a locked building", function()
       saved[name] = force.technologies[name].researched
       force.technologies[name].researched = true
     end
-    local task = tick(ProductionBlockLibrary.get("RedScience")) -- the assembling machine waits for automation
+    local task = tick(BlueprintLibrary.get("RedScience")) -- the assembling machine waits for automation
     T.truthy(task.failed, "given up, not waiting for ever")
     for name, value in pairs(saved) do force.technologies[name].researched = value end
   end)
@@ -253,37 +253,37 @@ T.describe("A second red science machine", function()
   end
 
   T.it("is in the library: red packs into a lab, on our power", function()
-    local data, problem, checks = Blueprint.parse{ name = "RedScience2", blueprint = LIBRARY.blueprints["red-science-south"] }
+    local data, problem, checks = BlueprintString.parse{ name = "RedScience2", blueprint = LIBRARY.blueprints["red-science-south"] }
     T.truthy(data, tostring(problem))
     T.same(checks.errors, {}, "errors")
     T.same(data.packs, { PACK }, "the lab's packs")
     T.truthy(data.powered, "runs on our power")
-    T.truthy(ProductionBlockLibrary.get("RedScience2"), "listed")
+    T.truthy(BlueprintLibrary.get("RedScience2"), "listed")
     restore()
   end)
 
-  T.it("goes on the power production block's lab, south of it, next to the first machine", function()
-    -- the power production block's pole and lab, and the first red machine west of the lab
+  T.it("goes on the power blueprint's lab, south of it, next to the first machine", function()
+    -- the power blueprint's pole and lab, and the first red machine west of the lab
     local station_pole = Lab.entity("small-electric-pole", { 2.5, 2.5 })
     local lab = Lab.entity("lab", { 1.5, 4.5 })
     machine_at({ -2.5, 4.5 })
     Lab.surface().create_entity{ name = "inserter", position = { -0.5, 4.5 }, force = "player", direction = defines.direction.west }
     Lab.entity("small-electric-pole", { -0.5, 3.5 })
-    local production_block = ProductionBlockLibrary.get("RedScience2"):instantiate()
-    local task = BuildProductionBlockTask:new{ production_block = production_block }
+    local blueprint = BlueprintLibrary.get("RedScience2"):instantiate()
+    local task = BuildBlueprintTask:new{ blueprint = blueprint }
     local location = task:findLocation(player)
     T.truthy(location, "a spot")
     T.eq(task.reuse and task.reuse[1], lab, "the lab is ours already")
     local corner = { x = math.floor(location.x), y = math.floor(location.y) }
     local placed = {}
-    for i, building in ipairs(production_block.buildings) do
+    for i, building in ipairs(blueprint.buildings) do
       if i ~= 1 then
         placed[building.type] = Lab.surface().create_entity{ name = building.type, force = "player",
           position = { corner.x + building.position.x, corner.y + building.position.y },
           direction = building.direction or defines.direction.north, recipe = building.recipe }
       end
     end
-    T.truthy(inside(lab, placed["inserter"].drop_position), "into the power production block's lab")
+    T.truthy(inside(lab, placed["inserter"].drop_position), "into the power blueprint's lab")
     T.truthy(inside(placed["assembling-machine-1"], placed["inserter"].pickup_position), "from its machine")
     T.truthy(placed["assembling-machine-1"].position.y > lab.position.y, "south of the lab")
     T.eq(placed["small-electric-pole"].electric_network_id, station_pole.electric_network_id, "wired to the station")
@@ -387,8 +387,8 @@ T.describe("Keeping science machines supplied", function()
   T.it("queues the research after, and the order goes on while the machines hold enough", function()
     local force = game.forces.player
     storage.resource_managers[1].sources = {
-      { production_block = { name = "SteamPower", power = true }, is_valid = function() return true end },
-      { production_block = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
+      { blueprint = { name = "SteamPower", power = true }, is_valid = function() return true end },
+      { blueprint = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
     }
     local order, research = { "IronColumn4" }, { TECH, AFTER }
     local first = BuildOrderTask.step(player, order, {}, research)[1]
@@ -400,14 +400,14 @@ T.describe("Keeping science machines supplied", function()
     restore()
     T.eq(first.tech, TECH, "the machines first")
     T.same(queue, { TECH, AFTER }, "both queued")
-    T.eq(next_step.production_block and next_step.production_block.name, "IronColumn4", "then the order goes on")
+    T.eq(next_step.blueprint and next_step.blueprint.name, "IronColumn4", "then the order goes on")
   end)
 
   T.it("with nothing to build, tops a machine up before it runs low", function()
     game.forces.player.add_research(TECH)
     storage.resource_managers[1].sources = {
-      { production_block = { name = "SteamPower", power = true }, is_valid = function() return true end },
-      { production_block = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
+      { blueprint = { name = "SteamPower", power = true }, is_valid = function() return true end },
+      { blueprint = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
     }
     hold(near, 7); hold(far, 12)
     local order, research = { "IronColumn4" }, { TECH }
@@ -416,7 +416,7 @@ T.describe("Keeping science machines supplied", function()
     hold(near, 12)
     local full = BuildOrderTask.step(player, order, { true }, research)
     restore()
-    T.eq(building.production_block and building.production_block.name, "IronColumn4", "the production block first")
+    T.eq(building.blueprint and building.blueprint.name, "IronColumn4", "the blueprint first")
     T.eq(idle.tech, TECH, "then the machine at 7")
     T.same(full, {}, "nothing due: wait")
   end)

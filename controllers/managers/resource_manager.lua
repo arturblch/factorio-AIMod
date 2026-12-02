@@ -11,16 +11,16 @@ require 'hand_smelt_resource_source'
 
 --[[
   ResourceManager decides where an item comes from:
-   1. a built production block that has the item ready in its output,
+   1. a built blueprint that has the item ready in its output,
    2. the nearest thing on the map that drops it when mined by hand
       (ore, trees, rocks),
    3. hand-crafting,
-   4. a built production block that first needs fuel / time to produce it,
+   4. a built blueprint that first needs fuel / time to produce it,
    5. researching the technology that unlocks its recipe, when research
       triggers do it (make 50 iron plates for pipes),
    6. smelting it by hand.
   5 and 6 not for optional gathers: fetching things early must not start
-  a project. Production blocks are built by the build order only.
+  a project. Blueprints are built by the build order only.
   Natural sources are looked up on demand, so depleted ore and felled trees
   never linger in a list.
 ]]
@@ -29,7 +29,7 @@ function ResourceManager:new (o)
   o = o or {}
   setmetatable(o, self)
   self.__index = self
-  o.sources = {}; -- production block sources, registered when a production block gets built
+  o.sources = {}; -- blueprint sources, registered when a blueprint gets built
   return o
 end
 
@@ -117,9 +117,9 @@ function ResourceManager:find_natural_source(player, type)
   return nil;
 end
 
--- A production block with a building the bot just failed to walk to.
+-- A blueprint with a building the bot just failed to walk to.
 local function out_of_reach(source)
-  for i, building in ipairs(source.production_block and source.production_block.buildings or {}) do
+  for i, building in ipairs(source.blueprint and source.blueprint.buildings or {}) do
     if(building.entity and building.entity.valid and Unreachable.is(building.entity, Unreachable.BUILDING_TICKS)) then
       return true;
     end
@@ -129,23 +129,23 @@ end
 
 -- How much of `type` `source` holds ready, and how far it is from `player`.
 local function ready_count(source, type)
-  if(source.production_block and source.production_block.outputCount) then return source.production_block:outputCount(type); end
+  if(source.blueprint and source.blueprint.outputCount) then return source.blueprint:outputCount(type); end
   return source:has_output(type) and 1 or 0;
 end
 
 local function distance_to(source, player)
-  local entity = source.production_block and source.production_block.entity and source.production_block:entity(1);
+  local entity = source.blueprint and source.blueprint.entity and source.blueprint:entity(1);
   if(not (entity and player)) then return 0; end
   local dx, dy = entity.position.x - player.position.x, entity.position.y - player.position.y;
   return math.sqrt(dx * dx + dy * dy);
 end
 
--- A production block source of `type`: the first registered one; with `ready_only`,
+-- A blueprint source of `type`: the first registered one; with `ready_only`,
 -- one with some of it in its outputs. Given `player` as well, the ready one
 -- is the nearest holding `wanted` or more, else the one holding the most
 -- (with plates left in the furnaces, the first one with a plate
 -- or two had the bot waiting there while other furnaces held hundreds).
-function ResourceManager:production_block_source(type, ready_only, player, wanted)
+function ResourceManager:blueprint_source(type, ready_only, player, wanted)
   local best;
   for i, source in ipairs(self.sources) do
     if(source:is_valid() and source:provides_type(type) and not out_of_reach(source)) then
@@ -173,12 +173,12 @@ function ResourceManager:production_block_source(type, ready_only, player, wante
 end
 
 -- `optional`: only what is there already (no research, no hand smelting).
--- `wanted`: how many more the inventory should get, to pick the production block that
+-- `wanted`: how many more the inventory should get, to pick the blueprint that
 -- has them.
 function ResourceManager:best_resource_source(player, type, optional, wanted)
   local craft_source = CraftResourceSource:new{player=player}
-  local source = self:production_block_source(type, true, player, wanted);
-  -- what the bot can hand-craft comes from a production block only when it holds all
+  local source = self:blueprint_source(type, true, player, wanted);
+  -- what the bot can hand-craft comes from a blueprint only when it holds all
   -- that is lacking, rather than have the bot wait there for the rest
   if(source and player and ready_count(source, type) < (wanted or 1) and craft_source:provides_type(type)) then
     source = nil;
@@ -190,7 +190,7 @@ function ResourceManager:best_resource_source(player, type, optional, wanted)
   if(craft_source:provides_type(type)) then
     return craft_source;
   end
-  source = self:production_block_source(type, false);
+  source = self:blueprint_source(type, false);
   if(source or optional) then
     return source;
   end

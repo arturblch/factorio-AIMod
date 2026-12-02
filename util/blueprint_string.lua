@@ -1,6 +1,6 @@
 --[[
-  Blueprint: a Factorio blueprint string turned into production block data
-  (see controllers/production_blocks/production_block.lua), so production blocks can be drawn in the
+  BlueprintString: a Factorio blueprint string turned into blueprint data
+  (see controllers/blueprints/blueprint.lua), so blueprints can be drawn in the
   game's own editor or taken from anywhere blueprints are shared instead of
   being written out tile by tile. blueprints/library.lua lists the ones the
   bot builds; tools/blueprint.js shows and makes strings outside the game.
@@ -8,7 +8,7 @@
   A string is "0" + base64(zlib(JSON)); helpers.decode_string and
   helpers.json_to_table read it (both work while control.lua loads).
 
-  What the production block data needs and the blueprint doesn't say is worked out
+  What the blueprint data needs and the string doesn't say is worked out
   from prototypes, by following the items:
    - a drill mines `resource` from its mining area (those tiles must be
      that ore, and only that, see 1.6) and drops it on whatever is at its
@@ -25,30 +25,30 @@
      gets, and an inserter can pass them on to the next lab;
    - outputs, where the bot takes the product: a furnace result or an
      assembling machine's products no inserter takes away, a chest that gets
-     something, or the fuel slots of drills fed coal by the production block (keeping
+     something, or the fuel slots of drills fed coal by the blueprint (keeping
      a few);
    - inputs: every burner the bot keeps fueled, i.e. that gets no fuel
-     from the production block; of those that do, the first gets fuel to start with.
+     from the blueprint; of those that do, the first gets fuel to start with.
      And the ingredients of an assembling machine that no inserter brings
      (slot "input"): the bot carries them. And a chest that nothing fills
      but an inserter takes from (slot "chest"): the bot keeps it filled,
      and what it holds goes on from there like any other item. It holds
      what the assembling machines its inserters feed take and no building
-     of the production block makes (the plates of a mall), else fuel - the coal of a
+     of the blueprint makes (the plates of a mall), else fuel - the coal of a
      smelting line, onto the belt the furnaces take from. A fuel chest's
      `burns` are the burners fed with fuel (no start fuel then: the chest
      starts them).
-  It also checks the layout (Blueprint.parse's third result): errors make
-  a blueprint useless as a production block, warnings point at a weak layout.
+  It also checks the layout (BlueprintString.parse's third result): errors make
+  a blueprint useless as a blueprint, warnings point at a weak layout.
 ]]
-Blueprint = {};
+BlueprintString = {};
 
 local FUEL = "coal";
 local KEEP_FUEL = 5; -- what fuel outputs leave in a drill fed by another
 local BELTS = {["transport-belt"] = true, ["underground-belt"] = true, ["splitter"] = true};
 
 -- The blueprint table inside `text`, or nil and why not.
-function Blueprint.decode(text)
+function BlueprintString.decode(text)
   text = (text or ""):gsub("%s", "");
   if(text:sub(1, 1) ~= "0") then
     return nil, "not a blueprint string (they start with 0)";
@@ -82,7 +82,7 @@ local function size(prototype, direction)
 end
 
 -- Tiles x0..x1, y0..y1 an entity at `position` covers.
-function Blueprint.footprint(prototype, position, direction)
+function BlueprintString.footprint(prototype, position, direction)
   local w, h = size(prototype, direction);
   local x0 = math.floor(position.x - w / 2 + 0.5);
   local y0 = math.floor(position.y - h / 2 + 0.5);
@@ -206,23 +206,23 @@ local function names(set)
 end
 
 --[[
-  Production block data from `spec`:
-   - name: string; the production block's name
+  Blueprint data from `spec`:
+   - name: string; the blueprint's name
    - blueprint: string; a blueprint string
    - resource: string; what the drills mine (iron-ore, coal, stone, ...), or
-     "water" for a power production block: an offshore pump (geometry tiles it needs
+     "water" for a power blueprint: an offshore pump (geometry tiles it needs
      water on are marked `tile = "water"`, its own `shore = true`), boilers
      the bot fuels, generators and consumers on poles. It makes no items
-     (`power = true`, no outputs). None for a production block without drills.
+     (`power = true`, no outputs). None for a blueprint without drills.
    - product: string; (optional) checked to be among the outputs
-  A production block with buildings that run on electricity and no generator of its
+  A blueprint with buildings that run on electricity and no generator of its
   own takes power from ours (`powered = true`): its poles must reach them.
   The science packs its labs get are `packs` (a list of names).
-  Returns the data for ProductionBlock:new and the checks {errors=, warnings=,
+  Returns the data for Blueprint:new and the checks {errors=, warnings=,
   flows=} (lists of strings), or nil and why not.
 ]]
-function Blueprint.parse(spec)
-  local blueprint, problem = Blueprint.decode(spec.blueprint);
+function BlueprintString.parse(spec)
+  local blueprint, problem = BlueprintString.decode(spec.blueprint);
   if(not blueprint) then
     return nil, problem;
   end
@@ -252,7 +252,7 @@ function Blueprint.parse(spec)
                   direction=entity.direction or defines.direction.north, belt_end=entity.type,
                   recipe=prototype.type == "assembling-machine" and entity.recipe or nil,
                   bar=prototype.type == "container" and entity.bar or nil};
-    part.tiles = Blueprint.footprint(prototype, part.position, part.direction);
+    part.tiles = BlueprintString.footprint(prototype, part.position, part.direction);
     if(part.kind == "mining-drill") then
       part.mines = mining_area(prototype, part.position);
     elseif(part.kind == "offshore-pump") then
@@ -401,9 +401,9 @@ function Blueprint.parse(spec)
 
   for i, part in ipairs(parts) do
     if(part.kind == "mining-drill" and power) then
-      errors[#errors + 1] = label(i) .. ": a power production block mines nothing";
+      errors[#errors + 1] = label(i) .. ": a power blueprint mines nothing";
     elseif(part.kind == "mining-drill" and not ore) then
-      errors[#errors + 1] = label(i) .. ": a drill, but the production block names no resource to mine";
+      errors[#errors + 1] = label(i) .. ": a drill, but the blueprint names no resource to mine";
     elseif(part.kind == "assembling-machine" and not recipe_items(part.recipe)) then
       errors[#errors + 1] = label(i) .. " has no recipe to make";
     elseif(part.kind == "mining-drill") then
@@ -548,7 +548,7 @@ function Blueprint.parse(spec)
   end
 
   local inputs = {};
-  local burns = {}; -- the burners fed fuel by the production block, for a fuel chest
+  local burns = {}; -- the burners fed fuel by the blueprint, for a fuel chest
   for i, part in ipairs(parts) do
     if(fed[i]) then burns[#burns + 1] = i; end
   end
@@ -570,7 +570,7 @@ function Blueprint.parse(spec)
         -- moves: the chest can't start it
         inputs[#inputs + 1] = {building=i, type=FUEL, slot="fuel", ongoing=false};
       elseif(not started) then
-        -- the production block fuels the others from it once it runs
+        -- the blueprint fuels the others from it once it runs
         started = true;
         inputs[#inputs + 1] = {building=i, type=FUEL, slot="fuel", ongoing=false};
       end
@@ -615,10 +615,10 @@ function Blueprint.parse(spec)
     -- water in, power out: a pump, something that makes power; and in
     -- either kind, poles reaching every generator and consumer
     if(power and not kinds["offshore-pump"]) then
-      errors[#errors + 1] = "a power production block needs an offshore pump";
+      errors[#errors + 1] = "a power blueprint needs an offshore pump";
     end
     if(power and not kinds["generator"]) then
-      errors[#errors + 1] = "a power production block needs a generator (a steam engine)";
+      errors[#errors + 1] = "a power blueprint needs a generator (a steam engine)";
     end
     for i, part in ipairs(parts) do
       if(on_network(part.prototype)) then
@@ -653,4 +653,4 @@ function Blueprint.parse(spec)
           label=blueprint.label}, nil, {errors=errors, warnings=warnings, flows=flows};
 end
 
-return Blueprint;
+return BlueprintString;

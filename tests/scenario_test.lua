@@ -121,8 +121,8 @@ local function blueprint_summary()
   local counts, parts = {}, {}
   local manager = storage.resource_managers and storage.resource_managers[1]
   for _, source in ipairs(manager and manager.sources or {}) do
-    if source.production_block then
-      local name = source.production_block.name .. (source:is_valid() and "" or "(broken)")
+    if source.blueprint then
+      local name = source.blueprint.name .. (source:is_valid() and "" or "(broken)")
       counts[name] = (counts[name] or 0) + 1
     end
   end
@@ -309,7 +309,7 @@ script.on_event(defines.events.on_tick, function(event)
   local manager = storage.resource_managers and storage.resource_managers[1]
   for i = (t.sources_seen or 0) + 1, manager and #manager.sources or 0 do
     local source = manager.sources[i]
-    if source.production_block then log("[test] t=" .. event.tick .. " blueprint " .. source.production_block.name) end
+    if source.blueprint then log("[test] t=" .. event.tick .. " blueprint " .. source.blueprint.name) end
     t.sources_seen = i
   end
 

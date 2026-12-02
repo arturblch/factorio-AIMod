@@ -1,17 +1,17 @@
-require 'util/blueprint'
+require 'util/blueprint_string'
 
 --[[
-  ProductionBlockPlan: draws a production block where it is going to stand, so a player can see
-  what the bot is about to build. BuildProductionBlockTask draws it once it has picked
-  the spot and removes it when the production block stands or the spot is given up;
+  BlueprintPlan: draws a blueprint where it is going to stand, so a player can see
+  what the bot is about to build. BuildBlueprintTask draws it once it has picked
+  the spot and removes it when the blueprint stands or the spot is given up;
   /aimod-plan draws one for a minute (control.lua).
 
   On the ground: the ore tiles the drills need, in the ore's map colour;
   over them each building as a translucent box with its icon, a line for the
-  way drills and inserters face, an outline round the production block and its name.
+  way drills and inserters face, an outline round the blueprint and its name.
   Only rendering objects: nothing on the map changes.
 ]]
-ProductionBlockPlan = {};
+BlueprintPlan = {};
 
 local BUILDING_COLOR = {r=0.3, g=0.8, b=1, a=0.3};
 local OUTLINE_COLOR = {r=0.3, g=0.8, b=1, a=0.9};
@@ -39,9 +39,9 @@ local function facing(direction)
   return x, y;
 end
 
--- Draws `production block` with its tile (0, 0) at `location` on `surface`. Returns the
+-- Draws `blueprint` with its tile (0, 0) at `location` on `surface`. Returns the
 -- rendering objects; `time_to_live` (ticks, optional) removes them by itself.
-function ProductionBlockPlan.draw(production_block, location, surface, time_to_live)
+function BlueprintPlan.draw(blueprint, location, surface, time_to_live)
   local corner = {x=math.floor(location.x), y=math.floor(location.y)};
   local objects = {};
   local function add(object) objects[#objects + 1] = object; end
@@ -52,7 +52,7 @@ function ProductionBlockPlan.draw(production_block, location, surface, time_to_l
   end
 
   local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge;
-  for i, tile in ipairs(production_block.geometry) do
+  for i, tile in ipairs(blueprint.geometry) do
     local x, y = corner.x + tile.position.x, corner.y + tile.position.y;
     x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x + 1), math.max(y1, y + 1);
     if(tile.resource) then
@@ -60,10 +60,10 @@ function ProductionBlockPlan.draw(production_block, location, surface, time_to_l
         left_top={x, y}, right_bottom={x + 1, y + 1}}));
     end
   end
-  for i, building in ipairs(production_block.buildings) do
+  for i, building in ipairs(blueprint.buildings) do
     local prototype = prototypes.entity[building.type];
     local center = {x=corner.x + building.position.x, y=corner.y + building.position.y};
-    local tiles = Blueprint.footprint(prototype, center, building.direction or defines.direction.north);
+    local tiles = BlueprintString.footprint(prototype, center, building.direction or defines.direction.north);
     add(rendering.draw_rectangle(with{color=BUILDING_COLOR, filled=true,
       left_top={tiles.x0 + 0.05, tiles.y0 + 0.05}, right_bottom={tiles.x1 + 0.95, tiles.y1 + 0.95}}));
     add(rendering.draw_sprite(with{sprite="entity/" .. building.type, target=center, x_scale=0.6, y_scale=0.6}));
@@ -75,12 +75,12 @@ function ProductionBlockPlan.draw(production_block, location, surface, time_to_l
   end
   add(rendering.draw_rectangle(with{color=OUTLINE_COLOR, width=2, filled=false,
     left_top={x0, y0}, right_bottom={x1, y1}}));
-  add(rendering.draw_text(with{text=production_block.name, color=OUTLINE_COLOR, target={x=(x0 + x1) / 2, y=y0 - 0.8},
+  add(rendering.draw_text(with{text=blueprint.name, color=OUTLINE_COLOR, target={x=(x0 + x1) / 2, y=y0 - 0.8},
     alignment="center", scale=1.2}));
   return objects;
 end
 
-function ProductionBlockPlan.clear(objects)
+function BlueprintPlan.clear(objects)
   for i, object in ipairs(objects or {}) do
     if(object.valid) then
       object.destroy();
@@ -88,4 +88,4 @@ function ProductionBlockPlan.clear(objects)
   end
 end
 
-return ProductionBlockPlan;
+return BlueprintPlan;

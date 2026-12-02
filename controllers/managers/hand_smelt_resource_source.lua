@@ -5,9 +5,9 @@ require 'controllers/tasks/hand_smelt_task'
 --[[
   HandSmeltResourceSource
   ResourceManager's very last resort: nothing gives the item and no
-  production block can be built for it, but a stone furnace makes it from ore the bot
-  can mine by hand. Happens when the only production block making iron plates ran out
-  of ore while a production block of iron is being built: the plates for it would
+  blueprint can be built for it, but a stone furnace makes it from ore the bot
+  can mine by hand. Happens when the only blueprint making iron plates ran out
+  of ore while a blueprint of iron is being built: the plates for it would
   otherwise come from nowhere. gather smelts them by hand (HandSmeltTask).
    - item: string; the product
 ]]

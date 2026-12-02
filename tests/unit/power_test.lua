@@ -4,7 +4,7 @@ local Lab = require 'tests/lib/lab'
 local LIBRARY = require 'blueprints/library'
 
 local function steam_power()
-  return Blueprint.parse{ name = "SteamPower", blueprint = LIBRARY.blueprints["steam-power"], resource = "water" }
+  return BlueprintString.parse{ name = "SteamPower", blueprint = LIBRARY.blueprints["steam-power"], resource = "water" }
 end
 
 -- A lake at x 10..20, y -10..10, land elsewhere.
@@ -16,11 +16,11 @@ local function lake()
   Lab.surface().set_tiles(tiles)
 end
 
--- The production block's buildings placed at `location` the way BuildProductionBlockTask does.
-local function place(production_block, location)
+-- The blueprint's buildings placed at `location` the way BuildBlueprintTask does.
+local function place(blueprint, location)
   local corner = { x = math.floor(location.x), y = math.floor(location.y) }
   local placed = {}
-  for i, building in ipairs(production_block.buildings) do
+  for i, building in ipairs(blueprint.buildings) do
     local entity = Lab.surface().create_entity{ name = building.type, force = game.forces.player,
       position = { corner.x + building.position.x, corner.y + building.position.y },
       direction = building.direction or defines.direction.north }
@@ -38,13 +38,13 @@ local function neighbour_names(entity)
   return names
 end
 
-T.describe("A power production block from a blueprint", function()
+T.describe("A power blueprint from a blueprint", function()
   T.it("needs water in front of its pump, fuels the boiler and makes no items", function()
     local data, problem, checks = steam_power()
     T.truthy(data, tostring(problem))
     T.same(checks.errors, {}, "errors")
     T.same(checks.warnings, {}, "warnings")
-    T.truthy(data.power, "a power production block")
+    T.truthy(data.power, "a power blueprint")
     T.same(data.outputs, {}, "no outputs")
     T.same(data.inputs, { { building = 1, type = "coal", slot = "fuel", ongoing = true } }, "the boiler's coal")
     local water, shore = 0, 0
@@ -67,11 +67,11 @@ T.describe("Building power by the water", function()
   end)
 
   T.it("finds a spot on the shore, and the game connects pump, boiler and engine", function()
-    local production_block = ProductionBlockLibrary.get("SteamPower"):instantiate()
-    local location = BuildProductionBlockTask:new{ production_block = production_block }:findLocation(player)
+    local blueprint = BlueprintLibrary.get("SteamPower"):instantiate()
+    local location = BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player)
     T.truthy(location, "a spot")
-    local placed = place(production_block, location)
-    for _, building in ipairs(production_block.buildings) do T.truthy(building.entity, building.type .. " placed") end
+    local placed = place(blueprint, location)
+    for _, building in ipairs(blueprint.buildings) do T.truthy(building.entity, building.type .. " placed") end
     T.truthy(neighbour_names(placed["offshore-pump"])["boiler"], "pump -> boiler")
     T.truthy(neighbour_names(placed["boiler"])["steam-engine"], "boiler -> engine")
     local id = placed["small-electric-pole"].electric_network_id

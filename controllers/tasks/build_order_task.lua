@@ -4,11 +4,11 @@ require 'util/logger'
 require 'util/inventories'
 require 'util/pickup'
 require 'controllers/tasks/fuel_building_task'
-require 'controllers/tasks/collect_production_block_output_task'
+require 'controllers/tasks/collect_blueprint_output_task'
 require 'controllers/tasks/gatherResourcesTask'
-require 'controllers/tasks/build_production_block_task'
+require 'controllers/tasks/build_blueprint_task'
 require 'controllers/tasks/research_task'
-require 'controllers/production_blocks/library'
+require 'controllers/blueprints/library'
 require 'controllers/rules'
 require 'controllers/milestone'
 
@@ -19,8 +19,8 @@ require 'controllers/milestone'
   blueprints need upkeep for as long as the game goes on. The upkeep and the
   behaviour around it are the rules' (controllers/rules/); the order holds
   only the chain. Each time it is on top it pushes one step:
-   - Upkeep first (the "upkeep" rules): burner production blocks stop within minutes
-     otherwise. Plates and stone wait in their production blocks until something takes
+   - Upkeep first (the "upkeep" rules): burner blueprints stop within minutes
+     otherwise. Plates and stone wait in their blueprints until something takes
      them.
    - Then the next step of the order (BuildOrderTask.step, the "step" rules).
      Once the order is through and the research done, only the upkeep is left.
@@ -70,12 +70,12 @@ function BuildOrderTask:toString()
   return "BuildOrderTask - " .. self.order;
 end
 
-local function production_blocks(player)
+local function blueprints(player)
   local manager = storage.resource_managers[player.index];
   local result = {};
   for i, source in ipairs(manager and manager.sources or {}) do
-    if(source.production_block and source:is_valid()) then
-      result[#result + 1] = source.production_block;
+    if(source.blueprint and source:is_valid()) then
+      result[#result + 1] = source.blueprint;
     end
   end
   return result;
@@ -86,7 +86,7 @@ function BuildOrderTask.upkeep(player)
   return Rules.run("upkeep", {player=player});
 end
 
--- Whether building a production block, or a research ("research <tech>"), was given up on.
+-- Whether building a blueprint, or a research ("research <tech>"), was given up on.
 local function given_up(player, name)
   for i, failed in ipairs(storage.failed_goals and storage.failed_goals[player.index] or {}) do
     if(failed == name) then return true; end
@@ -94,11 +94,11 @@ local function given_up(player, name)
   return false;
 end
 
--- Whether every building of `production block` can be crafted now (an assembling
+-- Whether every building of `blueprint` can be crafted now (an assembling
 -- machine waits for automation) and its machines' recipes are unlocked (green
 -- science waits for its research).
-local function can_make(player, production_block)
-  for i, building in ipairs(production_block.buildings) do
+local function can_make(player, blueprint)
+  for i, building in ipairs(blueprint.buildings) do
     local recipe = player.force.recipes[building.type];
     if(not (recipe and recipe.enabled)) then
       return false;
@@ -150,7 +150,7 @@ function BuildOrderTask.next_research(player, goals)
 end
 
 -- The index in `order` of the first entry to start now: not in `taken`
--- ({index = true}) and of a production block `usable(name)` allows. Nil when none is.
+-- ({index = true}) and of a blueprint `usable(name)` allows. Nil when none is.
 function BuildOrderTask.next(order, taken, usable)
   for i, name in ipairs(order) do
     if(not taken[i] and usable(name)) then
@@ -168,28 +168,28 @@ end
   are on are asked in turn:
    - The next research first (once power stands and while something is due:
      a lab lacking packs, a science machine running low, see ResearchTask),
-     unless a production block of the order that can be built now makes a pack of it no
-     production block of ours makes yet: then the order goes on up to it, so that the
+     unless a blueprint of the order that can be built now makes a pack of it no
+     blueprint of ours makes yet: then the order goes on up to it, so that the
      packs come from machines and not from the hand-craft queue.
    - Else the first entry not started whose buildings can be had: one that
-     waits for a research (a science production block before automation) is passed
-     over until it can be built. A production block given up on is passed over for good.
+     waits for a research (a science blueprint before automation) is passed
+     over until it can be built. A blueprint given up on is passed over for good.
    - With nothing to build, the science machines are topped up before one of
      them runs low.
 ]]
 function BuildOrderTask.step(player, order, taken, goals)
   local powered, making = false, {};
-  for i, production_block in ipairs(production_blocks(player)) do
-    powered = powered or production_block.power == true;
-    for j, pack in ipairs(production_block.packs or {}) do
+  for i, blueprint in ipairs(blueprints(player)) do
+    powered = powered or blueprint.power == true;
+    for j, pack in ipairs(blueprint.packs or {}) do
       making[pack] = true;
     end
   end
   local function usable(name)
-    local production_block = ProductionBlockLibrary.get(name);
-    -- a power production block's buildings wait for triggers only, which
-    -- BuildProductionBlockTask researches itself
-    return production_block ~= nil and not given_up(player, name) and (production_block.power == true or can_make(player, production_block));
+    local blueprint = BlueprintLibrary.get(name);
+    -- a power blueprint's buildings wait for triggers only, which
+    -- BuildBlueprintTask researches itself
+    return blueprint ~= nil and not given_up(player, name) and (blueprint.power == true or can_make(player, blueprint));
   end
   local left = false;
   for i, name in ipairs(order) do
@@ -205,8 +205,8 @@ function BuildOrderTask.step(player, order, taken, goals)
     for i, ingredient in ipairs(player.force.technologies[research].research_unit_ingredients) do
       takes[ingredient.name] = true;
     end
-    local coming = Rules.on(player, "research_after_block") and BuildOrderTask.next(order, taken, function(name)
-      for j, pack in ipairs(usable(name) and ProductionBlockLibrary.get(name).packs or {}) do
+    local coming = Rules.on(player, "research_after_blueprint") and BuildOrderTask.next(order, taken, function(name)
+      for j, pack in ipairs(usable(name) and BlueprintLibrary.get(name).packs or {}) do
         if(takes[pack] and not making[pack]) then return true; end
       end
       return false;

@@ -8,7 +8,7 @@ require 'controllers/rules/rule'
   fetched first. A round is due below `low`; every burner below `below` gets up
   to `amount` (a burner drill burns 2.25 coal a minute). Unless the inventory
   holds that much already, the bot first takes all the coal waiting in our
-  production blocks (nearest first), gathers what is still missing, then goes
+  blueprints (nearest first), gathers what is still missing, then goes
   from burner to burner, always to the nearest one left. The rest of the coal
   stays in the inventory for the next round, which then needs no trip to the
   coal at all. Applies while a burner stands.
@@ -27,14 +27,14 @@ function Refuel:run(context)
   local player = context.player;
   local fuel = Refuel.FUEL;
   local burners, supply = {}, Inventories.total_craftable_count(player, fuel);
-  for i, production_block in ipairs(Rule.production_blocks(player)) do
-    supply = supply + production_block:outputCount(fuel);
-    for j, input in ipairs(production_block.inputs) do
-      local entity = production_block:entity(input.building);
+  for i, blueprint in ipairs(Rule.blueprints(player)) do
+    supply = supply + blueprint:outputCount(fuel);
+    for j, input in ipairs(blueprint.inputs) do
+      local entity = blueprint:entity(input.building);
       local inventory = entity and input.slot == "fuel" and input.type == fuel and input.ongoing ~= false and
         entity.get_fuel_inventory();
       if(inventory) then
-        burners[#burners + 1] = {building=production_block.buildings[input.building], position=entity.position,
+        burners[#burners + 1] = {building=blueprint.buildings[input.building], position=entity.position,
           count=inventory.get_item_count(fuel)};
       end
     end
@@ -67,18 +67,18 @@ function Refuel:run(context)
   wanted = math.min(wanted, math.max(have + Inventories.spare_room(player, fuel, Pickup.FREE_SLOTS), level.amount));
   if(have < wanted) then
     local sources = {};
-    for i, production_block in ipairs(Rule.production_blocks(player)) do
-      local outputs = production_block:outputsForProduct(fuel);
-      if(production_block:outputCount(fuel) > 0) then
-        sources[#sources + 1] = {production_block=production_block, position=outputs[1].entity.position};
+    for i, blueprint in ipairs(Rule.blueprints(player)) do
+      local outputs = blueprint:outputsForProduct(fuel);
+      if(blueprint:outputCount(fuel) > 0) then
+        sources[#sources + 1] = {blueprint=blueprint, position=outputs[1].entity.position};
       end
     end
     table.sort(sources, function(a, b) return util.distance(at, a.position) < util.distance(at, b.position); end);
     for i, source in ipairs(sources) do
-      tasks[#tasks + 1] = CollectProductionBlockOutputTask:new{production_block=source.production_block, type=fuel, qty=wanted, all=true};
+      tasks[#tasks + 1] = CollectBlueprintOutputTask:new{blueprint=source.blueprint, type=fuel, qty=wanted, all=true};
       at = source.position;
     end
-    -- what the coal production blocks didn't have
+    -- what the coal blueprints didn't have
     tasks[#tasks + 1] = GatherResourceTask:new{type=fuel, qty=wanted};
   end
   while(#stops > 0) do
