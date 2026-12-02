@@ -1,6 +1,6 @@
 --[[
   The build order of each speedrun plan: a chain of the solver's milestones
-  (blueprints/milestones.lua), each with the blueprints built on the way to it,
+  (blueprints/milestones.lua), each with the production blocks built on the way to it,
   {<plan> = {{milestone=<technology>, build={<blueprint name>, ...}}, ...}}.
   "replay", the default, follows the plan factorio_solver (the neighbouring
   project) found for a speedrun replay's blocks (STAGES.md). The mod takes only
