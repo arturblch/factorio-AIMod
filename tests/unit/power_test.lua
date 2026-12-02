@@ -4,7 +4,7 @@ local Lab = require 'tests/lib/lab'
 local LIBRARY = require 'blueprints/library'
 
 local function steam_power()
-  return Blueprint.module{ name = "SteamPower", blueprint = LIBRARY.blueprints["steam-power"], resource = "water" }
+  return BlueprintString.parse{ name = "SteamPower", blueprint = LIBRARY.blueprints["steam-power"], resource = "water" }
 end
 
 -- A lake at x 10..20, y -10..10, land elsewhere.
@@ -16,11 +16,11 @@ local function lake()
   Lab.surface().set_tiles(tiles)
 end
 
--- The module's buildings placed at `location` the way BuildModuleTask does.
-local function place(module, location)
+-- The blueprint's buildings placed at `location` the way BuildBlueprintTask does.
+local function place(blueprint, location)
   local corner = { x = math.floor(location.x), y = math.floor(location.y) }
   local placed = {}
-  for i, building in ipairs(module.buildings) do
+  for i, building in ipairs(blueprint.buildings) do
     local entity = Lab.surface().create_entity{ name = building.type, force = game.forces.player,
       position = { corner.x + building.position.x, corner.y + building.position.y },
       direction = building.direction or defines.direction.north }
@@ -38,13 +38,13 @@ local function neighbour_names(entity)
   return names
 end
 
-T.describe("A power module from a blueprint", function()
+T.describe("A power blueprint from a blueprint", function()
   T.it("needs water in front of its pump, fuels the boiler and makes no items", function()
     local data, problem, checks = steam_power()
     T.truthy(data, tostring(problem))
     T.same(checks.errors, {}, "errors")
     T.same(checks.warnings, {}, "warnings")
-    T.truthy(data.power, "a power module")
+    T.truthy(data.power, "a power blueprint")
     T.same(data.outputs, {}, "no outputs")
     T.same(data.inputs, { { building = 1, type = "coal", slot = "fuel", ongoing = true } }, "the boiler's coal")
     local water, shore = 0, 0
@@ -54,15 +54,6 @@ T.describe("A power module from a blueprint", function()
     end
     T.truthy(water >= 1, "water tiles: " .. water)
     T.truthy(shore >= 1, "the pump's tiles: " .. shore)
-  end)
-
-  T.it("isn't a producer of anything", function()
-    T.eq(ModuleLibrary.get("SteamPower").power, true, "in the library")
-    for _, item in ipairs({ "iron-plate", "coal", "copper-plate" }) do
-      for _, module in ipairs(ModuleLibrary.producers(item)) do
-        T.falsy(module.power, item)
-      end
-    end
   end)
 end)
 
@@ -76,33 +67,17 @@ T.describe("Building power by the water", function()
   end)
 
   T.it("finds a spot on the shore, and the game connects pump, boiler and engine", function()
-    local module = ModuleLibrary.get("SteamPower"):instantiate()
-    local location = BuildModuleTask:new{ module = module }:findLocation(player)
+    local blueprint = BlueprintLibrary.get("SteamPower"):instantiate()
+    local location = BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player)
     T.truthy(location, "a spot")
-    local placed = place(module, location)
-    for _, building in ipairs(module.buildings) do T.truthy(building.entity, building.type .. " placed") end
+    local placed = place(blueprint, location)
+    for _, building in ipairs(blueprint.buildings) do T.truthy(building.entity, building.type .. " placed") end
     T.truthy(neighbour_names(placed["offshore-pump"])["boiler"], "pump -> boiler")
     T.truthy(neighbour_names(placed["boiler"])["steam-engine"], "boiler -> engine")
     local id = placed["small-electric-pole"].electric_network_id
     T.truthy(id, "a network")
     T.eq(placed["steam-engine"].electric_network_id, id, "the engine on it")
     T.eq(placed["lab"].electric_network_id, id, "the lab on it")
-  end)
-
-  T.it("reports the network and the boiler", function()
-    local module = ModuleLibrary.get("SteamPower"):instantiate()
-    place(module, BuildModuleTask:new{ module = module }:findLocation(player))
-    local text = table.concat(Power.lines(player), "\n")
-    T.truthy(text:find("0 kW used of 900 kW"), text)
-    T.truthy(text:find("steam%-engine 1"), text)
-    T.truthy(text:find("lab 1"), text)
-    T.truthy(text:find("boilers: 1"), text)
-    T.truthy(Power.summary(player):find("^power: 1 networks"), Power.summary(player))
-    T.eq(module:fuelUse("coal"), 0, "no coal while nothing draws power")
-  end)
-
-  T.it("says when there is no network", function()
-    T.same(Power.lines(player), { "no electric network yet" }, "lines")
   end)
 end)
 
@@ -155,39 +130,5 @@ T.describe("ResearchTask", function()
     local top = Fakes.goals(machine)[1]
     T.same({ getmetatable(top) == GatherResourceTask, top.type, top.qty }, { true, "automation-science-pack", 10 }, "a batch")
     restore()
-  end)
-end)
-
-T.describe("GrowthTask and electricity", function()
-  local player
-  T.before_each(function()
-    Lab.reset()
-    storage.resource_managers[1] = ResourceManager:new()
-    player = Fakes.player{ surface = Lab.surface() }
-  end)
-  local function built(count)
-    for i = 1, count do
-      local x = (i - 1) * 6
-      Lab.patch("iron-ore", x, 0, x + 1, 1)
-      local module = BurnerToFurnaceModule:instantiate()
-      for _, building in ipairs(module.buildings) do
-        building.entity = Lab.entity(building.type, { x + building.position.x, building.position.y })
-      end
-      storage.resource_managers[1]:register_source(ModuleResourceSource:new{ module = module })
-    end
-  end
-
-  T.it("builds power once the burner base has enough modules", function()
-    built(GrowthTask.ELECTRICITY_AFTER - 1)
-    T.eq(GrowthTask.electricity(player), nil, "not yet")
-    built(1)
-    local tasks = GrowthTask.electricity(player)
-    T.truthy(tasks and getmetatable(tasks[1]) == BuildModuleTask and tasks[1].module.name == "SteamPower", "power")
-  end)
-
-  T.it("leaves power alone once it gave up on it", function()
-    built(GrowthTask.ELECTRICITY_AFTER)
-    storage.failed_goals = { [1] = { "SteamPower" } }
-    T.eq(GrowthTask.electricity(player), nil, "given up")
   end)
 end)

@@ -1,0 +1,85 @@
+--[[
+  Rules: how the bot behaves while it plays the build order: carrying, fuelling,
+  what to make by hand. Each is a named decision of its own, a Rule in
+  controllers/rules/ (see rule.lua for what one says), that knows when it
+  applies: what depends on what stands is asked of the game state (`when`), so
+  a rule drops out when what it served is gone: the refuel rounds when no
+  burner is left, to be followed by one that watches the power once electric
+  drills stand (not in the mod yet). How a task gets its job done (walking,
+  making room, retrying a building elsewhere) is not a rule.
+
+  This file lists them: the "upkeep" and "step" rules are asked by
+  MilestoneGoalTask in the order of the list, the first tasks win.
+  A rule is on when it applies and is not in storage.rules_off[player.index].
+]]
+require 'controllers/rules/rule'
+require 'controllers/rules/refuel'
+require 'controllers/rules/refuel_little_by_hand'
+require 'controllers/rules/empty_coal'
+require 'controllers/rules/wire_poles'
+require 'controllers/rules/research'
+require 'controllers/rules/research_after_blueprint'
+require 'controllers/rules/build_next'
+require 'controllers/rules/research_topup'
+require 'controllers/rules/feed_assemblers'
+require 'controllers/rules/start_fuel'
+require 'controllers/rules/build_beside_own'
+require 'controllers/rules/pickup'
+require 'controllers/rules/wait_fetch'
+require 'controllers/rules/wait_mine'
+require 'controllers/rules/hand_smelt'
+
+Rules = {};
+
+Rules.LIST = {
+  -- upkeep, first each time the order is on top
+  Refuel, RefuelLittleByHand, EmptyCoal, WirePoles,
+  -- the step of the order, once no upkeep is due
+  Research, ResearchAfterBlueprint, BuildNext, ResearchTopup, FeedAssemblers,
+  -- building a blueprint
+  StartFuel, BuildBesideOwn,
+  -- getting items
+  PickupRule, WaitFetch, WaitMine, HandSmelt,
+};
+
+local by_name = {};
+for i, rule in ipairs(Rules.LIST) do by_name[rule.name] = rule; end
+
+-- The rule called `name`, or nil.
+function Rules.get(name)
+  return by_name[name];
+end
+
+-- Whether the rule `name` is on for `player`.
+function Rules.on(player, name)
+  local off = storage.rules_off and storage.rules_off[player.index];
+  if(off and off[name]) then
+    return false;
+  end
+  local rule = by_name[name];
+  return rule ~= nil and rule:applies(player);
+end
+
+-- Turns the rules of `names` off for `player`.
+function Rules.switch_off(player, names)
+  storage.rules_off = storage.rules_off or {};
+  local off = {};
+  for i, name in ipairs(names) do
+    assert(by_name[name], "no rule " .. name);
+    off[name] = true;
+  end
+  storage.rules_off[player.index] = off;
+end
+
+-- Asks the rules of `kind` that are on, in order: the first tasks, or nil.
+function Rules.run(kind, context)
+  for i, rule in ipairs(Rules.LIST) do
+    if(rule.kind == kind and Rules.on(context.player, rule.name)) then
+      local tasks = rule:run(context);
+      if(tasks) then
+        return tasks;
+      end
+    end
+  end
+  return nil;
+end

@@ -1,8 +1,5 @@
 # packaged mod builds
 *.zip
 
-# local working notes for PR descriptions
-PR_NOTES.md
-
-# shared development plan, statuses kept in one place across branches
-PLAN.md
+# results of local runs (tools/run-orders.sh)
+.claude/runs/

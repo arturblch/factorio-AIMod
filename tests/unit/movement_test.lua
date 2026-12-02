@@ -70,6 +70,22 @@ T.describe("MoveToPointTask", function()
     T.falsy(task.stuck, "gave up")
   end)
 
+  T.it("asks only for a route within reach when walking next to an entity", function()
+    local surface = Fakes.pathfinding_surface(7)
+    local player = Fakes.player{ surface = surface, can_reach = function() return false end }
+    player.reach_distance = 10
+    local furnace = { valid = true, name = "stone-furnace", position = { x = 20, y = 0 },
+                      prototype = prototypes.entity["stone-furnace"] }
+    local near = MoveToPointTask.next_to(furnace)
+    pretend_stuck(near, player)
+    near:checkProgress(player)
+    local mine = walk_to(20, 0, { entity = furnace, reach = true })
+    pretend_stuck(mine, player)
+    mine:checkProgress(player)
+    T.eq(surface.requests[1].radius, 6, "next to it: anywhere within reach")
+    T.near(surface.requests[2].radius, 2.2, 0.05, "a plain reach move: next to it")
+  end)
+
   T.it("asks the pathfinder when walking doesn't bring it closer", function()
     local surface = Fakes.pathfinding_surface(7)
     local player = Fakes.player{ surface = surface, position = { x = -30, y = 0 } }
@@ -187,21 +203,5 @@ T.describe("Unreachable", function()
     Unreachable.mark(rock)
     rock.valid = false
     T.falsy(Unreachable.is(rock), "invalid")
-  end)
-end)
-
-T.describe("Fringe (pathfinding queue)", function()
-  local function path(total, heuristic, name) return { name = name, score = { total = total, heuristic = heuristic } } end
-
-  T.it("pops the cheapest path first", function()
-    local fringe = Fringe:new()
-    fringe:add(path(5, 5, "ten"))
-    fringe:add(path(1, 1, "two"))
-    fringe:add(path(3, 4, "seven"))
-    T.eq(fringe:size(), 3, "size")
-    T.eq(fringe:pop().name, "two", "first")
-    T.eq(fringe:pop().name, "seven", "second")
-    T.eq(fringe:pop().name, "ten", "third")
-    T.eq(fringe:size(), 0, "size after")
   end)
 end)

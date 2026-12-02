@@ -1,4 +1,4 @@
-# Unit tests and the bot playing AIPlay on the regression seeds, inside the
+# Unit tests and the bot playing a scenario of AIPlay, inside the
 # Factorio headless server for Linux (free download, no account needed), via
 # the same tools/run-headless.ps1 that runs them locally on Windows.
 name: tests
@@ -37,21 +37,15 @@ jobs:
         include:
           - name: unit tests
             id: unit
-            args: -Unit -Brief
-          - name: 28 seeds
-            id: seeds
-            args: -Seed "1,2,4,6,7,8,10,12,42,1009,2018,2024,3027,4036,5045,6054,7063,8072,9081,10090,11099,12108,13117,14126,15135,31337,987654,1234567" -Brief
-          - name: cursor noise
-            id: cursor-noise
-            args: -Seed "1,4,42,1234567" -CursorNoise -Brief
-          - name: full inventory
-            id: full-inventory
-            args: -Seed "2,6,42,1234567" -FullInventory -Brief
-          # copper and stone modules (the iron one comes first as their
-          # foundation), then 10 bricks taken out of the stone module
-          - name: other goals
-            id: goals
-            args: -Seed "1,4,42,1234567" -Goals "copper-plate:10,stone-brick:5,have:stone-brick:10" -Brief
+            args: -Unit
+          # the bot plays the default scenario (the automation milestone) on one map
+          - name: automation scenario
+            id: scenario
+            args: -Seed 1 -Peaceful
+          # a belt line laid by the bot carries ore into a chest
+          - name: belt
+            id: belt
+            args: -Belt -Peaceful
     steps:
       - uses: actions/checkout@v7
 

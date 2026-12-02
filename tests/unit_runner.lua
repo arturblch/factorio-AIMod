@@ -14,27 +14,28 @@ require 'tests/unit/goal_machine_test'
 require 'tests/unit/recipes_test'
 require 'tests/unit/gather_craft_test'
 require 'tests/unit/resource_manager_test'
-require 'tests/unit/modules_test'
+require 'tests/unit/blueprint_library_test'
 require 'tests/unit/build_test'
 require 'tests/unit/movement_test'
 require 'tests/unit/inventory_test'
 require 'tests/unit/mine_entity_test'
 require 'tests/unit/waiting_test'
-require 'tests/unit/production_test'
 require 'tests/unit/hand_smelt_test'
-require 'tests/unit/production_score_test'
+require 'tests/unit/production_test'
+require 'tests/unit/blueprint_source_test'
 require 'tests/unit/research_test'
-require 'tests/unit/growth_test'
-require 'tests/unit/supply_chain_test'
-require 'tests/unit/chain_sequence_test'
-require 'tests/unit/planner_test'
-require 'tests/unit/strategy_test'
-require 'tests/unit/evaluation_test'
-require 'tests/unit/time_budget_test'
-require 'tests/unit/blueprint_test'
-require 'tests/unit/found_blueprints_test'
+require 'tests/unit/build_order_test'
+require 'tests/unit/pickup_test'
+require 'tests/unit/blueprint_string_test'
 require 'tests/unit/power_test'
 require 'tests/unit/science_test'
+require 'tests/unit/green_science_test'
+require 'tests/unit/stages_test'
+require 'tests/unit/milestone_test'
+require 'tests/unit/stage_task_test'
+require 'tests/unit/belt_test'
+require 'tests/unit/rules_test'
+require 'tests/unit/feed_assemblers_test'
 
 -- shared state every test starts without
 T.global_before[#T.global_before + 1] = function()
@@ -46,12 +47,8 @@ T.global_before[#T.global_before + 1] = function()
   storage.room_failed_at = nil
   storage.hand_furnaces = nil
   storage.hand_furnace_builds = nil
-  storage.time_spent = nil
-  storage.calibration = nil
-  storage.evaluation = nil
-  storage.time_budget = nil
   storage.goals_done = {}
-  storage.module_choice = nil
+  storage.rules_off = nil
 end
 
 -- the bot must not play while the tests poke at the game

@@ -34,6 +34,14 @@ T.describe("PlaceBuildingTask", function()
     T.truthy(walk.y < SPOT.y - 2, "stands above the building, y=" .. tostring(walk and walk.y))
   end)
 
+  T.it("opens only the blueprint's slots of a chest", function()
+    local player = Fakes.player{ surface = Lab.surface(), position = { x = 10, y = 7 }, items = { ["wooden-chest"] = 1 } }
+    local task = PlaceBuildingTask:new{ type = "wooden-chest", position = { x = 10.5, y = 10.5 }, building = { bar = 1 } }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.truthy(task.placed and task.placed.valid, "placed")
+    T.eq(task.placed.get_inventory(defines.inventory.chest).get_insertable_count("iron-gear-wheel"), 100, "one stack of gears")
+  end)
+
   T.it("places the building and takes it from the inventory", function()
     Lab.patch("iron-ore", 9, 9, 10, 10)
     local player = Fakes.player{ surface = Lab.surface(), position = { x = 10, y = 7 }, items = { ["burner-mining-drill"] = 1 } }
@@ -42,7 +50,7 @@ T.describe("PlaceBuildingTask", function()
     task:tick{ player = player, machine = GoalMachine:new() }
     T.truthy(task.placed and task.placed.valid, "placed")
     T.eq(task.placed.name, "burner-mining-drill", "entity")
-    T.eq(building.entity, task.placed, "linked to the module building")
+    T.eq(building.entity, task.placed, "linked to the blueprint building")
     T.eq(player.inventory.get_item_count("burner-mining-drill"), 0, "item used")
     T.truthy(task:achieved{ player = player }, "achieved")
   end)
@@ -99,7 +107,7 @@ end)
 T.describe("Picking a building up again (real character)", function()
   T.before_each(function() Lab.reset() end)
 
-  -- BuildModuleTask's retry relies on mine_entity returning the building
+  -- BuildBlueprintTask's retry relies on mine_entity returning the building
   -- and its fuel to the inventory; the fake player only pretends to.
   T.it("mine_entity puts the building and its fuel back into the inventory", function()
     local character = Lab.entity("character", { 0.5, 0.5 })

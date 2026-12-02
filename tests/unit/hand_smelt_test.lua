@@ -95,7 +95,7 @@ T.describe("HandSmeltTask", function()
   end)
 
   T.it("uses the furnace it had built even when that task is gone", function()
-    -- the module the bot waited for made enough while the furnace went up:
+    -- the blueprint the bot waited for made enough while the furnace went up:
     -- the task was done before it looked at the furnace again
     Lab.patch("iron-ore", 10, 10, 11, 11)
     local player = player_with{ ["stone-furnace"] = 1, coal = 5 }
@@ -164,13 +164,13 @@ T.describe("HandSmeltTask", function()
     T.eq(furnace.get_output_inventory().get_item_count("iron-plate"), 0, "furnace empty")
   end)
 
-  T.it("counts what waits in the module", function()
-    local module = BurnerToFurnaceModule:instantiate()
-    module.buildings[2].entity = Lab.entity("stone-furnace", { 20, 20 })
-    module.buildings[2].entity.get_output_inventory().insert{ name = "iron-plate", count = 4 }
+  T.it("counts what waits in the blueprint", function()
+    local blueprint = BurnerToFurnaceBlueprint:instantiate()
+    blueprint.buildings[2].entity = Lab.entity("stone-furnace", { 20, 20 })
+    blueprint.buildings[2].entity.get_output_inventory().insert{ name = "iron-plate", count = 4 }
     local player = player_with{ ["iron-plate"] = 2 }
-    T.truthy(HandSmeltTask:new{ item = "iron-plate", qty = 6, module = module }:achieved{ player = player }, "6 of 6")
-    T.falsy(HandSmeltTask:new{ item = "iron-plate", qty = 7, module = module }:achieved{ player = player }, "6 of 7")
+    T.truthy(HandSmeltTask:new{ item = "iron-plate", qty = 6, blueprint = blueprint }:achieved{ player = player }, "6 of 6")
+    T.falsy(HandSmeltTask:new{ item = "iron-plate", qty = 7, blueprint = blueprint }:achieved{ player = player }, "6 of 7")
   end)
 
   T.it("gives up when there is no ore left", function()
@@ -206,7 +206,7 @@ T.describe("WaitForOutputTask: smelting by hand", function()
     player = Fakes.player{ surface = Lab.surface(), items = { coal = 5, ["stone-furnace"] = 1 } }
   end)
   local function wait_for(total)
-    local wait = WaitForOutputTask:new{ module = BurnerToFurnaceModule:instantiate(), type = "iron-plate", qty = 10, total = total }
+    local wait = WaitForOutputTask:new{ blueprint = BurnerToFurnaceBlueprint:instantiate(), type = "iron-plate", qty = 10, total = total }
     machine:pushSingle(wait)
     return wait
   end
@@ -227,10 +227,10 @@ T.describe("WaitForOutputTask: smelting by hand", function()
     T.eq(top(machine), wait, "top")
   end)
 
-  T.it("doesn't when the module is nearly done", function()
+  T.it("doesn't when the blueprint is nearly done", function()
     local wait = wait_for(18)
-    wait.module.buildings[2].entity = Lab.entity("stone-furnace", { 20, 20 })
-    wait.module.buildings[2].entity.get_output_inventory().insert{ name = "iron-plate", count = 8 }
+    wait.blueprint.buildings[2].entity = Lab.entity("stone-furnace", { 20, 20 })
+    wait.blueprint.buildings[2].entity.get_output_inventory().insert{ name = "iron-plate", count = 8 }
     tick(wait) -- 2 plates to go, 8 s at 15 a minute
     T.eq(top(machine), wait, "top")
   end)
@@ -241,10 +241,10 @@ T.describe("WaitForOutputTask: smelting by hand", function()
     T.eq(top(machine), wait, "top")
   end)
 
-  T.it("is over once the inventory and the module hold the total", function()
+  T.it("is over once the inventory and the blueprint hold the total", function()
     local wait = wait_for(18)
-    wait.module.buildings[2].entity = Lab.entity("stone-furnace", { 20, 20 })
-    wait.module.buildings[2].entity.get_output_inventory().insert{ name = "iron-plate", count = 4 }
+    wait.blueprint.buildings[2].entity = Lab.entity("stone-furnace", { 20, 20 })
+    wait.blueprint.buildings[2].entity.get_output_inventory().insert{ name = "iron-plate", count = 4 }
     T.falsy(wait:achieved{ player = Fakes.player{ items = { ["iron-plate"] = 13 } } }, "17 of 18")
     T.truthy(wait:achieved{ player = Fakes.player{ items = { ["iron-plate"] = 14 } } }, "18 of 18")
   end)

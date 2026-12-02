@@ -1,0 +1,33 @@
+{
+ "blueprint": {
+  "label": "Pipe assembler: an assembling machine making pipes, a pole",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "pipe"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "assembling-machine-1",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    },
+    "recipe": "pipe"
+   },
+   {
+    "entity_number": 2,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 3.5,
+     "y": 0.5
+    }
+   }
+  ]
+ }
+}

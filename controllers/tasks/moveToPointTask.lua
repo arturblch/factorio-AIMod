@@ -12,6 +12,10 @@ local LOST_TICKS = 600; -- 10 s of walking without getting closer: lost
 -- a free spot (at most ESCAPE_TICKS) and asks again from there, once.
 local ESCAPE_DISTANCE = 1.5;
 local ESCAPE_TICKS = 60;
+-- A route to an entity that only has to be within reach ends this much
+-- short of the reach around the spot next to it (that spot is up to ~3 tiles
+-- from the entity's centre).
+local WITHIN_REACH_MARGIN = 4;
 local num_projections = 6;
 local max_turn_rate = 10; -- degrees
 local collision_turn_rate = max_turn_rate * 2;
@@ -24,10 +28,13 @@ MoveToPointTask = Task:new()
 
 -- A MoveToPointTask to a spot just above `entity`. The task stops anywhere
 -- within ~1.4 tiles of its target, the extra tile keeps the character from
--- ending up inside the entity.
+-- ending up inside the entity, or once the entity is within reach
+-- (`within_reach`: the pathfinder's route then only has to end within
+-- reach, see requestPath).
 function MoveToPointTask.next_to(entity)
   local box = entity.prototype.collision_box;
-  return MoveToPointTask:new{x=entity.position.x, y=entity.position.y + box.left_top.y - 2, entity=entity, reach=true};
+  return MoveToPointTask:new{x=entity.position.x, y=entity.position.y + box.left_top.y - 2, entity=entity, reach=true,
+                             within_reach=true};
 end
 
 local function sign(x)
@@ -125,6 +132,12 @@ function MoveToPointTask:requestPath(player)
   if(self.entity and self.entity.valid and self.reach) then
     local box = self.entity.prototype.collision_box;
     radius = math.max(box.right_bottom.x - box.left_top.x, box.right_bottom.y - box.left_top.y) / 2 + 1.5;
+    -- only reach is needed: a burner packed among the buildings of a column
+    -- has no free tile within that radius on our side, and the bot stood on
+    -- a smelting lane's belt asking for a route to it for the rest of the run
+    if(self.within_reach and player.reach_distance) then
+      radius = math.max(radius, player.reach_distance - WITHIN_REACH_MARGIN);
+    end
   end
   self.path_requested = true;
   self.path = nil;

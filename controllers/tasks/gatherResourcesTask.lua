@@ -16,7 +16,7 @@ require 'util/inventories'
    - from_map: boolean; (Optional) only from the map (ore, trees, rocks),
                by hand, and give up at once when the map has none near: a
                WaitForOutputTask mining its own item meanwhile, which a
-               module source would only send back to the wait
+               blueprint source would only send back to the wait
 ]]
 GatherResourceTask = Task:new{goalSet=false}
 local log = Logger.makeLogger("GatherResourceTask");
@@ -55,7 +55,7 @@ function GatherResourceTask:tick (args)
   local found, source = manager:get_resources(player, self.type, self.qty, args.machine, self.optional);
   if(found) then
     self.retry_at = nil;
-    -- the bot's own hands: mined from the map or smelted by hand (Bottleneck counts that time)
+    -- the bot's own hands: mined from the map or smelted by hand
     local kind = getmetatable(source);
     self.by_hand = kind == GroundResourceSource or kind == TreeResourceSource or kind == HandSmeltResourceSource;
   elseif(self.optional) then

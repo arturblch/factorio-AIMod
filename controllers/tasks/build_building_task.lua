@@ -7,7 +7,7 @@ require 'controllers/tasks/clear_area_task'
   BuildBuildingTask makes sure the area is clear and then starts the place buidling
   task.
    - type: string; The kind of building to build
-   - building: table; (Optional) The buidling table in the module to connect
+   - building: table; (Optional) The buidling table in the blueprint to connect
                       the placed entity with
    - position: {x=number,y=number}; the location to build the building
    - direction: defines.direction; The orientation for the building

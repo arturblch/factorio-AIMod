@@ -1,27 +1,26 @@
 require 'util/logger'
 require 'util/unreachable'
 require 'util/inventories'
+require 'controllers/rules'
 
 require 'ground_resource_source'
 require 'tree_resource_source'
 require 'craft_resource_source'
-require 'build_module_resource_source'
 require 'research_resource_source'
 require 'hand_smelt_resource_source'
-require 'controllers/modules/library'
 
 --[[
   ResourceManager decides where an item comes from:
-   1. a built module that has the item ready in its output,
+   1. a built blueprint that has the item ready in its output,
    2. the nearest thing on the map that drops it when mined by hand
       (ore, trees, rocks),
    3. hand-crafting,
-   4. a built module that first needs fuel / time to produce it,
+   4. a built blueprint that first needs fuel / time to produce it,
    5. researching the technology that unlocks its recipe, when research
       triggers do it (make 50 iron plates for pipes),
-   6. building a module from ModuleLibrary that makes it.
+   6. smelting it by hand.
   5 and 6 not for optional gathers: fetching things early must not start
-  a project.
+  a project. Blueprints are built by the build order only.
   Natural sources are looked up on demand, so depleted ore and felled trees
   never linger in a list.
 ]]
@@ -30,7 +29,7 @@ function ResourceManager:new (o)
   o = o or {}
   setmetatable(o, self)
   self.__index = self
-  o.sources = {}; -- module sources, registered when a module gets built
+  o.sources = {}; -- blueprint sources, registered when a blueprint gets built
   return o
 end
 
@@ -81,10 +80,6 @@ function ResourceManager.drops(item)
   return natural_sources_for(item) ~= nil;
 end
 
-function ResourceManager:initialize(player)
-  -- nothing to precompute any more, kept for callers
-end
-
 function ResourceManager:register_source(source)
   self.sources[#self.sources + 1] = source;
 end
@@ -122,9 +117,9 @@ function ResourceManager:find_natural_source(player, type)
   return nil;
 end
 
--- A module with a building the bot just failed to walk to.
+-- A blueprint with a building the bot just failed to walk to.
 local function out_of_reach(source)
-  for i, building in ipairs(source.module and source.module.buildings or {}) do
+  for i, building in ipairs(source.blueprint and source.blueprint.buildings or {}) do
     if(building.entity and building.entity.valid and Unreachable.is(building.entity, Unreachable.BUILDING_TICKS)) then
       return true;
     end
@@ -134,23 +129,23 @@ end
 
 -- How much of `type` `source` holds ready, and how far it is from `player`.
 local function ready_count(source, type)
-  if(source.module and source.module.outputCount) then return source.module:outputCount(type); end
+  if(source.blueprint and source.blueprint.outputCount) then return source.blueprint:outputCount(type); end
   return source:has_output(type) and 1 or 0;
 end
 
 local function distance_to(source, player)
-  local entity = source.module and source.module.entity and source.module:entity(1);
+  local entity = source.blueprint and source.blueprint.entity and source.blueprint:entity(1);
   if(not (entity and player)) then return 0; end
   local dx, dy = entity.position.x - player.position.x, entity.position.y - player.position.y;
   return math.sqrt(dx * dx + dy * dy);
 end
 
--- A module source of `type`: the first registered one; with `ready_only`,
+-- A blueprint source of `type`: the first registered one; with `ready_only`,
 -- one with some of it in its outputs. Given `player` as well, the ready one
 -- is the nearest holding `wanted` or more, else the one holding the most
--- (plan 4.11: with plates left in the furnaces, the first one with a plate
+-- (with plates left in the furnaces, the first one with a plate
 -- or two had the bot waiting there while other furnaces held hundreds).
-function ResourceManager:module_source(type, ready_only, player, wanted)
+function ResourceManager:blueprint_source(type, ready_only, player, wanted)
   local best;
   for i, source in ipairs(self.sources) do
     if(source:is_valid() and source:provides_type(type) and not out_of_reach(source)) then
@@ -177,21 +172,25 @@ function ResourceManager:module_source(type, ready_only, player, wanted)
   return best and best.source or nil;
 end
 
--- `optional`: don't build a module for it. `machine`: the stack asking; a
--- module that a task on it is already building isn't started again (a drill
--- for the iron module needs iron plates). `wanted`: how many more the
--- inventory should get, to pick the module that has them.
-function ResourceManager:best_resource_source(player, type, optional, machine, wanted)
-  local source = self:module_source(type, true, player, wanted)
-    or self:find_natural_source(player, type);
+-- `optional`: only what is there already (no research, no hand smelting).
+-- `wanted`: how many more the inventory should get, to pick the blueprint that
+-- has them.
+function ResourceManager:best_resource_source(player, type, optional, wanted)
+  local craft_source = CraftResourceSource:new{player=player}
+  local source = self:blueprint_source(type, true, player, wanted);
+  -- what the bot can hand-craft comes from a blueprint only when it holds all
+  -- that is lacking, rather than have the bot wait there for the rest
+  if(source and player and ready_count(source, type) < (wanted or 1) and craft_source:provides_type(type)) then
+    source = nil;
+  end
+  source = source or self:find_natural_source(player, type);
   if(source) then
     return source;
   end
-  local craft_source = CraftResourceSource:new{player=player}
   if(craft_source:provides_type(type)) then
     return craft_source;
   end
-  source = self:module_source(type, false);
+  source = self:blueprint_source(type, false);
   if(source or optional) then
     return source;
   end
@@ -199,15 +198,7 @@ function ResourceManager:best_resource_source(player, type, optional, machine, w
   if(research:provides_type(type)) then
     return research;
   end
-  -- needed 0: the cheapest module that makes any, to have the items soon
-  -- (more a minute is GrowthTask's business)
-  local module = ModuleLibrary.producer(player, type, ModuleLibrary.being_built(machine), 0);
-  if(module) then
-    return BuildModuleResourceSource:new{module=module};
-  end
-  -- no module to build either (the one making it is being built and lacks
-  -- this very item): smelt it by hand
-  if(HandSmeltTask.recipe(player, type)) then
+  if(Rules.on(player, "hand_smelt") and HandSmeltTask.recipe(player, type)) then
     return HandSmeltResourceSource:new{item=type};
   end
   return nil;
@@ -218,7 +209,7 @@ end
 -- best_resource_source.
 function ResourceManager:get_resources(player, type, qty, machine, optional)
   local wanted = qty - Inventories.total_craftable_count(player, type);
-  local source = self:best_resource_source(player, type, optional, machine, wanted);
+  local source = self:best_resource_source(player, type, optional, wanted);
   if(not source) then
     return false;
   end

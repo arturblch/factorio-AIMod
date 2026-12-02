@@ -9,7 +9,7 @@ require 'controllers/tasks/moveToPointTask'
   places the item from your inventory on the ground.
   Obstacles are not cleared in order to build the entity.
    - type: string; The kind of building to build
-   - building: table; (Optional) The buidling table in the module to connect
+   - building: table; (Optional) The buidling table in the blueprint to connect
                       the placed entity with
    - position: {x=number,y=number}; the location to build the building
    - direction: defines.direction; The orientation for the building
@@ -87,7 +87,7 @@ function PlaceBuildingTask:tick (args)
       for i, inv in ipairs(inventories) do
         if(inv.get_item_count(self.type) > 0) then
           -- create first, so a failed placement doesn't eat the item
-          -- an assembling machine starts on its module's recipe
+          -- an assembling machine starts on its blueprint's recipe
           local entity = player.surface.create_entity{
             name=self.type,
             position=self.position,
@@ -96,6 +96,11 @@ function PlaceBuildingTask:tick (args)
             recipe=self.building and self.building.recipe or nil
           };
           if(entity) then
+            local bar = self.building and self.building.bar;
+            if(bar and entity.type == "container") then
+              -- the blueprint's open slots: a chest limited to a stack
+              entity.get_inventory(defines.inventory.chest).set_bar(bar + 1);
+            end
             inv.remove({name=self.type, count=1});
             self.placed = entity;
             if(self.building ~= nil) then

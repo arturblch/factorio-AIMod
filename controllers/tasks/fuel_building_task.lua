@@ -2,16 +2,17 @@ require 'task'
 require 'util'
 require 'util/logger'
 require 'util/inventories'
+require 'util/unreachable'
 require 'controllers/tasks/moveToPointTask'
 require 'controllers/tasks/gatherResourcesTask'
 
 --[[
   FuelBuildingTask
   Walks to a burner building and puts fuel from the inventory into it.
-   - building: table; a module building definition, its `entity` is the
+   - building: table; a blueprint building definition, its `entity` is the
                building to fuel (resolved when the task runs)
    - fuel: string; the fuel item, gathered first when the inventory has none
-   - amount: number; how much fuel to put in
+   - amount: number; how much fuel to put in (the slot holds that much then)
 ]]
 FuelBuildingTask = Task:new()
 local log = Logger.makeLogger("FuelBuildingTask");
@@ -62,6 +63,16 @@ function FuelBuildingTask:tick (args)
     return;
   end
   if(not player.can_reach_entity(entity)) then
+    -- the walk there gave up (MoveToPointTask marks the entity): skip it,
+    -- the next round tries again; asking again at once kept the bot asking
+    -- for a route to it for the rest of a run
+    if(self.approached and Unreachable.is(entity, Unreachable.BUILDING_TICKS)) then
+      log("Can't get to " .. entity.name .. " at " .. entity.position.x .. ", " .. entity.position.y ..
+          " to fuel it, skipping it", "WARN");
+      self.done = true;
+      return;
+    end
+    self.approached = true;
     args.machine:pushSingle(MoveToPointTask.next_to(entity));
     return;
   end

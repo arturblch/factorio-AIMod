@@ -38,6 +38,15 @@ function Inventories.has_room_for(player, item_type)
   return player.get_main_inventory().can_insert{name=item_type, count=1};
 end
 
+-- How many more of `item_type` the main inventory takes with `free` of its
+-- slots left empty.
+function Inventories.spare_room(player, item_type, free)
+  local inventory = player.get_main_inventory();
+  local size = prototypes.item[item_type].stack_size;
+  local partial = (size - inventory.get_item_count(item_type) % size) % size;
+  return partial + math.max(inventory.count_empty_stacks() - free, 0) * size;
+end
+
 -- Whether all of `items` ({name=, count=} each) fit into the main inventory
 -- at once. A rock drops stone and coal, and the game only mines it when
 -- everything it drops fits: one free slot isn't enough even though either
