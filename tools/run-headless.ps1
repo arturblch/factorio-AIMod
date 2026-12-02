@@ -36,6 +36,8 @@
 param(
   # run the unit tests instead of playing a scenario
   [switch]$Unit,
+  # run tests/belt_run.lua: a belt line laid and carrying ore in a real game
+  [switch]$Belt,
   # the scenario of tests/scenarios.lua to play: its goal and time limit
   [string]$Scenario,
   # the speedrun plan whose build order (blueprints/orders.lua) the bot follows
@@ -84,7 +86,7 @@ $notMod = @(".git", ".github", ".claude", ".vscode", "tools")
 Get-ChildItem -LiteralPath $repo -Force |
   Where-Object { $notMod -notcontains $_.Name -and $_.Extension -ne ".zip" } |
   ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modCopy -Recurse -Force }
-$entryPoint = if ($Unit) { "tests/unit_runner" } else { "tests/scenario_test" }
+$entryPoint = if ($Unit) { "tests/unit_runner" } elseif ($Belt) { "tests/belt_run" } else { "tests/scenario_test" }
 Add-Content -Path (Join-Path $modCopy "control.lua") -Value "`r`nrequire '$entryPoint'" -Encoding Ascii
 
 $cfg = Join-Path $WorkDir "config.ini"
@@ -101,7 +103,7 @@ Get-ChildItem -LiteralPath $gameData -Directory |
   ForEach-Object { $modList += @{ name = $_.Name; enabled = $false } }
 ConvertTo-Json -Depth 3 @{ mods = $modList } | Set-Content -Encoding Ascii (Join-Path $mods "mod-list.json")
 
-$testPrefix = '^\s*[\d.]+ Script @__AIMod__/tests/scenario_test\.lua:\d+: \[test\] '
+$testPrefix = '^\s*[\d.]+ Script @__AIMod__/tests/(scenario_test|belt_run)\.lua:\d+: \[test\] '
 $errorPattern = '^\s*[\d.]+ Error|non-recoverable|Error while running'
 $botLogPath = Join-Path (Join-Path $data "script-output") "output.log"
 $failed = 0

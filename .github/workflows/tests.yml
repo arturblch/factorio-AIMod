@@ -42,6 +42,10 @@ jobs:
           - name: automation scenario
             id: scenario
             args: -Seed 1 -Peaceful
+          # a belt line laid by the bot carries ore into a chest
+          - name: belt
+            id: belt
+            args: -Belt -Peaceful
     steps:
       - uses: actions/checkout@v7
 

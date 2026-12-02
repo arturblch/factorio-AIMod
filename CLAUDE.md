@@ -48,6 +48,7 @@ A scenario run, here `automation` (the default scenario) on one seed, about 20 s
 powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Peaceful -Seed 4
 ```
 
+- `-Belt -Peaceful` (a few seconds) runs `tests/belt_run.lua` instead: on the empty lab surface the bot lays a belt between a drill and an inserter and the test passes when ore reaches the chest.
 - `-Scenario <name>` (default `automation`), `-Plan <name>` (the speedrun plan whose order is followed, default `AIMod.DEFAULT_ORDER`), `-Off "hand_smelt,pickup"` leaves rules out.
 - A run ends when the scenario's goal is reached (pass), its time limit is up or the bot stalls for 20 minutes (fail), or it gave up on a blueprint, the character died or the storage audit found a problem (fail). One line per seed with the milestones, each with the minute it was reached or `-`.
 - Runs are deterministic, but one change shifts the whole game: between two runs only the first difference has a clear cause.
@@ -100,7 +101,7 @@ The plan is factorio_solver's (the neighbouring project) schedule for the blocks
 - `FuelBuildingTask`, `CollectBlueprintOutputTask`: one refuel stop, one pick-up from a blueprint. Made by the `refuel` and `empty_coal` rules (the second also by `BlueprintResourceSource` when something needs a blueprint's output).
 - `GatherResourceTask`: "have at least `qty` of an item". Made by the tasks that need items (`BuildBlueprintTask`, `FuelBuildingTask`, `CraftRecipeTask`, `ResearchTask`, the `refuel` rule); it asks `ResourceManager`, whose sources make the tasks that get it (`CraftRecipeTask`, `MineResourceTask`, `TakeFromChestTask`, `HandSmeltTask`, `ResearchTriggerTask`, `CollectBlueprintOutputTask`).
 - `BuildBuildingTask` makes `ClearAreaTask` and `PlaceBuildingTask`; walking (`MoveToPointTask`), mining and making room (`MakeRoomTask`) are made by the tasks that need them.
-- `LayBeltTask`: the belt line between two buildings, tile by tile along `BeltPath` (`util/belt_path.lua`: the shortest way from where a drill or inserter drops to where an inserter picks from, round what stands in the way). Made by `LayBeltTask.connect(source, target)`; no stage of the build order calls it yet, and no blueprint has the inserters it needs at its ends.
+- `LayBeltTask`: the belt line between two buildings, tile by tile along `BeltPath` (`util/belt_path.lua`: the shortest way from where a drill or inserter drops to where an inserter picks from, round what stands in the way). Made by `LayBeltTask.connect(source, target)`; verified in a real game (`-Belt`, `tests/belt_run.lua`: a burner drill, 12 belts and a burner inserter into a chest, ore arrives); no stage of the build order calls it yet, and no blueprint has the inserters it needs at its ends.
 - `StageTask`: one stage, its blueprints built in turn, with the upkeep and the research between. Made by `MilestoneGoalTask`, one at a time in the order of the plan's chain.
 
 **Rules** (`controllers/rules.lua` lists them, one file and class each in `controllers/rules/`, base `Rule`). Named decisions: upkeep and step rules `MilestoneGoalTask` asks in list order (`run`), switches asked where the behaviour lives. A rule may have a `when(player)` saying whether it applies now (`Refuel` only while a burner stands, `EmptyCoal` only while a coal blueprint does); `-Off` leaves rules out. A new decision of the bot gets a rule of its own. Mechanics (walking, making room, retrying a spot) are not rules.
@@ -136,7 +137,7 @@ The plan is factorio_solver's (the neighbouring project) schedule for the blocks
 Code still to be brought in line with "Target design" (2026-12-02). Remove a line when it is done.
 
 1. Scenarios: only `automation` (five seeds) and `electric-mining-drill` (seed 4) have been run; the limits of the others in `tests/scenarios.lua` are guesses to correct after a run, and nothing builds towards `rocket` or `endless`. The old checks that mining hits only the target and that a full inventory is handled are gone with their flags; the unit tests cover them in part.
-2. Goal-level tasks: "build a blueprint" (`BuildBlueprintTask`) and "start a research" (`ResearchTask`) exist; "raise production of an item to a rate" does not; "connect blocks into a network" is begun: `LayBeltTask` lays a belt line between two entities (unit tests only: geometry and the placing steps; no belts carried anything in a game yet).
+2. Goal-level tasks: "build a blueprint" (`BuildBlueprintTask`) and "start a research" (`ResearchTask`) exist; "raise production of an item to a rate" does not; "connect blocks into a network" is begun: `LayBeltTask` lays a belt line between two entities (unit tests for the geometry and the placing steps, and `-Belt` for a belt that carries ore in a game).
 3. The chain: `steel-processing` and `logistic-science-pack` have no blueprints in the order.
 4. Rules: the "watch the power" rule that follows the refuel rounds needs electric blueprints the mod doesn't have; no rule yet stops hand-crafting what is automated.
 5. Names: the code's "stage" (`blueprints/stages.lua`, `StageCheck`) should only mean a stage of `STAGES.md`.
