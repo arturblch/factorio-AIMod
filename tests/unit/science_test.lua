@@ -6,7 +6,7 @@ local LIBRARY = require 'blueprints/library'
 local PACK = "automation-science-pack"
 
 local function red_science()
-  return Blueprint.module{ name = "RedScience", blueprint = LIBRARY.blueprints["red-science"] }
+  return Blueprint.parse{ name = "RedScience", blueprint = LIBRARY.blueprints["red-science"] }
 end
 
 -- The module's buildings placed at `location` the way BuildModuleTask and
@@ -74,7 +74,7 @@ T.describe("A science module from a blueprint", function()
     local text = Blueprint.decode(LIBRARY.blueprints["red-science"])
     text.entities[3] = nil -- no lab: the inserter drops nowhere, nothing ends anywhere
     local json = helpers.table_to_json({ blueprint = text })
-    local _, _, checks = Blueprint.module{ name = "x", blueprint = "0" .. helpers.encode_string(json) }
+    local _, _, checks = Blueprint.parse{ name = "x", blueprint = "0" .. helpers.encode_string(json) }
     T.truthy(#checks.errors > 0, "errors")
   end)
 end)
@@ -253,7 +253,7 @@ T.describe("A second red science machine", function()
   end
 
   T.it("is in the library: red packs into a lab, on our power", function()
-    local data, problem, checks = Blueprint.module{ name = "RedScience2", blueprint = LIBRARY.blueprints["red-science-south"] }
+    local data, problem, checks = Blueprint.parse{ name = "RedScience2", blueprint = LIBRARY.blueprints["red-science-south"] }
     T.truthy(data, tostring(problem))
     T.same(checks.errors, {}, "errors")
     T.same(data.packs, { PACK }, "the lab's packs")
@@ -390,13 +390,13 @@ T.describe("Keeping science machines supplied", function()
       { module = { name = "SteamPower", power = true }, is_valid = function() return true end },
       { module = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
     }
-    local order = { "IronColumn4", research = { TECH, AFTER } }
-    local first = BuildOrderTask.step(player, order, {})[1]
+    local order, research = { "IronColumn4" }, { TECH, AFTER }
+    local first = BuildOrderTask.step(player, order, {}, research)[1]
     goals:pushSingle(first)
     tick(first); tick(first)
     local queue = {}
     for i, t in ipairs(force.research_queue) do queue[i] = t.name end
-    local next_step = BuildOrderTask.step(player, order, {})[1]
+    local next_step = BuildOrderTask.step(player, order, {}, research)[1]
     restore()
     T.eq(first.tech, TECH, "the machines first")
     T.same(queue, { TECH, AFTER }, "both queued")
@@ -410,11 +410,11 @@ T.describe("Keeping science machines supplied", function()
       { module = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
     }
     hold(near, 7); hold(far, 12)
-    local order = { "IronColumn4", research = { TECH } }
-    local building = BuildOrderTask.step(player, order, {})[1]
-    local idle = BuildOrderTask.step(player, order, { true })[1]
+    local order, research = { "IronColumn4" }, { TECH }
+    local building = BuildOrderTask.step(player, order, {}, research)[1]
+    local idle = BuildOrderTask.step(player, order, { true }, research)[1]
     hold(near, 12)
-    local full = BuildOrderTask.step(player, order, { true })
+    local full = BuildOrderTask.step(player, order, { true }, research)
     restore()
     T.eq(building.module and building.module.name, "IronColumn4", "the module first")
     T.eq(idle.tech, TECH, "then the machine at 7")

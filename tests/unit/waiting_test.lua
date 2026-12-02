@@ -7,7 +7,7 @@ local function top(machine) return Fakes.goals(machine)[1] end
 -- a burner drill into a wooden chest: 15 stone a minute, no module of the library
 local STONE_DRILL = "0eNp9js1qwzAQhF9FzFkOtbBTrGNfI5TgnyVdkFdBkpsEo3cvlg8tbehx2ZnvmxWDW+gaWBLsCtcP5GDxtgShoKbAzimW5FWvbt5PJGr8oJigwYlm2B91DR69RNjTisgX6d1GlH6mLVaA1czCcqkKF1mDZaI7bJ31k84urHbhd9jkdw2SxIlpt5XjcZZlHijA1vo/q8bVR07sZVPdS/xRJmDiQOP+abZFv7hGP132B2gObUG+HNq8bf2kEMu3PZqubUzTdce6eTU5fwFguH/q"
 local function stone_drill()
-  return BaseModule:new(Blueprint.module{ name = "StoneDrill", blueprint = STONE_DRILL, resource = "stone" })
+  return BaseModule:new(Blueprint.parse{ name = "StoneDrill", blueprint = STONE_DRILL, resource = "stone" })
 end
 
 T.describe("WaitForOutputTask: work while waiting", function()

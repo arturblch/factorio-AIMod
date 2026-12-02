@@ -1,7 +1,7 @@
 require 'resource_source';
 
 require 'util/inventories'
-require 'controllers/tasks/collect_module_output_task'
+require 'controllers/tasks/collect_blueprint_output_task'
 --[[
   ModuleResourceSource
   Provides the interface between a module (piece of a factory) and the resource

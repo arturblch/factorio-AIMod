@@ -8,8 +8,8 @@
   tests/unit/stages_test.lua fails otherwise, and logs what every stage still
   lacks.
 
-   - order: (optional) the build order of blueprints/orders.lua that plays it;
-     none yet means the stage is still to be developed
+   - order: (optional) the plan of blueprints/orders.lua that plays it, up to
+     this milestone; none yet means the stage is still to be developed
    - short: (optional) {key = true} the counts of `need` the order is knowingly
      short of
    - extra: (optional) {item = count} the stage can't do without beside the
@@ -24,6 +24,6 @@ return {
   ["electric-mining-drill"] = {order="replay", short=BURNER},
   ["steel-processing"] = {order="replay", short=BURNER},
   ["logistic-science-pack"] = {order="replay", short=BURNER},
-  ["oil-gathering"] = {order="oil", short={power=true, labs=true, red=true, green=true}},
+  ["oil-gathering"] = {order="replay", short={power=true, labs=true, red=true, green=true}},
   ["rocket-silo"] = {extra={["rocket-silo"]=1, ["rocket-part"]=100}},
 };

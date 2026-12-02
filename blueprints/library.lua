@@ -4,7 +4,7 @@
 
   Each entry:
    - name: the module's name (build orders, logs, storage.failed_goals); a
-     global <name>Module holds some of them (controllers/modules/library.lua)
+     global <name>Blueprint holds some of them (controllers/blueprints/library.lua)
    - blueprint: a key of BLUEPRINTS below, or a blueprint string itself
    - resource: what its drills mine
    - product: (optional) what it is there for; checked against its outputs
@@ -56,12 +56,6 @@ local BLUEPRINTS = {
   -- a science station: one red (A west) and two green machines (north and
   -- south) into a lab, inserters passing the packs on along two more labs.
   -- blueprints/src/science-station.json
-  -- FFDDDDFF   furnace-column4 twice as long: eight burner-furnace pairs
-  -- FFD<D>FF   (blueprints/src/furnace-column8.json)
-  ["furnace-column8"] = "0eNqdlNFOgzAUQH+luc8lsYXSwa8YYwrr5o1wWUoxWxb+3dBpNFod5YmQXs7pPQ9coekme3JIHuordKaxHdSwY83kyDq2d9h1I2tM+8r8EJ6cWdO+sINpkY7MsNEPZNlhcmRaCxzQ2x7qb1wO2A40Qv14hRGPZLpFRaa3y1jwZD0S0jELOpg5IO3tGWox88g3wZh9Gr+m5fzEwZJHj/amCy+XZ5r6xjqoBY8jOJyGET0OtFjOYfCy2Bf9D4bk/139Fyn/IHHYo7Pt7UTICDhPA6sYuIhwi7VL67+XVmnh8hij3BIuXxFObwmX3w+3SwsXXbpKC6diDPGwpZxaUU6ILenU/XRCprWL752nxdNRSLElnl4TT22Jp1fEK9Pi6Xn5771ZN4YTVcpKFbKoqlIUWs7zO6ZB+QQ=",
-  -- DDDD   eight burner drills in a ring, each feeding the next its coal
-  -- D>Dv   (blueprints/src/coal-ring8.json)
-  ["coal-ring8"] = "0eNqd0s1qxCAQB/BXkTm7h5ivjfc+RSklH9NkwEwWY8ouwXcvupdtCSXJSWTG3190VmjMgjdL7ECvYOoGDWh4o35wolksoxWdJWNmQSxqYYl78YXYhRXrdhCTG9CCBHI4gn7hJFA78Qz6fYWZeq5NSOB6xNAW6ctITNxfYgJ4CcQd3kEnXm6caaf6tUn5DwnIjhzhMyVuHp+8jA1a0In8L03CbZrJ0cQh4h7bHzEaOrLYPitZuMkfVx1z071ueszN97rZMbfccq8bbn7GTX+7idqAizMPsQcuz/zcHvh6ZtRSHyb4G+0cK3mhqjxTWVUVSVYq738AxxU2qA==",
   -- DDc    a burner drill into a wooden chest the bot empties
   -- D>     (blueprints/src/burner-chest.json)
   ["burner-chest"] = "0eNp9js1qwzAQhF9FzFkOtbBTrGNfI5TgnyVdkFdBkpsEo3cvlg8tbehx2ZnvmxWDW+gaWBLsCtcP5GDxtgShoKbAzimW5FWvbt5PJGr8oJigwYlm2B91DR69RNjTisgX6d1GlH6mLVaA1czCcqkKF1mDZaI7bJ31k84urHbhd9jkdw2SxIlpt5XjcZZlHijA1vo/q8bVR07sZVPdS/xRJmDiQOP+abZFv7hGP132B2gObUG+HNq8bf2kEMu3PZqubUzTdce6eTU5fwFguH/q",
@@ -70,18 +64,14 @@ local BLUEPRINTS = {
 
 return {
   blueprints = BLUEPRINTS,
-  modules = {
+  entries = {
     {name="IronColumn4", blueprint="furnace-column4", resource="iron-ore", product="iron-plate"},
     {name="BurnerToFurnace", blueprint="burner-furnace", resource="iron-ore", product="iron-plate"},
     {name="CopperColumn4", blueprint="furnace-column4", resource="copper-ore", product="copper-plate"},
     {name="BurnerToFurnaceCopper", blueprint="burner-furnace", resource="copper-ore", product="copper-plate"},
     {name="CoalRing4", blueprint="coal-ring4", resource="coal", product="coal"},
     {name="BurnerToBurner", blueprint="coal-pair", resource="coal", product="coal"},
-    -- the big burner blueprints of the "red-burners" order, and stone for
-    -- building them
-    {name="IronColumn8", blueprint="furnace-column8", resource="iron-ore", product="iron-plate"},
-    {name="CopperColumn8", blueprint="furnace-column8", resource="copper-ore", product="copper-plate"},
-    {name="CoalRing8", blueprint="coal-ring8", resource="coal", product="coal"},
+    -- stone, for building
     {name="StoneToChest", blueprint="burner-chest", resource="stone", product="stone"},
     -- power: an offshore pump, a boiler, a steam engine and a lab
     {name="SteamPower", blueprint="steam-power", resource="water"},

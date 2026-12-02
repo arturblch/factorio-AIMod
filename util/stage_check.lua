@@ -1,6 +1,7 @@
 require 'util/recipes'
-require 'controllers/modules/library'
+require 'controllers/blueprints/library'
 require 'controllers/managers/resource_manager'
+require 'controllers/tasks/build_order_task'
 
 --[[
   StageCheck: whether the mod has what a stage takes - the way to one of the
@@ -24,7 +25,6 @@ require 'controllers/managers/resource_manager'
 StageCheck = {};
 
 StageCheck.MILESTONES = require 'blueprints/milestones';
-StageCheck.ORDERS = require 'blueprints/orders';
 StageCheck.BLOCKS = require 'blueprints/plan_blocks';
 local HAVE = require 'blueprints/stages';
 
@@ -41,16 +41,17 @@ StageCheck.KEYS = {"iron", "copper", "coal", "stone", "furnaces", "labs", "red",
 local DRILLS = {["iron-ore"]="iron", ["copper-ore"]="copper", coal="coal", stone="stone"};
 local PACK_MACHINES = {["automation-science-pack"]="red", ["logistic-science-pack"]="green"};
 
--- The buildings of the build order `name` counted as the milestones' `need`:
--- {key = count}, power in kW. Every lab of its modules counts, though a
--- science module built on a lab of ours leaves its own out.
-function StageCheck.counts(name)
+-- The buildings of the blueprints of plan `name` built on the way to
+-- `milestone`, counted as the milestones' `need`: {key = count}, power in kW.
+-- Every lab of its blueprints counts, though a science blueprint built on a lab
+-- of ours leaves its own out.
+function StageCheck.counts(name, milestone)
   local counts = {};
   for i, key in ipairs(StageCheck.KEYS) do counts[key] = 0; end
   local function add(key, count)
     counts[key] = counts[key] + count;
   end
-  for i, module_name in ipairs(StageCheck.ORDERS[name]) do
+  for i, module_name in ipairs(BuildOrderTask.queue(name, milestone)) do
     local module = ModuleLibrary.get(module_name);
     for j, building in ipairs(module.buildings) do
       local prototype = prototypes.entity[building.type];
@@ -224,10 +225,10 @@ local function module_rates(module)
 end
 
 -- What the buildings of the build order `name` can do for `report`.
-local function capacities(report, name)
+local function capacities(report, name, milestone)
   local labs, lab_speed, supply, usage = 0, 0, 0, 0;
   local rates = {};
-  for i, module_name in ipairs(StageCheck.ORDERS[name]) do
+  for i, module_name in ipairs(BuildOrderTask.queue(name, milestone)) do
     local module = ModuleLibrary.get(module_name);
     -- a science module with one lab is built on a lab of ours when there is
     -- one (BuildModuleTask:findAtOurLab)
@@ -320,8 +321,8 @@ function StageCheck.run(stages)
       report.missing[#report.missing + 1] = "fluid " .. fluid;
     end
     if(stage.order) then
-      report.has = StageCheck.counts(stage.order);
-      capacities(report, stage.order);
+      report.has = StageCheck.counts(stage.order, stage.name);
+      capacities(report, stage.order, stage.name);
       if(report.power.usage > report.power.supply) then
         report.missing[#report.missing + 1] = "power";
       end

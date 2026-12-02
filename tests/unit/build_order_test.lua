@@ -13,12 +13,34 @@ T.describe("Build orders", function()
     T.eq(BuildOrderTask.next(order, { true, true, true }, any), nil, "all started")
   end)
 
-  T.it("names only modules of the library", function()
-    for name, list in pairs(BuildOrderTask.ORDERS) do
-      for i, module in ipairs(list) do
-        T.truthy(ModuleLibrary.get(module), name .. " " .. i .. ": " .. module)
+  T.it("names only blueprints of the library, and milestones of the solver's", function()
+    local known = {}
+    for _, milestone in ipairs(StageCheck.MILESTONES) do known[milestone.tech] = true end
+    for name, chain in pairs(BuildOrderTask.ORDERS) do
+      for i, section in ipairs(chain) do
+        T.truthy(known[section.milestone], name .. ": milestone " .. section.milestone)
+        for j, blueprint in ipairs(section.build) do
+          T.truthy(ModuleLibrary.get(blueprint), name .. " " .. section.milestone .. ": " .. blueprint)
+        end
       end
     end
+  end)
+
+  T.it("builds the sections of the chain up to the milestone, all of them past its end", function()
+    local first = BuildOrderTask.queue("replay", "automation")
+    local more = BuildOrderTask.queue("replay", "electric-mining-drill")
+    local all = BuildOrderTask.queue("replay", "oil-gathering")
+    T.eq(first[1], "BurnerToFurnace")
+    T.eq(#more - #first, 3, "the red science machines")
+    T.same(BuildOrderTask.queue("replay", "rocket-silo"), all)
+    T.eq(all[#all], "ScienceStation")
+  end)
+
+  T.it("researches what leads to a milestone, the earlier ones first", function()
+    local research = BuildOrderTask.research_until("steel-processing")
+    T.eq(research[1], "steam-power")
+    T.eq(research[#research], "steel-processing")
+    T.eq(research[4], "automation")
   end)
 end)
 

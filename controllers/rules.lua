@@ -1,36 +1,65 @@
 --[[
-  Rules: what the bot decides to do on its own while it plays an order, each a
-  named entity that a stage of development turns on or off (blueprints/
-  rule_sets.lua). How a task gets its job done (walking, making room, retrying
-  a building elsewhere) is not a rule.
+  Rules: how the bot behaves while it plays the build order: carrying, fuelling,
+  what to make by hand. Each is a named decision that knows when it applies:
+  what depends on what stands is asked of the game state (`when`), so a rule
+  drops out when what it served is gone: the refuel rounds when no burner is
+  left, to be followed by one that watches the power once electric drills
+  stand (not in the mod yet). How a task gets its job done (walking, making
+  room, retrying a building elsewhere) is not a rule.
 
-   - name: what sets and `-Off` of tools/run-headless.ps1 call it
+   - name: what `-Off` of tools/run-headless.ps1 calls it
+   - when: (optional) `when(player)` says whether it applies now; without, always
    - kind: "upkeep" and "step" rules are asked by BuildOrderTask, in the order
      of this list: `run(context)` gives tasks or nil, and the first tasks win.
      A "switch" rule is asked for where its behaviour lives (`where`).
    - does: what it does
    - levels: (the fuel rules) see BuildOrderTask.fuel_round
 
-  The set in use is storage.rule_sets[player.index] (BuildOrderTask puts its
-  order's there; none means "all"), minus storage.rules_off[player.index].
+  A rule is on when it applies and is not in storage.rules_off[player.index].
 ]]
 Rules = {};
 
-Rules.SETS = require 'blueprints/rule_sets';
+-- Whether a blueprint of ours that stands (and works) makes `item`.
+function Rules.stands(player, item)
+  local manager = storage.resource_managers and storage.resource_managers[player.index];
+  for i, source in ipairs(manager and manager.sources or {}) do
+    if(source.module and source:is_valid()) then
+      for j, output in ipairs(source.module.outputs) do
+        if(output.type == item) then return true; end
+      end
+    end
+  end
+  return false;
+end
+
+-- Whether a blueprint of ours that stands has a burner to fuel.
+function Rules.burners(player)
+  local manager = storage.resource_managers and storage.resource_managers[player.index];
+  for i, source in ipairs(manager and manager.sources or {}) do
+    if(source.module and source:is_valid()) then
+      for j, input in ipairs(source.module.inputs) do
+        if(input.slot == "fuel") then return true; end
+      end
+    end
+  end
+  return false;
+end
 
 Rules.LIST = {
   -- upkeep, first each time the order is on top
   {name="refuel", kind="upkeep",
     does="once a burner is low, a round tops up every low one, the coal fetched first",
+    when=function(player) return Rules.burners(player); end,
     -- a round is due below `low`; every burner below `below` gets up to `amount`
     levels={low=5, below=10, amount=20},
     run=function(context) return BuildOrderTask.fuel_round(context.player); end},
   {name="refuel_little_by_hand", kind="switch", where="BuildOrderTask.fuel_round",
-    does="a round whose coal our modules and the inventory don't cover puts in a little, mined by hand",
+    does="a round whose coal our blueprints and the inventory don't cover puts in a little, mined by hand",
     -- a speedrun fuels its whole burner opening with some 220 coal
     levels={low=2, below=3, amount=5}},
   {name="empty_coal", kind="upkeep",
-    does="takes the coal of a coal module whose output is half full",
+    does="takes the coal of a coal blueprint whose output is half full",
+    when=function(player) return Rules.stands(player, "coal"); end,
     run=function(context) return BuildOrderTask.empty_coal(context.player); end},
 
   -- the step of the order, once no upkeep is due
@@ -77,17 +106,11 @@ function Rules.on(player, name)
   if(off and off[name]) then
     return false;
   end
-  local set = storage.rule_sets and storage.rule_sets[player.index] or "all";
-  return Rules.SETS[set][name] == true;
+  local rule = by_name[name];
+  return rule ~= nil and (rule.when == nil or rule.when(player));
 end
 
--- Makes `set` (a name of Rules.SETS; nil: "all") the player's.
-function Rules.use(player, set)
-  storage.rule_sets = storage.rule_sets or {};
-  storage.rule_sets[player.index] = set or "all";
-end
-
--- Turns the rules of `names` off for `player`, whatever the set says.
+-- Turns the rules of `names` off for `player`.
 function Rules.switch_off(player, names)
   storage.rules_off = storage.rules_off or {};
   local off = {};

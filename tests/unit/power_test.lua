@@ -4,7 +4,7 @@ local Lab = require 'tests/lib/lab'
 local LIBRARY = require 'blueprints/library'
 
 local function steam_power()
-  return Blueprint.module{ name = "SteamPower", blueprint = LIBRARY.blueprints["steam-power"], resource = "water" }
+  return Blueprint.parse{ name = "SteamPower", blueprint = LIBRARY.blueprints["steam-power"], resource = "water" }
 end
 
 -- A lake at x 10..20, y -10..10, land elsewhere.

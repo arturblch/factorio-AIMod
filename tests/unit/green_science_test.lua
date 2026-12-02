@@ -75,7 +75,7 @@ end
 T.describe("Green science modules", function()
   T.it("read without errors or warnings, with their packs", function()
     for _, case in ipairs({ { "green-science-north", { GREEN } }, { "science-station", { RED, GREEN } } }) do
-      local data, problem, checks = Blueprint.module{ name = case[1], blueprint = LIBRARY.blueprints[case[1]] }
+      local data, problem, checks = Blueprint.parse{ name = case[1], blueprint = LIBRARY.blueprints[case[1]] }
       T.truthy(data, tostring(problem))
       T.same(checks.errors, {}, case[1] .. " errors")
       T.same(checks.warnings, {}, case[1] .. " warnings")

@@ -5,7 +5,7 @@ local LIBRARY = require 'blueprints/library'
 
 local function string_of(key) return LIBRARY.blueprints[key] end
 local function module_of(key, resource, product)
-  return Blueprint.module{ name = key, blueprint = string_of(key), resource = resource, product = product }
+  return Blueprint.parse{ name = key, blueprint = string_of(key), resource = resource, product = product }
 end
 -- a blueprint string made in game from `blueprint` (a table)
 local function encode(blueprint)
@@ -43,7 +43,7 @@ T.describe("Blueprint.decode", function()
   end)
 end)
 
-T.describe("Blueprint.module", function()
+T.describe("Blueprint.parse", function()
   T.it("makes the same furnace module as the old hand-written one", function()
     local module = module_of("burner-furnace", "iron-ore", "iron-plate")
     local ore, free = {}, {}
@@ -110,7 +110,7 @@ T.describe("Blueprint.module", function()
     for _, entity in ipairs(blueprint.entities) do
       entity.position = { x = entity.position.x + 10, y = entity.position.y - 7 }
     end
-    local moved = Blueprint.module{ name = "moved", blueprint = encode(blueprint), resource = "copper-ore" }
+    local moved = Blueprint.parse{ name = "moved", blueprint = encode(blueprint), resource = "copper-ore" }
     T.same(moved.buildings, module_of("burner-furnace", "copper-ore").buildings, "buildings")
   end)
 
@@ -123,7 +123,7 @@ end)
 
 T.describe("ModuleLibrary from blueprints", function()
   T.it("has every listed module", function()
-    T.eq(#ModuleLibrary.listed(), #LIBRARY.modules, "none left out")
+    T.eq(#ModuleLibrary.listed(), #LIBRARY.entries, "none left out")
     T.eq(ModuleLibrary.get("BurnerToFurnace"), BurnerToFurnaceModule, "by name")
   end)
 end)
@@ -167,7 +167,7 @@ local function belt(x, y, direction) return { name = "transport-belt", position 
 local function inserter(x, y, direction) return { name = "burner-inserter", position = { x = x + 0.5, y = y + 0.5 }, direction = direction } end
 local function chest(x, y) return { name = "wooden-chest", position = { x = x + 0.5, y = y + 0.5 } } end
 local function check(entities, resource)
-  return Blueprint.module{ name = "test", blueprint = blueprint_of(entities), resource = resource or "iron-ore" }
+  return Blueprint.parse{ name = "test", blueprint = blueprint_of(entities), resource = resource or "iron-ore" }
 end
 local E, S, W = defines.direction.east, defines.direction.south, defines.direction.west
 

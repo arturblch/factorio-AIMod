@@ -1,4 +1,4 @@
-require 'base_module'
+require 'base_blueprint'
 require 'util/blueprint'
 
 --[[
@@ -14,9 +14,9 @@ local LIBRARY = require 'blueprints/library';
 
 local listed = {};  -- every module in the list, in order
 local by_name = {};
-local checks = {};  -- name -> {errors=, warnings=, flows=} from Blueprint.module
-for i, entry in ipairs(LIBRARY.modules) do
-  local data, problem, check = Blueprint.module{
+local checks = {};  -- name -> {errors=, warnings=, flows=} from Blueprint.parse
+for i, entry in ipairs(LIBRARY.entries) do
+  local data, problem, check = Blueprint.parse{
     name=entry.name,
     blueprint=LIBRARY.blueprints[entry.blueprint] or entry.blueprint,
     resource=entry.resource,

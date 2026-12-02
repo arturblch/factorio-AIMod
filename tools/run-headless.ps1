@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Runs AIMod's tests headlessly: the unit tests (-Unit) or the AIPlay
-  scenario with a real player (default).
+  Runs AIMod's tests headlessly: the unit tests (-Unit) or a scenario with a
+  real player (default).
 
 .DESCRIPTION
   The Steam build of Factorio refuses to start its GUI outside of Steam, but
@@ -11,10 +11,13 @@
   `factorio --test-scenario AIMod/AIPlay` (headless, with a player).
 
   -Unit: tests/unit_runner.lua runs tests/unit/*_test.lua on the first tick,
-    with the bot switched off. Takes a few seconds.
-  default: tests/scenario_test.lua lets the bot follow its build order, once
-    per map seed, until the order is through and researched or -Ticks pass,
-    and prints the milestones (the minute of power, science, each research).
+    with the bot switched off. Takes a few seconds; only failures and the
+    summary are printed, the rest is in <WorkDir>\unit.log.
+  default: tests/scenario_test.lua plays one scenario (tests/scenarios.lua),
+    once per map seed: the bot follows its build order until the scenario's
+    goal is reached (pass), its time limit is up or the bot stalls (fail). One
+    line per seed: the result and the milestones, each with the minute it was
+    reached or "-". The rest is in <WorkDir>\run-<seed>.log.
 
   Exit code is 0 when everything passed, 1 otherwise.
 
@@ -26,41 +29,28 @@
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Unit
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1
-.EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Seed "1234567,42,987654,2024" -Brief
+  powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Scenario electric-mining-drill -Seed 4
 .EXAMPLE
   pwsh tools/run-headless.ps1 -Factorio ~/factorio/bin/x64/factorio -Unit
 #>
 param(
-  # run the unit tests instead of playing the scenario
+  # run the unit tests instead of playing a scenario
   [switch]$Unit,
-  # comma separated, one run per seed; same seed = same map, so runs are
-  # comparable (a string because `powershell -File` can't pass arrays)
+  # the scenario of tests/scenarios.lua to play: its goal and time limit
+  [string]$Scenario,
+  # the speedrun plan whose build order (blueprints/orders.lua) the bot follows
+  [string]$Plan,
+  # comma separated, one run per seed (start with one: to see that the
+  # scenario doesn't hang); same seed = same map, so runs are comparable (a
+  # string because `powershell -File` can't pass arrays)
   [string]$Seed = "1234567",
-  # end the run after this many ticks (60 per second of game time); the steel
-  # order takes about 45 minutes: -Ticks 162000
-  [int]$Ticks = 36000,
   # the game's bin/x64/factorio(.exe); default: $env:FACTORIO, else the Steam
   # install on Windows
   [string]$Factorio = $env:FACTORIO,
   [string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) "aimod-headless"),
-  # print every goal transition instead of the first/last few
-  [switch]$Full,
-  # one result line per seed; with -Unit only failures and the summary
-  [switch]$Brief,
-  # every tick, before the bot runs, move the player's selection onto some
-  # other nearby entity (like a mouse moving over things) and fail if the
-  # character mines anything the bot didn't target
-  [switch]$CursorNoise,
-  # the first time the bot is about to mine, fill every empty slot of its
-  # inventory with stone bricks; it has to put them away to go on
-  [switch]$FullInventory,
   # peaceful mode: biters attack only when attacked (long runs draw attacks
   # with their pollution after ~15 minutes)
   [switch]$Peaceful,
-  # another build order of blueprints/orders.lua than the mod's default one
-  [string]$Order,
   # comma separated rules (controllers/rules.lua) to leave out of the run
   [string]$Off
 )
@@ -147,8 +137,6 @@ if ($Unit) {
   }
   foreach ($entry in $results) {
     if ($entry -match '^FAIL') { Write-Host $entry -ForegroundColor Red }
-    elseif ($entry -match '^SUMMARY') { }
-    elseif (-not $Brief) { Write-Host $entry -ForegroundColor DarkGray }
   }
 
   $summary = $results | Where-Object { $_ -match '^SUMMARY' } | Select-Object -First 1
@@ -173,16 +161,15 @@ $runs = New-Object System.Collections.Generic.List[object]
 foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   $runLog = Join-Path $WorkDir "run-$s.log"
   if (Test-Path $botLogPath) { [System.IO.File]::Delete($botLogPath) } # see the 8.3 note above
-  if (-not $Brief) { Write-Host "== seed $s, up to $Ticks ticks ($([math]::Round($Ticks / 60)) s of game time)" -ForegroundColor Cyan }
 
+  # The scenario ends the run itself, at its time limit at the latest; the
+  # game's tick limit is only a backstop (a day of game time).
   $all = @("--config", "`"$cfg`"", "--mod-directory", "`"$mods`"",
-    "--test-scenario", "AIMod/AIPlay", "--test-ticks", "$Ticks", "--map-gen-seed", "$s")
-  # the run ends a second before the game would stop it
-  $flags = @("until:$($Ticks - 60)")
-  if ($CursorNoise) { $flags += "cursor-noise" }
-  if ($FullInventory) { $flags += "full-inventory" }
+    "--test-scenario", "AIMod/AIPlay", "--test-ticks", "5184000", "--map-gen-seed", "$s")
+  $flags = @()
+  if ($Scenario) { $flags += "scenario:$Scenario" }
+  if ($Plan) { $flags += "plan:$Plan" }
   if ($Peaceful) { $flags += "peaceful" }
-  if ($Order) { $flags += "order:$Order" }
   if ($Off) { $flags += "off:" + (($Off -split ',' | ForEach-Object { $_.Trim() }) -join '+') }
   $all += @("--test-arg", ($flags -join ","))
   $p = Start-Process -FilePath $Factorio -ArgumentList $all -NoNewWindow -Wait -PassThru -RedirectStandardOutput $runLog
@@ -190,70 +177,34 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   $test = @($lines | Where-Object { $_ -match $testPrefix } | ForEach-Object { $_ -replace $testPrefix, '' })
   $errors = @($lines | Where-Object { $_ -match $errorPattern })
   $completed = $test | Where-Object { $_ -match '^COMPLETED' } | Select-Object -First 1
-  # the milestones at the end of the run, and their numbers
+  # the milestones at the end of the run
   $milestones = $test | Where-Object { $_ -match '^milestones: ' } | Select-Object -Last 1
-  $keyLine = $test | Where-Object { $_ -match 'milestones-key ' } | Select-Object -Last 1
-  $key = $null
-  if ($keyLine) {
-    $key = @{}
-    foreach ($pair in [regex]::Matches($keyLine, '(\w+)=(-?[\d.]+)')) {
-      $key[$pair.Groups[1].Value] = [double]::Parse($pair.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture)
-    }
-  }
-
-  if (-not $Brief) {
-    $transitions = @($test | Where-Object { $_ -match ' goal -> ' })
-    Write-Host "-- goal transitions ($($transitions.Count) logged)" -ForegroundColor Cyan
-    if ($Full -or $transitions.Count -le 60) { $transitions }
-    else {
-      $transitions | Select-Object -First 30
-      "   ... $($transitions.Count - 60) more ..."
-      $transitions | Select-Object -Last 30
-    }
-    Write-Host "-- snapshots and events" -ForegroundColor Cyan
-    $test | Where-Object { $_ -notmatch ' goal -> ' }
-    Write-Host "-- bot output.log (most frequent lines)" -ForegroundColor Cyan
-    $botLog = @(if (Test-Path $botLogPath) { Get-Content $botLogPath -Encoding UTF8 })
-    "$($botLog.Count) lines"
-    $botLog | Group-Object | Sort-Object Count -Descending | Select-Object -First 12 |
-      ForEach-Object { "{0,7} x {1}" -f $_.Count, $_.Name }
-  }
+  # the line that ended a failed run
+  $explained = @($test | Where-Object { $_ -match 'STORAGE PROBLEM|^GAVE UP|^DIED|^NO SCENARIO|^NO PLAN|^STALLED|^TIME LIMIT|^NO RULE' })
 
   if ($p.ExitCode -ne 0 -or $errors.Count -gt 0 -or -not $completed) {
     $failed++
-    Write-Host "seed ${s}: FAILED (exit $($p.ExitCode))" -ForegroundColor Red
-    $explained = @($test | Where-Object { $_ -match 'STORAGE PROBLEM|^GAVE UP|^UNINTENDED|^MINED THE WRONG|^cursor noise|^FULL INVENTORY|^full inventory|^DIED|^NO BUILD ORDER|^STALLED|^TIME LIMIT|^NO RULE' })
-    $explained
-    $errors | Select-Object -First 10
-    if ($errors.Count -eq 0 -and $explained.Count -eq 0) { $lines | Select-Object -Last 15 }
     $why = @($explained + $errors + "exit code $($p.ExitCode)")[0]
-    $runs.Add([pscustomobject]@{ Seed = $s; Result = "FAILED: $why"; Milestones = $milestones; Key = $key })
+    Write-Host "seed ${s}: FAILED: $why" -ForegroundColor Red
+    if ($milestones) { Write-Host "  $milestones" }
+    if ($errors.Count -gt 0) { $errors | Select-Object -First 10 }
+    elseif ($explained.Count -eq 0) { $lines | Select-Object -Last 15 }
+    $runs.Add([pscustomobject]@{ Seed = $s; Result = "FAILED: $why"; Milestones = $milestones })
   } else {
-    $extra = @($test | Where-Object { $_ -match '^cursor noise|^full inventory|^modules:' })
-    Write-Host ((@("seed ${s}: OK, $completed", $milestones) + $extra | Where-Object { $_ }) -join "; ") -ForegroundColor Green
-    $runs.Add([pscustomobject]@{ Seed = $s; Result = "OK"; Milestones = $milestones; Key = $key })
+    Write-Host ((@("seed ${s}: OK, $completed", $milestones) | Where-Object { $_ }) -join "; ") -ForegroundColor Green
+    $runs.Add([pscustomobject]@{ Seed = $s; Result = "OK"; Milestones = $milestones })
   }
 }
 
-# milestones reached and their minutes summed over the seeds: what runs are compared by
-$mode = "scenario"
-if ($CursorNoise) { $mode += " -CursorNoise" }
-if ($FullInventory) { $mode += " -FullInventory" }
+$mode = "scenario " + $(if ($Scenario) { $Scenario } else { "(default)" })
+if ($Plan) { $mode += " -Plan $Plan" }
 if ($Peaceful) { $mode += " -Peaceful" }
-if ($Order) { $mode += " -Order $Order" }
 if ($Off) { $mode += " -Off $Off" }
 $ok = @($runs | Where-Object { $_.Result -eq "OK" })
 $tally = "$($ok.Count) of $($runs.Count) seeds passed"
-$keyed = @($runs | Where-Object { $_.Key })
-if ($keyed.Count -gt 0) {
-  function Sum-Of($name) { ($keyed | ForEach-Object { $_.Key[$name] } | Measure-Object -Sum).Sum }
-  $inv = [Globalization.CultureInfo]::InvariantCulture
-  $tally += ", milestones $(Sum-Of 'reached') of $(Sum-Of 'of') (" + (Sum-Of 'minutes').ToString("0.0", $inv) + " min in all)"
-}
 if ($runs.Count -gt 1) { Write-Host $tally -ForegroundColor $(if ($failed -gt 0) { "Red" } else { "Green" }) }
 foreach ($r in $runs) { if ($r.Result -ne "OK") { Write-Annotation "$mode seed $($r.Seed)" $r.Result } }
 Write-JobSummary (@("### $mode", "", $tally, "", "| seed | result | milestones |", "|---:|---|---|") +
   @($runs | ForEach-Object { "| $($_.Seed) | $($_.Result -replace '\|', '/') | $($_.Milestones) |" }) + "")
 
-if (-not $Brief) { Write-Host "Full logs: $WorkDir" }
 if ($failed -gt 0) { exit 1 }

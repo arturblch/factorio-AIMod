@@ -25,13 +25,14 @@ T.describe("Stage check", function()
     end
   end)
 
-  T.it("has each stage's order research its milestone", function()
+  T.it("has the order's chain name each stage's milestone", function()
     for _, stage in ipairs(StageCheck.STAGES) do
-      local order = stage.order and BuildOrderTask.ORDERS[stage.order]
-      if order then
-        local researched = {}
-        for _, name in ipairs(order.research or BuildOrderTask.RESEARCH) do researched[name] = true end
-        T.truthy(researched[stage.name], stage.name)
+      if stage.order then
+        local found
+        for _, section in ipairs(BuildOrderTask.ORDERS[stage.order]) do
+          found = found or section.milestone == stage.name
+        end
+        T.truthy(found, stage.name)
       end
     end
   end)
@@ -50,7 +51,7 @@ T.describe("Stage check", function()
     local checked = 0
     for _, stage in ipairs(StageCheck.STAGES) do
       if stage.order then
-        local has = StageCheck.counts(stage.order)
+        local has = StageCheck.counts(stage.order, stage.name)
         for key, wanted in pairs(stage.need) do
           if not (stage.short or {})[key] then
             T.truthy(has[key] >= wanted, stage.name .. ": " .. has[key] .. " of " .. wanted .. " " .. key)
@@ -64,7 +65,7 @@ T.describe("Stage check", function()
 
   -- the plan's burner part, which the mod has block for block
   T.it("counts the burner drills and furnaces of the replay order as the plan's", function()
-    local has = StageCheck.counts("replay")
+    local has = StageCheck.counts("replay", "electric-mining-drill")
     T.same({ has.iron, has.copper, has.coal, has.stone, has.furnaces, has.red },
       { 17, 8, 24, 4, 25, 3 })
   end)

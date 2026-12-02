@@ -3,34 +3,34 @@ local Fakes = require 'tests/lib/fakes'
 local Lab = require 'tests/lib/lab'
 
 T.describe("Rules", function()
-  T.it("are all listed by every set, and no others", function()
-    local names = {}
+  T.it("all say what they do and where they are asked", function()
     for _, rule in ipairs(Rules.LIST) do
-      names[#names + 1] = rule.name
       T.truthy(rule.does, rule.name .. " says what it does")
       T.truthy(rule.run or rule.kind == "switch" and rule.where, rule.name .. " runs, or says where it is asked")
-    end
-    for set, on in pairs(Rules.SETS) do
-      for _, name in ipairs(names) do T.eq(type(on[name]), "boolean", set .. ": " .. name) end
-      for name in pairs(on) do T.truthy(Rules.get(name), set .. ": no rule " .. name) end
+      T.truthy(rule.when == nil or type(rule.when) == "function", rule.name .. ": when is a function")
     end
   end)
 
-  T.it("come in a set every order names right", function()
-    for name, order in pairs(BuildOrderTask.ORDERS) do
-      T.truthy(Rules.SETS[order.rules or "all"], name)
-    end
-    T.eq(BuildOrderTask.ORDERS.opening.rules, "opening")
-  end)
-
-  T.it("are all on without a set, off by the set or by switching off", function()
+  T.it("are on, unless a condition or switching off says otherwise", function()
     local player = Fakes.player{}
-    local all = { Rules.on(player, "research"), Rules.on(player, "pickup") }
-    Rules.use(player, "opening")
-    local opening = { Rules.on(player, "research"), Rules.on(player, "pickup") }
+    local before = { Rules.on(player, "research"), Rules.on(player, "pickup") }
     Rules.switch_off(player, { "pickup" })
-    local off = Rules.on(player, "pickup")
-    T.same({ all, opening, off }, { { true, true }, { false, true }, false })
+    T.same({ before, Rules.on(player, "pickup") }, { { true, true }, false })
+  end)
+
+  T.it("apply while what they serve stands: burners to fuel, coal to take", function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local before = { Rules.on(player, "refuel"), Rules.on(player, "empty_coal") }
+    Lab.patch("coal", 0, 0, 3, 1)
+    local module = BurnerToBurnerModule:instantiate()
+    for _, building in ipairs(module.buildings) do
+      building.entity = Lab.entity(building.type, { building.position.x, building.position.y })
+    end
+    storage.resource_managers[1]:register_source(ModuleResourceSource:new{ module = module })
+    T.same({ before, { Rules.on(player, "refuel"), Rules.on(player, "empty_coal") } },
+      { { false, false }, { true, true } })
   end)
 
   T.it("leave a switched off upkeep rule unasked", function()

@@ -1,4 +1,4 @@
-# Unit tests and the bot playing AIPlay on a few seeds, inside the
+# Unit tests and the bot playing a scenario of AIPlay, inside the
 # Factorio headless server for Linux (free download, no account needed), via
 # the same tools/run-headless.ps1 that runs them locally on Windows.
 name: tests
@@ -37,17 +37,11 @@ jobs:
         include:
           - name: unit tests
             id: unit
-            args: -Unit -Brief
-          # the bot follows its build order for 10 minutes of game time
-          - name: build order
-            id: order
-            args: -Seed "1,4,42,1234567" -Peaceful -Brief
-          - name: cursor noise
-            id: cursor-noise
-            args: -Seed "1,4,42,1234567" -CursorNoise -Peaceful -Brief
-          - name: full inventory
-            id: full-inventory
-            args: -Seed "2,6,42,1234567" -FullInventory -Peaceful -Brief
+            args: -Unit
+          # the bot plays the default scenario (the automation milestone) on one map
+          - name: automation scenario
+            id: scenario
+            args: -Seed 1 -Peaceful
     steps:
       - uses: actions/checkout@v7
 

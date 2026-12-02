@@ -1,6 +1,6 @@
 --[[
   Blueprint: a Factorio blueprint string turned into module data
-  (see controllers/modules/base_module.lua), so modules can be drawn in the
+  (see controllers/blueprints/base_blueprint.lua), so modules can be drawn in the
   game's own editor or taken from anywhere blueprints are shared instead of
   being written out tile by tile. blueprints/library.lua lists the ones the
   bot builds; tools/blueprint.js shows and makes strings outside the game.
@@ -38,7 +38,7 @@
      smelting line, onto the belt the furnaces take from. A fuel chest's
      `burns` are the burners fed with fuel (no start fuel then: the chest
      starts them).
-  It also checks the layout (Blueprint.module's third result): errors make
+  It also checks the layout (Blueprint.parse's third result): errors make
   a blueprint useless as a module, warnings point at a weak layout.
 ]]
 Blueprint = {};
@@ -221,7 +221,7 @@ end
   Returns the data for BaseModule:new and the checks {errors=, warnings=,
   flows=} (lists of strings), or nil and why not.
 ]]
-function Blueprint.module(spec)
+function Blueprint.parse(spec)
   local blueprint, problem = Blueprint.decode(spec.blueprint);
   if(not blueprint) then
     return nil, problem;

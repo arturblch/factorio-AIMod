@@ -5,14 +5,14 @@ require 'controllers/tasks/gatherResourcesTask'
 require 'controllers/tasks/placeBuildingTask'
 require 'controllers/tasks/craftRecipeTask'
 require 'controllers/tasks/moveToPointTask'
-require 'controllers/tasks/build_module_task'
+require 'controllers/tasks/build_blueprint_task'
 require 'controllers/tasks/mine_entity_task'
 require 'controllers/tasks/clear_area_task'
 require 'controllers/tasks/build_building_task'
 require 'controllers/tasks/fuel_building_task'
 require 'controllers/tasks/wait_for_output_task'
 require 'controllers/tasks/hand_smelt_task'
-require 'controllers/tasks/collect_module_output_task'
+require 'controllers/tasks/collect_blueprint_output_task'
 require 'controllers/tasks/take_from_chest_task'
 require 'controllers/tasks/make_room_task'
 require 'controllers/tasks/research_trigger_task'
@@ -20,7 +20,7 @@ require 'controllers/tasks/research_task'
 require 'controllers/tasks/build_order_task'
 require 'controllers/managers/chest_resource_source'
 require 'controllers/managers/research_resource_source'
-require 'controllers/modules/library'
+require 'controllers/blueprints/library'
 require 'controllers/managers/resource_manager'
 require 'controllers/goalMachine'
 
@@ -69,8 +69,10 @@ end
 -- Entry points shared by the event handlers below and by the tests.
 AIMod = { classes = persistent_classes }
 
--- The build order (blueprints/orders.lua) a new bot follows.
+-- The plan whose build order (blueprints/orders.lua) a new bot follows, and the
+-- milestone it researches up to.
 AIMod.DEFAULT_ORDER = "replay";
+AIMod.DEFAULT_MILESTONE = "oil-gathering";
 
 function AIMod.init_storage()
   storage.resource_managers = storage.resource_managers or {};
@@ -81,7 +83,8 @@ function AIMod.init_storage()
 end
 
 function AIMod.default_goals()
-  return { BuildOrderTask:new{order=AIMod.DEFAULT_ORDER} };
+  return { BuildOrderTask:new{order=AIMod.DEFAULT_ORDER,
+    milestone=AIMod.DEFAULT_MILESTONE} };
 end
 
 -- The build order is through and its research done: say so once.

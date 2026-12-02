@@ -14,7 +14,7 @@ require 'tests/unit/goal_machine_test'
 require 'tests/unit/recipes_test'
 require 'tests/unit/gather_craft_test'
 require 'tests/unit/resource_manager_test'
-require 'tests/unit/modules_test'
+require 'tests/unit/blueprint_library_test'
 require 'tests/unit/build_test'
 require 'tests/unit/movement_test'
 require 'tests/unit/inventory_test'
@@ -22,7 +22,7 @@ require 'tests/unit/mine_entity_test'
 require 'tests/unit/waiting_test'
 require 'tests/unit/hand_smelt_test'
 require 'tests/unit/production_test'
-require 'tests/unit/module_source_test'
+require 'tests/unit/blueprint_source_test'
 require 'tests/unit/research_test'
 require 'tests/unit/build_order_test'
 require 'tests/unit/pickup_test'
@@ -31,7 +31,6 @@ require 'tests/unit/power_test'
 require 'tests/unit/science_test'
 require 'tests/unit/green_science_test'
 require 'tests/unit/stages_test'
-require 'tests/unit/opening_test'
 require 'tests/unit/rules_test'
 
 -- shared state every test starts without
@@ -45,7 +44,6 @@ T.global_before[#T.global_before + 1] = function()
   storage.hand_furnaces = nil
   storage.hand_furnace_builds = nil
   storage.goals_done = {}
-  storage.rule_sets = nil
   storage.rules_off = nil
 end
 
