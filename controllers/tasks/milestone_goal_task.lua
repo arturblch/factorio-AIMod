@@ -14,6 +14,8 @@ require 'controllers/milestone'
 require 'controllers/tasks/stage_task'
 require 'controllers/condition'
 
+local log = Logger.makeLogger("MilestoneGoalTask");
+
 --[[
   MilestoneGoalTask: the bot's goal, to reach one milestone of the solver's
   (controllers/milestone.lua). Never done while the game goes on: what it has
@@ -289,6 +291,49 @@ local function stage_task(stages, index)
     result=Milestone.counts(before)};
 end
 
+--[[
+  The stages as one line, to see what is going on and in which order: how many
+  are done, which one runs (it is the StageTask on the stack), which could
+  start now (their needs hold), and which wait, with what they lack.
+  "done 17/19 | running R25 | ready R27 | waiting R31 (labs 0/1)"
+]]
+function MilestoneGoalTask:board(player, stages, through)
+  local done, running, ready, waiting = 0, {}, {}, {};
+  for i, stage in ipairs(stages) do
+    local name = stage.id or "own";
+    if(self.done[i]) then
+      done = done + 1;
+    elseif(self.current == i) then
+      running[#running + 1] = name;
+    else
+      local lacking = Condition.missing(player, stage.needs or {}, through);
+      if(#lacking == 0) then
+        ready[#ready + 1] = name;
+      else
+        waiting[#waiting + 1] = name .. " (" .. table.concat(lacking, ", ") .. ")";
+      end
+    end
+  end
+  -- the first few, then how many more
+  local function list(names)
+    if(#names == 0) then return "-"; end
+    local shown = {};
+    for i = 1, math.min(#names, 3) do shown[i] = names[i]; end
+    return table.concat(shown, ", ") .. (#names > 3 and (" +" .. (#names - 3)) or "");
+  end
+  return "done " .. done .. "/" .. #stages .. " | running " .. list(running) .. " | ready " ..
+    list(ready) .. " | waiting " .. list(waiting);
+end
+
+-- Tells the board in the log when it has changed.
+function MilestoneGoalTask:tell_board(player, stages, through)
+  local board = self:board(player, stages, through);
+  if(board ~= self.told) then
+    self.told = board;
+    log(board, "INFO");
+  end
+end
+
 function MilestoneGoalTask:tick (args)
   local player = args.player;
   local milestone = self.milestone or AIMod.DEFAULT_MILESTONE;
@@ -309,12 +354,14 @@ function MilestoneGoalTask:tick (args)
       waiting = true;
       if(Condition.holds(player, stage.needs, through)) then
         self.current = i;
+        self:tell_board(player, stages, through);
         args.machine:pushSingle(stage_task(stages, i));
         return;
       end
     end
   end
   if(waiting) then
+    self:tell_board(player, stages, through);
     -- stages are left but none can start yet: the upkeep meanwhile
     local tasks = MilestoneGoalTask.upkeep(player);
     if(tasks and #tasks > 0) then

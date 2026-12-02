@@ -103,6 +103,26 @@ T.describe("Estimate", function()
   end)
 end)
 
+T.describe("The stage board", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+  end)
+
+  T.it("tells what is done, running, ready and waiting, with what is lacking", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local stages = {
+      { id = "R01", build = { "BurnerToFurnace" } },
+      { id = "R03", build = { "CoalRing4" } },
+      { id = "R05", build = { "CoalRing4" } },
+      { id = "R25", build = {}, research = { "automation" }, needs = { labs = 1 } },
+    }
+    local task = MilestoneGoalTask:new{ order = "replay", done = { true }, current = 2 }
+    T.eq(task:board(player, stages, { R01 = true }),
+      "done 1/4 | running R03 | ready R05 | waiting R25 (labs 0/1)")
+  end)
+end)
+
 T.describe("Stage needs", function()
   T.before_each(function()
     Lab.reset()
