@@ -117,7 +117,7 @@ T.describe("The stage board", function()
       { id = "R05", build = { "CoalRing4" } },
       { id = "R25", build = {}, research = { "automation" }, needs = { labs = 1 } },
     }
-    local task = MilestoneGoalTask:new{ order = "replay", done = { true }, current = 2 }
+    local task = MilestoneGoalTask:new{ order = "replay", state = { "done", "running" } }
     T.eq(task:board(player, stages, { R01 = true }),
       "done 1/4 | running R03 | ready R05 | waiting R25 (labs 0/1)")
   end)

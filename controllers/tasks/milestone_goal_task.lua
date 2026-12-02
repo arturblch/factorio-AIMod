@@ -14,8 +14,6 @@ require 'controllers/milestone'
 require 'controllers/tasks/stage_task'
 require 'controllers/condition'
 
-local log = Logger.makeLogger("MilestoneGoalTask");
-
 --[[
   MilestoneGoalTask: the bot's goal, to reach one milestone of the solver's
   (controllers/milestone.lua). Never done while the game goes on: what it has
@@ -38,6 +36,9 @@ local log = Logger.makeLogger("MilestoneGoalTask");
 
    - order: string; a plan, a key of blueprints/orders.lua
    - milestone: string; the technology to reach (default AIMod.DEFAULT_MILESTONE)
+   - state: {stage index = "running" | "done"}; a stage with no entry has not
+     started. What is running is the StageTask on the stack; the rest of a
+     stage's state (ready, waiting) is worked out from its needs, see board
 ]]
 MilestoneGoalTask = Task:new()
 
@@ -301,9 +302,9 @@ function MilestoneGoalTask:board(player, stages, through)
   local done, running, ready, waiting = 0, {}, {}, {};
   for i, stage in ipairs(stages) do
     local name = stage.id or "own";
-    if(self.done[i]) then
+    if(self.state[i] == "done") then
       done = done + 1;
-    elseif(self.current == i) then
+    elseif(self.state[i] == "running") then
       running[#running + 1] = name;
     else
       local lacking = Condition.missing(player, stage.needs or {}, through);
@@ -325,43 +326,31 @@ function MilestoneGoalTask:board(player, stages, through)
     list(ready) .. " | waiting " .. list(waiting);
 end
 
--- Tells the board in the log when it has changed.
-function MilestoneGoalTask:tell_board(player, stages, through)
-  local board = self:board(player, stages, through);
-  if(board ~= self.told) then
-    self.told = board;
-    log(board, "INFO");
-  end
-end
-
 function MilestoneGoalTask:tick (args)
   local player = args.player;
   local milestone = self.milestone or AIMod.DEFAULT_MILESTONE;
   -- ticked again only once the stage task pushed last is through
   local stages = MilestoneGoalTask.stages(self.order, milestone);
-  self.done = self.done or {};
-  if(self.current) then
-    self.done[self.current] = true;
-    self.current = nil;
+  self.state = self.state or {};
+  for i, state in pairs(self.state) do
+    if(state == "running") then self.state[i] = "done"; end -- its stage task is through
   end
   -- the first stage not through whose needs hold, in the plan's order
   local through, waiting = {}, nil;
   for i, stage in ipairs(stages) do
-    if(self.done[i] and stage.id) then through[stage.id] = true; end
+    if(self.state[i] == "done" and stage.id) then through[stage.id] = true; end
   end
   for i, stage in ipairs(stages) do
-    if(not self.done[i]) then
+    if(not self.state[i]) then
       waiting = true;
       if(Condition.holds(player, stage.needs, through)) then
-        self.current = i;
-        self:tell_board(player, stages, through);
+        self.state[i] = "running";
         args.machine:pushSingle(stage_task(stages, i));
         return;
       end
     end
   end
   if(waiting) then
-    self:tell_board(player, stages, through);
     -- stages are left but none can start yet: the upkeep meanwhile
     local tasks = MilestoneGoalTask.upkeep(player);
     if(tasks and #tasks > 0) then
