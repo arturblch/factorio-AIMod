@@ -32,6 +32,7 @@ require 'tests/unit/science_test'
 require 'tests/unit/green_science_test'
 require 'tests/unit/stages_test'
 require 'tests/unit/milestone_test'
+require 'tests/unit/stage_task_test'
 require 'tests/unit/rules_test'
 
 -- shared state every test starts without

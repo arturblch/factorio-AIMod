@@ -1,0 +1,80 @@
+require 'task'
+require 'util/logger'
+require 'controllers/milestone'
+
+local log = Logger.makeLogger("StageTask");
+
+--[[
+  StageTask: one stage of the plan (a numbered stage of STAGES.md, or one of
+  the mod's own), carried out by building its blueprints. Done once every
+  blueprint of the stage is started, and the building tasks it pushed are
+  through, or the blueprint was given up on: then what the stage makes stands,
+  as far as the mod can make it (`result`, told in the log).
+
+  Responsible for: the blueprints of its stage, nothing before or after it. As
+  long as it is on top it asks what MilestoneGoalTask asks each time (upkeep,
+  then the research and building steps, MilestoneGoalTask.work), but builds
+  only its own blueprints.
+  Made by: MilestoneGoalTask, one at a time, in the order of the plan's chain.
+  Makes, through the rules: BuildBlueprintTask, ResearchTask, and the upkeep
+  rules' tasks.
+
+   - id: string; the stage ("R03"), or nil for one of the mod's own
+   - build: the names of the stage's blueprints (blueprints/orders.lua)
+   - milestone: string; the technology the scenario researches up to
+   - ahead: the names of the blueprints of the stages after it: a research
+     waits for a science blueprint among them (MilestoneGoalTask.step)
+   - result: {key = count} the buildings that stand once it and the stages
+     before it are done (Milestone.counts)
+   - taken: {index = true} the blueprints started
+]]
+StageTask = Task:new();
+
+function StageTask:toString()
+  return "StageTask - " .. (self.id or "own");
+end
+
+function StageTask:achieved (args)
+  if(self.finished) then
+    return true;
+  end
+  local taken = self.taken or {};
+  for i, name in ipairs(self.build) do
+    if(not (taken[i] or MilestoneGoalTask.given_up(args.player, name))) then
+      return false;
+    end
+  end
+  return true;
+end
+
+-- The result as "iron 3/3 coal 4/4": what stands against what the stage and
+-- the ones before it make.
+function StageTask:describe(player)
+  local standing = Milestone.standing(player);
+  local parts = {};
+  for i, key in ipairs(Milestone.KEYS) do
+    if(self.result and self.result[key]) then
+      parts[#parts + 1] = key .. " " .. math.floor(standing[key]) .. "/" .. self.result[key];
+    end
+  end
+  return table.concat(parts, " ");
+end
+
+function StageTask:tick (args)
+  local player = args.player;
+  self.taken = self.taken or {};
+  local tasks = MilestoneGoalTask.work(player, self.build, self.taken,
+    MilestoneGoalTask.research_until(self.milestone), self.ahead);
+  if(not tasks) then
+    -- nothing left to build, and nothing the research needs
+    self.finished = true;
+    return;
+  end
+  if(#tasks > 0) then
+    if(not self.announced) then
+      self.announced = true;
+      log("Stage " .. (self.id or "own") .. ": " .. table.concat(self.build, ", "), "INFO");
+    end
+    args.machine:pushStart(tasks);
+  end
+end

@@ -10,7 +10,7 @@ AIMod is a Factorio mod (Lua, control stage only — there is no `data.lua`) who
 |---|---|
 | **Scenario** | what a run is given and judged by: a goal, a time limit, the map seed |
 | **Milestone** | one technology that has to be researched. Reached or not — never summed or averaged; no time kept for it yet. Until reached it shows how far it is (indicators). A check, not a task (`Milestone`, `controllers/milestone.lua`) |
-| **Stage** | a step of the speedrun route, an object of its own: what stands before, an action (build, hand work, research) and what stands after. Numbered `R01`..`R109` in `STAGES.md`, one table line each; the user refers to stages by number. To become a task of the goal machine |
+| **Stage** | a step of the speedrun route, an object of its own: what stands before, an action (build, hand work, research) and what stands after. Numbered `R01`..`R109` in `STAGES.md`, one table line each; the user refers to stages by number. A task of the goal machine (`StageTask`) for the stages the mod has blueprints for |
 | **Task** | a unit of work the goal machine executes |
 | **Build order** | the sequence that leads through the milestones |
 | **Rule** | how the bot behaves meanwhile (carrying, refuelling, hand-crafting) |
@@ -91,7 +91,7 @@ The plan is factorio_solver's (the neighbouring project) schedule for the blocks
 
 **Goal machine.** A stack of tasks. Each tick it checks only the top task: if `achieved(args)` it is popped (nothing else runs that tick), else `tick(args)` runs. A task asks for sub-work by pushing tasks on top (`pushSingle`, `pushStart({a, b})` = a then b), and is re-ticked when they are done — so a parent's `tick` must be safe to call repeatedly and re-plan from current state. `args = {player, machine}`.
 
-**Build order** (data in `blueprints/orders.lua`, played by `MilestoneGoalTask`, `controllers/tasks/milestone_goal_task.lua`). A plan's order is a chain of milestones, each with the blueprints built on the way to it; the task plays the sections up to its `milestone` and researches what leads there (`MilestoneGoalTask.queue`, `research_until`). Each time it is on top: the upkeep rules, then one step — the next research while something is due (unless a science blueprint still ahead in the queue would make its packs), else the first entry not started whose buildings can be crafted; with none, the science machines are topped up. A blueprint given up on is never retried, and "no place to build" drops every later entry of that name. The one plan is `replay`.
+**Build order** (data in `blueprints/orders.lua`, played by `MilestoneGoalTask`, `controllers/tasks/milestone_goal_task.lua`). A plan's order is a chain of milestones, each with the stages leading to it, a stage with the blueprints it builds (`id` = the stage of `STAGES.md`; the mod's own stages have none). `MilestoneGoalTask` pushes one `StageTask` at a time, the first stage not through, up to its `milestone` (`MilestoneGoalTask.stages`, `queue`, `research_until`); with the stages through it does the upkeep and the research that is left. A `StageTask` is on top while its stage is unfinished and each time asks `MilestoneGoalTask.work`: the upkeep rules, then one step — the next research while something is due (unless a science blueprint still ahead, in this stage or a later one, would make its packs), else the first blueprint of the stage not started whose buildings can be crafted; with none, the science machines are topped up. A stage is through once every blueprint of it is started and built, or given up on. A blueprint given up on is never retried, and "no place to build" drops every later entry of that name. Its `result` (the buildings standing once it is through, `Milestone.counts`) is told in the log, not checked yet. The one plan is `replay`.
 
 **Who makes which task.** One line each: what it is responsible for, then who makes it.
 - `MilestoneGoalTask`: the order of the work towards one milestone (upkeep, then the next step); never done. Made by `AIMod.setup_bot` (`control.lua`) and the scenario test.
@@ -100,7 +100,7 @@ The plan is factorio_solver's (the neighbouring project) schedule for the blocks
 - `FuelBuildingTask`, `CollectBlueprintOutputTask`: one refuel stop, one pick-up from a blueprint. Made by the `refuel` and `empty_coal` rules (the second also by `BlueprintResourceSource` when something needs a blueprint's output).
 - `GatherResourceTask`: "have at least `qty` of an item". Made by the tasks that need items (`BuildBlueprintTask`, `FuelBuildingTask`, `CraftRecipeTask`, `ResearchTask`, the `refuel` rule); it asks `ResourceManager`, whose sources make the tasks that get it (`CraftRecipeTask`, `MineResourceTask`, `TakeFromChestTask`, `HandSmeltTask`, `ResearchTriggerTask`, `CollectBlueprintOutputTask`).
 - `BuildBuildingTask` makes `ClearAreaTask` and `PlaceBuildingTask`; walking (`MoveToPointTask`), mining and making room (`MakeRoomTask`) are made by the tasks that need them.
-- A stage task (`StageTask`, planned) would sit between `MilestoneGoalTask` and `BuildBlueprintTask` / `ResearchTask`: made by `MilestoneGoalTask`, one per stage of the milestone's run.
+- `StageTask`: one stage, its blueprints built in turn, with the upkeep and the research between. Made by `MilestoneGoalTask`, one at a time in the order of the plan's chain.
 
 **Rules** (`controllers/rules.lua` lists them, one file and class each in `controllers/rules/`, base `Rule`). Named decisions: upkeep and step rules `MilestoneGoalTask` asks in list order (`run`), switches asked where the behaviour lives. A rule may have a `when(player)` saying whether it applies now (`Refuel` only while a burner stands, `EmptyCoal` only while a coal blueprint does); `-Off` leaves rules out. A new decision of the bot gets a rule of its own. Mechanics (walking, making room, retrying a spot) are not rules.
 
@@ -139,7 +139,7 @@ Code still to be brought in line with "Target design" (2026-12-02). Remove a lin
 3. The chain: `steel-processing` and `logistic-science-pack` have no blueprints in the order.
 4. Rules: the "watch the power" rule that follows the refuel rounds needs electric blueprints the mod doesn't have; no rule yet stops hand-crafting what is automated.
 5. Names: the code's "stage" (`blueprints/stages.lua`, `StageCheck`) should only mean a stage of `STAGES.md`.
-6. Stages as tasks: a `StageTask` per stage of `STAGES.md` (generated data, first for `automation`, R01–R26) in place of the build order's list of blueprints; the upkeep rules then have to be asked by the goal machine, not by `MilestoneGoalTask`. The milestone list has no GUI yet.
+6. Stages: `StageTask` is done once its blueprints are started and built; its `result` is not checked, and a drill whose ore runs out would otherwise hold the stage back for good. Stages the mod has no blueprints for (belts, hand work, R29 on) have no task, and `orders.lua` is written by hand: it is to be generated from the plan like `milestones.lua`. The milestone list has no GUI yet.
 
 Open questions: whether hand-crafting should fail the gate too; defence outside `-Peaceful`; finding oil.
 

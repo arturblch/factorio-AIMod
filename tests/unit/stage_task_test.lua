@@ -1,0 +1,69 @@
+local T = require 'tests/lib/testing'
+local Fakes = require 'tests/lib/fakes'
+local Lab = require 'tests/lib/lab'
+
+T.describe("StageTask", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.failed_goals = nil
+  end)
+
+  local function stage(build, taken)
+    return StageTask:new{ id = "R03", build = build, milestone = "automation", taken = taken, result = {} }
+  end
+
+  T.it("is done once every blueprint of its stage is started", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local task = stage({ "BurnerToFurnace", "CoalRing4" }, { true })
+    T.falsy(task:achieved{ player = player }, "one left")
+    task.taken[2] = true
+    T.truthy(task:achieved{ player = player }, "all started")
+  end)
+
+  T.it("passes over a blueprint given up on, and is done with no blueprints", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    storage.failed_goals = { [1] = { "CoalRing4" } }
+    T.truthy(stage({ "CoalRing4" }):achieved{ player = player }, "given up")
+    T.truthy(stage({}):achieved{ player = player }, "nothing to build")
+  end)
+
+  T.it("starts the blueprint of its stage that can be built, and no other", function()
+    Lab.patch("iron-ore", 10, 10, 11, 11)
+    local player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
+    local machine = GoalMachine:new()
+    local task = stage({ "BurnerToFurnace" })
+    task:tick{ player = player, machine = machine }
+    T.eq(getmetatable(machine.goals.current), BuildBlueprintTask, "builds")
+    T.eq(machine.goals.current.blueprint, BurnerToFurnaceBlueprint, "the stage's blueprint")
+    T.truthy(task.taken[1], "started")
+  end)
+end)
+
+T.describe("MilestoneGoalTask with stages", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+  end)
+
+  T.it("pushes one stage task at a time, the next once it is through", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local machine = GoalMachine:new()
+    local task = MilestoneGoalTask:new{ order = "replay", milestone = "automation" }
+    task:tick{ player = player, machine = machine }
+    local first = machine.goals.current
+    T.eq(getmetatable(first), StageTask, "a stage task")
+    T.eq(first.id, "R01", "the first stage")
+    machine.goals = machine.goals.next -- through
+    task:tick{ player = player, machine = machine }
+    T.eq(machine.goals.current.id, "R03", "then the next")
+  end)
+
+  T.it("gives each stage the buildings that stand once it is done", function()
+    local stages = MilestoneGoalTask.stages("replay", "automation")
+    local names = {}
+    for i = 1, 2 do for _, name in ipairs(stages[i].build) do names[#names + 1] = name end end
+    local counts = Milestone.counts(names)
+    T.same({ counts.iron, counts.furnaces }, { 3, 3 }, "iron 3 after R03")
+  end)
+end)

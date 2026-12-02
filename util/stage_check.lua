@@ -39,37 +39,13 @@ end
 
 -- The keys of a milestone's `need`, in the order they are told.
 StageCheck.KEYS = Milestone.KEYS;
-local DRILLS = {["iron-ore"]="iron", ["copper-ore"]="copper", coal="coal", stone="stone"};
-local PACK_MACHINES = {["automation-science-pack"]="red", ["logistic-science-pack"]="green"};
 
 -- The buildings of the blueprints of plan `name` built on the way to
 -- `milestone`, counted as the milestones' `need`: {key = count}, power in kW.
 -- Every lab of its blueprints counts, though a science blueprint built on a lab
 -- of ours leaves its own out.
 function StageCheck.counts(name, milestone)
-  local counts = {};
-  for i, key in ipairs(StageCheck.KEYS) do counts[key] = 0; end
-  local function add(key, count)
-    counts[key] = counts[key] + count;
-  end
-  for i, blueprint_name in ipairs(MilestoneGoalTask.queue(name, milestone)) do
-    local blueprint = BlueprintLibrary.get(blueprint_name);
-    for j, building in ipairs(blueprint.buildings) do
-      local prototype = prototypes.entity[building.type];
-      if(building.type == "burner-mining-drill") then
-        add(DRILLS[building.resource or blueprint.resource], 1);
-      elseif(building.type == "stone-furnace") then
-        add("furnaces", 1);
-      elseif(prototype.type == "lab") then
-        add("labs", 1);
-      elseif(building.recipe and PACK_MACHINES[building.recipe]) then
-        add(PACK_MACHINES[building.recipe], 1);
-      elseif(prototype.type == "generator") then
-        add("power", prototype.get_max_power_output() * 60 / 1000);
-      end
-    end
-  end
-  return counts;
+  return Milestone.counts(MilestoneGoalTask.queue(name, milestone));
 end
 
 local MAX_DEPTH = 20;

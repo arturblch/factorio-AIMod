@@ -11,6 +11,7 @@ require 'controllers/tasks/research_task'
 require 'controllers/blueprints/library'
 require 'controllers/rules'
 require 'controllers/milestone'
+require 'controllers/tasks/stage_task'
 
 --[[
   MilestoneGoalTask: the bot's goal, to reach one milestone of the solver's
@@ -42,16 +43,29 @@ MilestoneGoalTask.ORDERS = require 'blueprints/orders';
 -- first (MilestoneGoalTask.roadmap).
 MilestoneGoalTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-science-pack", "steel-processing"};
 
--- The blueprints of plan `name` to build on the way to milestone `milestone`, in
--- order: the sections of its chain up to that one, or all of them for a
--- milestone past its end (the plan goes on, the mod's blueprints do not).
-function MilestoneGoalTask.queue(name, milestone)
+-- The stages of plan `name` to carry out on the way to milestone `milestone`, in
+-- order: those of the sections of its chain up to that one, or all of them for a
+-- milestone past its end (the plan goes on, the mod's blueprints do not). Each
+-- is {id=, build={blueprint names}, milestone=}.
+function MilestoneGoalTask.stages(name, milestone)
   local result = {};
   for i, section in ipairs(MilestoneGoalTask.ORDERS[name]) do
-    for j, blueprint in ipairs(section.build) do result[#result + 1] = blueprint; end
+    for j, stage in ipairs(section.stages) do
+      result[#result + 1] = {id=stage.id, build=stage.build, milestone=section.milestone};
+    end
     if(section.milestone == milestone) then
       return result;
     end
+  end
+  return result;
+end
+
+-- The blueprints of plan `name` to build on the way to milestone `milestone`, in
+-- order (the `build` of its stages).
+function MilestoneGoalTask.queue(name, milestone)
+  local result = {};
+  for i, stage in ipairs(MilestoneGoalTask.stages(name, milestone)) do
+    for j, blueprint in ipairs(stage.build) do result[#result + 1] = blueprint; end
   end
   return result;
 end
@@ -95,7 +109,7 @@ function MilestoneGoalTask.upkeep(player)
 end
 
 -- Whether building a blueprint, or a research ("research <tech>"), was given up on.
-local function given_up(player, name)
+function MilestoneGoalTask.given_up(player, name)
   for i, failed in ipairs(storage.failed_goals and storage.failed_goals[player.index] or {}) do
     if(failed == name) then return true; end
   end
@@ -149,7 +163,7 @@ end
 function MilestoneGoalTask.next_research(player, goals)
   local found = {};
   for i, name in ipairs(MilestoneGoalTask.roadmap(player.force, goals or MilestoneGoalTask.RESEARCH)) do
-    if(not given_up(player, "research " .. name)) then
+    if(not MilestoneGoalTask.given_up(player, "research " .. name)) then
       found[#found + 1] = name;
       if(#found == 2) then break; end
     end
@@ -185,7 +199,9 @@ end
    - With nothing to build, the science machines are topped up before one of
      them runs low.
 ]]
-function MilestoneGoalTask.step(player, order, taken, goals)
+-- (`ahead`: the names of the blueprints of later stages, which only the
+-- look-ahead for the packs sees.)
+function MilestoneGoalTask.step(player, order, taken, goals, ahead)
   local powered, making = false, {};
   for i, blueprint in ipairs(blueprints(player)) do
     powered = powered or blueprint.power == true;
@@ -197,11 +213,11 @@ function MilestoneGoalTask.step(player, order, taken, goals)
     local blueprint = BlueprintLibrary.get(name);
     -- a power blueprint's buildings wait for triggers only, which
     -- BuildBlueprintTask researches itself
-    return blueprint ~= nil and not given_up(player, name) and (blueprint.power == true or can_make(player, blueprint));
+    return blueprint ~= nil and not MilestoneGoalTask.given_up(player, name) and (blueprint.power == true or can_make(player, blueprint));
   end
   local left = false;
   for i, name in ipairs(order) do
-    left = left or (not taken[i] and not given_up(player, name));
+    left = left or (not taken[i] and not MilestoneGoalTask.given_up(player, name));
   end
   local research, after = MilestoneGoalTask.next_research(player, goals);
   if(not Rules.on(player, "research")) then
@@ -213,7 +229,13 @@ function MilestoneGoalTask.step(player, order, taken, goals)
     for i, ingredient in ipairs(player.force.technologies[research].research_unit_ingredients) do
       takes[ingredient.name] = true;
     end
-    local coming = Rules.on(player, "research_after_blueprint") and MilestoneGoalTask.next(order, taken, function(name)
+    -- the entries not started, and the blueprints of the stages after
+    local looking, none = {}, {};
+    for i, name in ipairs(order) do
+      if(not taken[i]) then looking[#looking + 1] = name; end
+    end
+    for i, name in ipairs(ahead or {}) do looking[#looking + 1] = name; end
+    local coming = Rules.on(player, "research_after_blueprint") and MilestoneGoalTask.next(looking, none, function(name)
       for j, pack in ipairs(usable(name) and BlueprintLibrary.get(name).packs or {}) do
         if(takes[pack] and not making[pack]) then return true; end
       end
@@ -242,18 +264,46 @@ function MilestoneGoalTask.step(player, order, taken, goals)
   return nil;
 end
 
+-- The upkeep due now, else the step of `order` (MilestoneGoalTask.step): the
+-- tasks, {} to wait, or nil once there is nothing left.
+function MilestoneGoalTask.work(player, order, taken, goals, ahead)
+  return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead);
+end
+
+-- The stage task for stage `index` of `stages`, with the result that stands once
+-- it is done and what the stages after it build.
+local function stage_task(stages, index, milestone)
+  local before, ahead = {}, {};
+  for i, stage in ipairs(stages) do
+    for j, name in ipairs(stage.build) do
+      if(i <= index) then before[#before + 1] = name; end
+      if(i > index) then ahead[#ahead + 1] = name; end
+    end
+  end
+  local stage = stages[index];
+  return StageTask:new{id=stage.id, build=stage.build, milestone=milestone, ahead=ahead,
+    result=Milestone.counts(before)};
+end
+
 function MilestoneGoalTask:tick (args)
   local player = args.player;
-  local tasks = MilestoneGoalTask.upkeep(player);
+  local milestone = self.milestone or AIMod.DEFAULT_MILESTONE;
+  if(self.pushed) then
+    -- the stage task pushed last is through
+    self.finished, self.pushed = self.pushed, nil;
+  end
+  local stages = MilestoneGoalTask.stages(self.order, milestone);
+  local index = (self.finished or 0) + 1;
+  if(stages[index]) then
+    self.pushed = index;
+    args.machine:pushSingle(stage_task(stages, index, milestone));
+    return;
+  end
+  -- the stages are through: what is left is the upkeep and the research
+  local tasks = MilestoneGoalTask.work(player, {}, {}, MilestoneGoalTask.research_until(milestone));
   if(not tasks) then
-    self.taken = self.taken or {};
-    local milestone = self.milestone or AIMod.DEFAULT_MILESTONE;
-    tasks = MilestoneGoalTask.step(player, MilestoneGoalTask.queue(self.order, milestone), self.taken,
-      MilestoneGoalTask.research_until(milestone));
-    if(not tasks) then
-      AIMod.goals_done(player);
-      return;
-    end
+    AIMod.goals_done(player);
+    return;
   end
   if(#tasks > 0) then
     args.machine:pushStart(tasks);

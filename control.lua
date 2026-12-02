@@ -17,6 +17,7 @@ require 'controllers/tasks/take_from_chest_task'
 require 'controllers/tasks/make_room_task'
 require 'controllers/tasks/research_trigger_task'
 require 'controllers/tasks/research_task'
+require 'controllers/tasks/stage_task'
 require 'controllers/tasks/milestone_goal_task'
 require 'controllers/managers/chest_resource_source'
 require 'controllers/managers/research_resource_source'
@@ -58,6 +59,7 @@ local persistent_classes = {
   ResearchTriggerTask = ResearchTriggerTask,
   ResearchTask = ResearchTask,
   MilestoneGoalTask = MilestoneGoalTask,
+  StageTask = StageTask,
   CollectBlueprintOutputTask = CollectBlueprintOutputTask,
   TakeFromChestTask = TakeFromChestTask,
   MakeRoomTask = MakeRoomTask,

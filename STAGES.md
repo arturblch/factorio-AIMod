@@ -11,8 +11,8 @@ optimal.
   below shows one to a line, in order of start time. Its parts: what stands before it,
   the action (its kind) and what stands after it. The numbers stay as long as the
   solution isn't recomputed. Consecutive builds of one block are one stage. In the
-  mod a stage is to be a task of the goal machine: done when its result stands.
-  Not there yet.
+  mod a stage is a task of the goal machine (`StageTask`) for the stages the mod has
+  blueprints for (blueprints/orders.lua).
   - Kinds: `start` (the starting pair), `hand` (hand work), `build` (blocks built),
     `research` (one research), `done` (a research finishing), and the bold
     `milestone` (below).

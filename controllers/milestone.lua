@@ -91,6 +91,37 @@ function Milestone.standing(player)
   return standing;
 end
 
+--[[
+  The buildings of the blueprints `names` (a list, repeats count), counted as
+  `need` counts them: {key = count}, power in kW. Every lab of its blueprints
+  counts, though a science blueprint built on a lab of ours leaves its own out.
+]]
+function Milestone.counts(names)
+  local counts = {};
+  for i, key in ipairs(Milestone.KEYS) do counts[key] = 0; end
+  local function add(key, count)
+    counts[key] = counts[key] + count;
+  end
+  for i, name in ipairs(names) do
+    local blueprint = BlueprintLibrary.get(name);
+    for j, building in ipairs(blueprint.buildings) do
+      local prototype = prototypes.entity[building.type];
+      if(building.type == "burner-mining-drill") then
+        add(ORES[building.resource or blueprint.resource], 1);
+      elseif(building.type == "stone-furnace") then
+        add("furnaces", 1);
+      elseif(prototype.type == "lab") then
+        add("labs", 1);
+      elseif(building.recipe and PACK_MACHINES[building.recipe]) then
+        add(PACK_MACHINES[building.recipe], 1);
+      elseif(prototype.type == "generator") then
+        add("power", prototype.get_max_power_output() * 60 / 1000);
+      end
+    end
+  end
+  return counts;
+end
+
 -- How far the milestone is: {{name=, have=, need=}, ...}, the research first,
 -- then the buildings of `need` that stand.
 function Milestone:indicators(player)

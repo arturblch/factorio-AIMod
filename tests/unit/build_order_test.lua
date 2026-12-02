@@ -19,8 +19,10 @@ T.describe("Build orders", function()
     for name, chain in pairs(MilestoneGoalTask.ORDERS) do
       for i, section in ipairs(chain) do
         T.truthy(known[section.milestone], name .. ": milestone " .. section.milestone)
-        for j, blueprint in ipairs(section.build) do
-          T.truthy(BlueprintLibrary.get(blueprint), name .. " " .. section.milestone .. ": " .. blueprint)
+        for j, stage in ipairs(section.stages) do
+          for k, blueprint in ipairs(stage.build) do
+            T.truthy(BlueprintLibrary.get(blueprint), name .. " " .. section.milestone .. ": " .. blueprint)
+          end
         end
       end
     end
@@ -34,6 +36,22 @@ T.describe("Build orders", function()
     T.eq(#more - #first, 3, "the red science machines")
     T.same(MilestoneGoalTask.queue("replay", "rocket-silo"), all)
     T.eq(all[#all], "ScienceStation")
+  end)
+
+  T.it("lists the stages up to the milestone, each with its blueprints", function()
+    local stages = MilestoneGoalTask.stages("replay", "electric-mining-drill")
+    T.eq(stages[1].id, "R01")
+    T.same(stages[1].build, { "BurnerToFurnace" })
+    T.eq(stages[#stages].id, "R27")
+    T.eq(stages[#stages].milestone, "electric-mining-drill")
+    local ids, last = {}, 0
+    for _, stage in ipairs(MilestoneGoalTask.stages("replay", "oil-gathering")) do
+      if stage.id then
+        local number = tonumber(stage.id:sub(2))
+        T.truthy(number > last, stage.id .. " follows the stage before")
+        last = number
+      end
+    end
   end)
 
   T.it("researches what leads to a milestone, the earlier ones first", function()
