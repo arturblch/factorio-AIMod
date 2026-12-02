@@ -59,7 +59,7 @@ return {
         needs = {labs = 1}},
     }},
     {milestone = "logistic-science-pack", stages = {
-      {id = "R49", research = {"logistic-science-pack"}, needs = {labs = 1}},
+      {id = "R49", research = {"logistic-science-pack"}, needs = {labs = 1, stages = {"R42"}}},
     }},
     {milestone = "oil-gathering", stages = {
       {build = {"GreenScience", "ScienceStation"}},                                -- the mod's own
