@@ -42,11 +42,13 @@ return {
       {id = "R14", build = {"CoalRing4"}},                                         -- coal 24
       {id = "R15", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 15
       {id = "R18", build = {"SteamPower"}},
+      -- the mod's lab stands with SteamPower, earlier than the plan's R23: the research starts then, and the
+      -- stages after it go on while the labs work (a research stage is in the background once fed)
+      {id = "R25", research = {"steam-power", "electronics", "automation-science-pack", "automation"},
+        needs = {labs = 1}},
       {id = "R20", build = {"StoneToChest", "StoneToChest", "StoneToChest", "StoneToChest"}}, -- stone 4
       {id = "R21", build = {"CopperColumn4", "BurnerToFurnaceCopper", "BurnerToFurnaceCopper"}}, -- copper 8
       {id = "R22", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 17
-      {id = "R25", research = {"steam-power", "electronics", "automation-science-pack", "automation"},
-        needs = {labs = 1}},
     }},
     {milestone = "electric-mining-drill", stages = {
       {id = "R27", build = {"RedScience", "RedScience2", "RedScience"}},           -- 3 red machines

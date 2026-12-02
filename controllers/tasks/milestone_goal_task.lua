@@ -36,8 +36,10 @@ require 'controllers/condition'
 
    - order: string; a plan, a key of blueprints/orders.lua
    - milestone: string; the technology to reach (default AIMod.DEFAULT_MILESTONE)
-   - state: {stage index = "running" | "done"}; a stage with no entry has not
-     started. What is running is the StageTask on the stack; the rest of a
+   - state: {stage index = "running" | "background" | "done"}; a stage with no
+     entry has not started. A research stage is in the background once the
+     labs have all the packs and only the research is left: the next stage
+     goes on meanwhile, and the stage is done when the research is. What is running is the StageTask on the stack; the rest of a
      stage's state (ready, waiting) is worked out from its needs, see board
 ]]
 MilestoneGoalTask = Task:new()
@@ -177,6 +179,14 @@ function MilestoneGoalTask.next_research(player, goals)
   return found[1], found[2];
 end
 
+-- Whether the next technology of `techs` (names) is in the labs' hands: queued,
+-- and every pack it takes carried in, so that only waiting is left (the
+-- research of ResearchTask, which is done by then). False when there is none.
+function MilestoneGoalTask.research_fed(player, techs)
+  local tech = MilestoneGoalTask.next_research(player, techs);
+  return tech ~= nil and ResearchTask:new{tech=tech}:achieved{player=player};
+end
+
 -- The index in `order` of the first entry to start now: not in `taken`
 -- ({index = true}) and of a blueprint `usable(name)` allows. Nil when none is.
 function MilestoneGoalTask.next(order, taken, usable)
@@ -299,13 +309,15 @@ end
   "done 17/19 | running R25 | ready R27 | waiting R31 (labs 0/1)"
 ]]
 function MilestoneGoalTask:board(player, stages, through)
-  local done, running, ready, waiting = 0, {}, {}, {};
+  local done, running, background, ready, waiting = 0, {}, {}, {}, {};
   for i, stage in ipairs(stages) do
     local name = stage.id or "own";
     if(self.state[i] == "done") then
       done = done + 1;
     elseif(self.state[i] == "running") then
       running[#running + 1] = name;
+    elseif(self.state[i] == "background") then
+      background[#background + 1] = name;
     else
       local lacking = Condition.missing(player, stage.needs or {}, through);
       if(#lacking == 0) then
@@ -322,7 +334,7 @@ function MilestoneGoalTask:board(player, stages, through)
     for i = 1, math.min(#names, 3) do shown[i] = names[i]; end
     return table.concat(shown, ", ") .. (#names > 3 and (" +" .. (#names - 3)) or "");
   end
-  return "done " .. done .. "/" .. #stages .. " | running " .. list(running) .. " | ready " ..
+  return "done " .. done .. "/" .. #stages .. " | running " .. list(running) .. " | background " .. list(background) .. " | ready " ..
     list(ready) .. " | waiting " .. list(waiting);
 end
 
@@ -333,7 +345,20 @@ function MilestoneGoalTask:tick (args)
   local stages = MilestoneGoalTask.stages(self.order, milestone);
   self.state = self.state or {};
   for i, state in pairs(self.state) do
-    if(state == "running") then self.state[i] = "done"; end -- its stage task is through
+    local research = stages[i].research;
+    if(state == "running") then -- its stage task is through
+      self.state[i] = (research and MilestoneGoalTask.next_research(player, research)) and "background" or "done";
+    end
+  end
+  for i, state in pairs(self.state) do
+    local research = stages[i].research;
+    if(state == "background") then
+      if(not MilestoneGoalTask.next_research(player, research)) then
+        self.state[i] = "done";
+      elseif(not MilestoneGoalTask.research_fed(player, research)) then
+        self.state[i] = nil; -- the labs want more packs: ready again
+      end
+    end
   end
   -- the first stage not through whose needs hold, in the plan's order
   local through, waiting = {}, nil;
@@ -349,6 +374,9 @@ function MilestoneGoalTask:tick (args)
         return;
       end
     end
+  end
+  for i, state in pairs(self.state) do
+    waiting = waiting or state == "background";
   end
   if(waiting) then
     -- stages are left but none can start yet: the upkeep meanwhile

@@ -46,12 +46,11 @@ T.describe("Build orders", function()
     T.same(stages[#stages].research, { "electric-mining-drill" }, "a research stage")
     T.same(stages[#stages].build, {}, "with nothing to build")
     T.eq(stages[#stages].milestone, "electric-mining-drill")
-    local ids, last = {}, 0
+    local seen = {}
     for _, stage in ipairs(MilestoneGoalTask.stages("replay", "oil-gathering")) do
       if stage.id then
-        local number = tonumber(stage.id:sub(2))
-        T.truthy(number > last, stage.id .. " follows the stage before")
-        last = number
+        T.falsy(seen[stage.id], stage.id .. " is listed once")
+        seen[stage.id] = true
       end
     end
   end)

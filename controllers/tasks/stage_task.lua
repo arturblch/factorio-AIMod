@@ -109,6 +109,10 @@ function StageTask:tick (args)
     self.finished = true;
     return;
   end
+  if(#tasks == 0 and self.research and MilestoneGoalTask.research_fed(player, self.research)) then
+    self.finished = true; -- the labs have their packs: MilestoneGoalTask keeps the research in the background
+    return;
+  end
   if(#tasks > 0) then
     if(not self.announced) then
       self.announced = true;

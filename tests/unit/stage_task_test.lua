@@ -119,7 +119,7 @@ T.describe("The stage board", function()
     }
     local task = MilestoneGoalTask:new{ order = "replay", state = { "done", "running" } }
     T.eq(task:board(player, stages, { R01 = true }),
-      "done 1/4 | running R03 | ready R05 | waiting R25 (labs 0/1)")
+      "done 1/4 | running R03 | background - | ready R05 | waiting R25 (labs 0/1)")
   end)
 end)
 
