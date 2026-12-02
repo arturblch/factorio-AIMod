@@ -4,8 +4,6 @@
   with the blueprints it builds, the technologies it researches or the recipe
   it queues by hand (`craft = {recipe=, qty=}`, not waited for):
     {<plan> = {{milestone=<technology>, stages={{id=<stage>, build={<blueprint name>, ...}, research={<technology>, ...}, craft=, needs=}, ...}}, ...}}
-  `ends` is the minute the plan finishes the stage (STAGES.md, its end time);
-  nothing reads it yet.
   `needs` is a Condition (controllers/condition.lua): the stage starts once it
   holds, whatever its action is; of the stages left, the first whose needs hold
   goes next.
@@ -32,27 +30,27 @@ return {
   replay = {
     {milestone = "automation", stages = {
       {id = "R01", build = {"BurnerToFurnace"}},                                   -- the starting pair, iron 1
-      {id = "R03", ends = 1.65, build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 3
-      {id = "R04", ends = 2.37, build = {"CoalRing4"}},                                         -- coal 4
-      {id = "R05", ends = 2.82, build = {"BurnerToFurnaceCopper", "BurnerToFurnaceCopper"}},    -- copper 2
-      {id = "R07", ends = 3.82, build = {"IronColumn4"}},                                       -- iron 7
-      {id = "R08", ends = 4.37, build = {"CoalRing4"}},                                         -- coal 8
-      {id = "R09", ends = 4.65, build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 9
-      {id = "R10", ends = 4.87, build = {"CoalRing4"}},                                         -- coal 12
-      {id = "R11", ends = 5.07, build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 11
-      {id = "R12", ends = 5.87, build = {"CoalRing4", "CoalRing4"}},                            -- coal 20
-      {id = "R13", ends = 6.07, build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 13
-      {id = "R14", ends = 6.28, build = {"CoalRing4"}},                                         -- coal 24
-      {id = "R15", ends = 6.48, build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 15
-      {id = "R18", ends = 7.33, build = {"SteamPower"}},
-      {id = "R20", ends = 7.63, build = {"StoneToChest", "StoneToChest", "StoneToChest", "StoneToChest"}}, -- stone 4
-      {id = "R21", ends = 8.15, build = {"CopperColumn4", "BurnerToFurnaceCopper", "BurnerToFurnaceCopper"}}, -- copper 8
-      {id = "R22", ends = 8.32, build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 17
-      {id = "R25", ends = 10.57, research = {"steam-power", "electronics", "automation-science-pack", "automation"}},
+      {id = "R03", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 3
+      {id = "R04", build = {"CoalRing4"}},                                         -- coal 4
+      {id = "R05", build = {"BurnerToFurnaceCopper", "BurnerToFurnaceCopper"}},    -- copper 2
+      {id = "R07", build = {"IronColumn4"}},                                       -- iron 7
+      {id = "R08", build = {"CoalRing4"}},                                         -- coal 8
+      {id = "R09", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 9
+      {id = "R10", build = {"CoalRing4"}},                                         -- coal 12
+      {id = "R11", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 11
+      {id = "R12", build = {"CoalRing4", "CoalRing4"}},                            -- coal 20
+      {id = "R13", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 13
+      {id = "R14", build = {"CoalRing4"}},                                         -- coal 24
+      {id = "R15", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 15
+      {id = "R18", build = {"SteamPower"}},
+      {id = "R20", build = {"StoneToChest", "StoneToChest", "StoneToChest", "StoneToChest"}}, -- stone 4
+      {id = "R21", build = {"CopperColumn4", "BurnerToFurnaceCopper", "BurnerToFurnaceCopper"}}, -- copper 8
+      {id = "R22", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 17
+      {id = "R25", research = {"steam-power", "electronics", "automation-science-pack", "automation"}},
     }},
     {milestone = "electric-mining-drill", stages = {
-      {id = "R27", ends = 10.75, build = {"RedScience", "RedScience2", "RedScience"}},           -- 3 red machines
-      {id = "R31", ends = 15.98, research = {"electric-mining-drill"}},
+      {id = "R27", build = {"RedScience", "RedScience2", "RedScience"}},           -- 3 red machines
+      {id = "R31", research = {"electric-mining-drill"}},
     }},
     {milestone = "steel-processing", stages = {}},
     {milestone = "logistic-science-pack", stages = {}},
