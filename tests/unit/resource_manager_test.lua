@@ -78,12 +78,11 @@ T.describe("ResourceManager", function()
     T.eq(manager:module_source("iron-plate", true, player, 200), far, "the only one with 200")
     T.eq(manager:module_source("iron-plate", true, player, 500), far, "none has 500: the most")
     T.eq(manager:module_source("iron-plate", true), first, "without a player: the first, as before")
-    T.eq(manager:best_resource_source(player, "iron-plate", false, nil, 50), near, "the gather asks for what it lacks")
+    T.eq(manager:best_resource_source(player, "iron-plate", false, 50), near, "the gather asks for what it lacks")
   end)
 
   T.it("takes what it can hand-craft from a module only when it holds all that is lacking", function()
-    -- a mall with a few gears: waiting there for the rest kept the bot standing to the end of the run
-    local function mall(count)
+    local function gears(count)
       local source = fake_module_source("iron-gear-wheel", count > 0)
       source.module = {
         outputCount = function(self, t) return count end,
@@ -91,13 +90,20 @@ T.describe("ResourceManager", function()
       }
       return source
     end
-    local few = mall(5)
+    local few = gears(5)
     manager:register_source(few)
-    T.eq(getmetatable(manager:best_resource_source(player, "iron-gear-wheel", false, nil, 50)), CraftResourceSource,
+    T.eq(getmetatable(manager:best_resource_source(player, "iron-gear-wheel", false, 50)), CraftResourceSource,
       "5 of 50: crafted by hand")
-    local plenty = mall(60)
+    local plenty = gears(60)
     manager:register_source(plenty)
-    T.eq(manager:best_resource_source(player, "iron-gear-wheel", false, nil, 50), plenty, "60 of 50: taken from the mall")
+    T.eq(manager:best_resource_source(player, "iron-gear-wheel", false, 50), plenty, "60 of 50: taken from the module")
+  end)
+
+  T.it("smelts by hand what nothing else gives, though not for an optional gather", function()
+    T.eq(getmetatable(manager:best_resource_source(player, "iron-plate")), HandSmeltResourceSource, "source")
+    T.eq(manager:best_resource_source(player, "wood"), nil, "nothing smelts into wood, and no tree here")
+    T.eq(manager:best_resource_source(player, "iron-plate", true), nil, "optional")
+    T.falsy(manager:get_resources(player, "iron-plate", 10, GoalMachine:new(), true), "get_resources")
   end)
 
   T.it("hand-crafts what can't be found on the map", function()
@@ -108,27 +114,5 @@ T.describe("ResourceManager", function()
     local module_source = fake_module_source("iron-plate", false)
     manager:register_source(module_source)
     T.eq(manager:best_resource_source(player, "iron-plate"), module_source, "source")
-  end)
-
-  T.it("builds a module for what only a module makes", function()
-    local source = manager:best_resource_source(player, "iron-plate")
-    T.eq(getmetatable(source), BuildModuleResourceSource, "source class")
-    T.eq(source.module, BurnerToFurnaceModule, "module")
-    T.eq(manager:best_resource_source(player, "stone-brick").module, BurnerToFurnaceStoneModule, "bricks")
-    local machine = GoalMachine:new()
-    T.truthy(manager:get_resources(player, "iron-plate", 10, machine), "get_resources")
-    T.eq(getmetatable(machine.goals.current), BuildModuleTask, "pushed")
-    T.eq(machine.goals.current.module, BurnerToFurnaceModule, "the iron module")
-  end)
-
-  T.it("starts no module for an optional gather", function()
-    T.eq(manager:best_resource_source(player, "iron-plate", true), nil, "source")
-    T.falsy(manager:get_resources(player, "iron-plate", 10, GoalMachine:new(), true), "get_resources")
-  end)
-
-  T.it("starts no module the bot gave up on: smelts by hand instead", function()
-    storage.failed_goals = { [1] = { "IronColumn4", "BurnerToFurnace" } }
-    T.eq(getmetatable(manager:best_resource_source(player, "iron-plate")), HandSmeltResourceSource, "source")
-    T.eq(manager:best_resource_source(player, "wood"), nil, "nothing smelts into wood, and no tree here")
   end)
 end)

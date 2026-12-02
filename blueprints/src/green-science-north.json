@@ -1,0 +1,8 @@
+{"blueprint": {"label": "Green science: an assembling machine north of a lab, an inserter into it", "item": "blueprint",
+  "icons": [{"signal": {"name": "logistic-science-pack"}, "index": 1}, {"signal": {"name": "assembling-machine-1"}, "index": 2}],
+  "entities": [
+    {"entity_number": 1, "name": "assembling-machine-1", "position": {"x": 1.5, "y": 1.5}, "recipe": "logistic-science-pack"},
+    {"entity_number": 2, "name": "inserter", "position": {"x": 1.5, "y": 3.5}, "direction": 0},
+    {"entity_number": 3, "name": "lab", "position": {"x": 1.5, "y": 5.5}},
+    {"entity_number": 4, "name": "small-electric-pole", "position": {"x": 0.5, "y": 3.5}}
+  ]}}

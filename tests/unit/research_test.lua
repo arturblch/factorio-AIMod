@@ -104,8 +104,8 @@ T.describe("Researching for a locked recipe", function()
   T.it("is where pipes come from at the start", function()
     local player = Fakes.player{ surface = Lab.surface() }
     local manager = storage.resource_managers[1]
-    T.eq(getmetatable(manager:best_resource_source(player, "pipe", false, GoalMachine:new())), ResearchResourceSource, "source")
-    T.eq(manager:best_resource_source(player, "pipe", true, GoalMachine:new()), nil, "not for an optional gather")
+    T.eq(getmetatable(manager:best_resource_source(player, "pipe")), ResearchResourceSource, "source")
+    T.eq(manager:best_resource_source(player, "pipe", true), nil, "not for an optional gather")
   end)
 
   T.it("pushes the research", function()

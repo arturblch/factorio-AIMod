@@ -1,88 +1,137 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. It holds only what every session needs; the details live in `docs/` and are read on demand (see "Where the details are").
+AIMod is a Factorio mod (Lua, control stage only — there is no `data.lua`) whose bot plays the game for the player: walking, mining, crafting, placing blueprints and researching. It targets **Factorio 2.1** (`info.json`); the local install is Steam Factorio without Space Age.
 
-AIMod is a Factorio mod (Lua, control stage only — there is no `data.lua`) whose bot plays the game for the player: it builds small production "modules" by mining, crafting, walking and placing buildings. It targets **Factorio 2.1** (`info.json`: `factorio_version` 2.1, `base >= 2.1`); the local install is Steam Factorio 2.1.24 without Space Age.
+**Priority (user, 2026-12-01):** the right sequence of actions. Speed comes later.
 
-## Where the details are
+## Terms
 
-Read only the section you need (Grep the heading, or Read with an offset), never whole files:
+| Term | Meaning |
+|---|---|
+| **Scenario** | what a run is given and judged by: a goal, a time limit, the map seed |
+| **Milestone** | one technology that has to be researched. Reached or not — never summed or averaged |
+| **Stage** | a numbered row of the plan, `R01`..`R109` in `STAGES.md`: a build, hand work or research. The user refers to stages by number |
+| **Task** | a unit of work the goal machine executes |
+| **Build order** | the sequence that leads through the milestones |
+| **Rule** | how the bot behaves meanwhile (carrying, refuelling, hand-crafting) |
+| **Blueprint** | a layout the bot can place, as in the game. The code still calls it a "module" (`BuildModuleTask`, `BaseModule`, `controllers/modules/`) |
+| **Block** | the solver's unit in its plan: machine counts and rates, not a layout |
 
-| File | What is in it | Read when |
-|---|---|---|
-| `docs/architecture.md` | Getting items (resource sources), what tasks need, waiting for a module, goals and the growth planner (strategy, tactics, economy model, calibration), modules and blueprints, electricity and research, evaluation and time budget, walking | changing that subsystem |
-| `docs/testing.md` | every flag of `run-headless.ps1` and what runs print, growth-run comparison (`Evaluation.better`), CI jobs, windowed run, the chain model `tools/chain-model.js` | running anything beyond the two commands below, CI, the chain model |
-| `PLAN.md` (git-ignored, Russian) | rules for taking an item, where we are, the queue, the status table, open items | strategy work: read the head and the table, then the item (Grep `^\*\*N\.M `) |
-| `PLAN-archive.md` (git-ignored) | finished items, merged PRs, speedrun reviews, the journal | only for a specific item or review |
-| `PR_NOTES.md` / `PR_NOTES-archive.md` (git-ignored) | notes for open PRs / merged ones | writing a PR description |
+The code's "stage" (`blueprints/stages.lua`, `util/stage_check.lua`) is the group of rows leading to one milestone.
+
+## Target design (user, 2026-12-01)
+
+What to build towards. The code does not do this yet: see "Not done yet".
+
+- **Scenario.** One goal: given milestone(s), the rocket, or endless development. Its time limit belongs to the scenario. It fails if the goal isn't reached in time or the bot stalls. Run one seed first, to see that it doesn't hang; several seeds only where a case calls for it.
+- **Goal machine** works through goal-level tasks: raise production of an item to a rate, build a block of buildings for later production, start a research, connect blocks into a network, and so on. Walking, mining and crafting are how those get done.
+- **Build order** is one sequence, a chain of milestones and what leads to each. It holds no base upkeep ("top the furnaces up to 20 coal" doesn't belong there). The speedrun plan it follows is chosen by an argument, not by another order.
+- **Rules** decide behaviour: what to carry where and how, how often to refuel, what is still worth hand-crafting once it is automated. A rule knows when it switches on and what it hands over to: burner coal drills are serviced until electric drills stand, then the rule becomes "watch the power".
 
 ## Running and testing
 
-There is no build step. The mod is loaded straight from this folder through a junction `%APPDATA%\Factorio\mods\AIMod` → repo (the folder Factorio sees must be named `AIMod`, matching `info.json` and the `__AIMod__/` paths).
+No build step. The mod is loaded straight from this folder through a junction `%APPDATA%\Factorio\mods\AIMod` → repo (the folder Factorio sees must be named `AIMod`).
 
-All automated runs are headless, via `tools/run-headless.ps1` (the Steam build won't start its GUI outside Steam, and a Steam launch with a custom `--config` risks Steam Cloud overwriting the user's `player-data.json`). It copies the repo's mod files to `%TEMP%\aimod-headless` (never touching `%APPDATA%\Factorio`), appends a test entry point to the copy's `control.lua`, enables only `base` and `AIMod` and runs `factorio --test-scenario AIMod/AIPlay` — headless **with a real player**. Windows PowerShell 5.1 with the Steam build by default; PowerShell 7 on Linux with `-Factorio <dir>/factorio/bin/x64/factorio` (or `FACTORIO`).
+All automated runs are headless, via `tools/run-headless.ps1` (the Steam build won't start its GUI outside Steam, and a Steam launch with a custom `--config` risks Steam Cloud overwriting the user's `player-data.json`). It copies the mod to `%TEMP%\aimod-headless` (never touching `%APPDATA%\Factorio`), appends a test entry point to the copy's `control.lua`, enables only `base` and `AIMod` and runs `factorio --test-scenario AIMod/AIPlay` — headless **with a real player**. Windows PowerShell 5.1 with the Steam build by default; PowerShell 7 on Linux with `-Factorio <dir>/factorio/bin/x64/factorio` (or `FACTORIO`).
 
-```bash
+Unit tests, a few seconds (to focus on one file, temporarily trim the `require` list in `tests/unit_runner.lua`):
+
+```powershell
 powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Unit -Brief
 ```
-Unit tests (`tests/unit_runner.lua`): a few seconds. No per-test filter: to focus on one file, temporarily trim the `require` list in `tests/unit_runner.lua`.
 
-```bash
-powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Seed "1,4,42,1234567" -Brief
+A scenario run, here 15 minutes of game time on one seed:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Peaceful -Seed 4 -Ticks 54060 -Brief
 ```
-Scenario runs (`tests/scenario_test.lua`): the bot plays AIPlay on each seed until "Completed goals" or `-Ticks` (default 36000); exit code 1 if a seed fails, gives up on a module, the character dies, or the storage audit finds a problem. Always pass `-Brief` unless you need the snapshots: without it the output is huge. Other flags (`-CursorNoise`, `-FullInventory`, `-Goals`, `-Grow`, `-Peaceful`, `-Score`, `-Modules`, `-Full`) are in `docs/testing.md`. The regression set is 28 seeds: `1,2,4,6,7,8,10,12,42,1009,2018,2024,3027,4036,5045,6054,7063,8072,9081,10090,11099,12108,13117,14126,15135,31337,987654,1234567`; the run ends with "N of M seeds completed, T ticks in total" — the number `PLAN.md` compares against its baseline. Growth runs (`-Grow -Peaceful`, seeds 1, 4, 42, 1234567) are compared by the evaluation, not by ticks.
 
-CI (`.github/workflows/tests.yml`) runs the same script on every push to a branch of `arturblch/factorio-AIMod`; results without signing in: `https://api.github.com/repos/arturblch/factorio-AIMod/actions/runs`. On a Factorio version bump, change `FACTORIO_VERSION` and `FACTORIO_SHA256` together.
+- `-Order <name>` picks a build order (default `AIMod.DEFAULT_ORDER`), `-Off "hand_smelt,pickup"` leaves rules out.
+- A run ends when the order is through and researched, or at `-Ticks`. It fails if the bot gave up on something, the character died or the storage audit finds a problem — **not** for an unreached milestone: read the per-milestone minutes (`-` is not reached); ignore the summed totals.
+- Runs are deterministic, but one change shifts the whole game: between two runs only the first difference has a clear cause.
+- Logs: `%TEMP%\aimod-headless\run-<seed>.log` / `unit.log` and the bot's log `...\data\script-output\output.log` (last seed only). Grep them; don't read them whole.
+- CI (`.github/workflows/tests.yml`) runs the same script on every push. On a Factorio version bump change `FACTORIO_VERSION` and `FACTORIO_SHA256` together.
+- Watching the bot: `tools\run-gui.ps1` (through Steam, a profile of its own; ask the user first — it opens a window and shows them as in game).
 
-Logs: `%TEMP%\aimod-headless\run-<seed>.log` / `unit.log` (Factorio stdout), and the bot's log `...\data\script-output\output.log` (only the last seed's run). Grep them; don't read them whole.
+API reference matching the installed version: `C:\Program Files (x86)\Steam\steamapps\common\Factorio\doc-html\runtime-api.json` (large: Grep it). Check it rather than memory — 2.1 differs from 2.0 (e.g. `recipe.has_category()`, `defines.inventory.crafter_input`). Prototype numbers are in `...\Factorio\data\base\prototypes\`.
 
-A windowed run is possible only through Steam and only after asking the user (`docs/testing.md`). Neither test mode nor `--benchmark` can save a game, so save/load is covered by the storage audit in `scenario_test.lua`.
+## Milestones and stages
 
-API reference matching the installed version: `C:\Program Files (x86)\Steam\steamapps\common\Factorio\doc-html\runtime-api.json` (large: Grep it for the member you need). Check it rather than memory — 2.1 differs from 2.0 in places this code touches (e.g. `recipe.has_category()` instead of `recipe.category`, `defines.inventory.crafter_input` instead of `furnace_source`). Prototype numbers are in `C:\Program Files (x86)\Steam\steamapps\common\Factorio\data\base\prototypes\` (`entity\mining-drill.lua`, `entity\entities.lua`, `recipe.lua`, `technology.lua`). Guides and blueprints for 1.x get the start of the tech tree wrong for 2.1: steam power, electronics and the red pack come from triggers, the electric mining drill costs 25 red packs, the rocket control unit is gone and several technologies were renamed (`advanced-circuit`, `processing-unit`, `research-speed-N`).
+The plan is factorio_solver's (the neighbouring project) schedule for the blocks of Zaspar's 1:59 speedrun; the milestones are the researches it has to finish. `STAGES.md` is its table of stages. "Bot has" is what the stage check says (2026-12-01); "Reached" is a game from the landing with the current order.
 
-## Architecture (core)
+| Milestone (plan minute) | Stages | What the stages do | Packs | Bot has | Reached |
+|---|---|---|---|---|---|
+| `automation` (10.6) | R01–R26 | burner drills and furnaces, rocks by hand, first steam and labs | 10 R | order `replay`, short of power | seed 4 only (11.8 min); not within 15 min on 1, 42, 1234567, 950356627 |
+| `electric-mining-drill` (16.0) | R27–R32 | red science, more steam, circuits, belts | 25 R | `replay`, short of power | not within 15 min; not run longer |
+| `steel-processing` (31.4) | R33–R48 | early smelting, first electric drills, stone and coal mines | 120 R | `replay`, short of power | not run |
+| `logistic-science-pack` (35.7) | R49–R52 | brick smelting, electric copper drills | 75 R | `replay`, short of power | not run |
+| `oil-gathering` (56.3) | R53–R70 | big mines and smelters, steel, green science, power plant, labs | 745 R, 685 G | order `oil`, short of power, labs (8 of 63) and science machines | not run |
+| `chemical-science-pack` (66.4) | R71–R77 | oil refining, more smelting and power | 955 R+G | no order: the crude oil trigger | no |
+| `processing-unit` (89.4) | R78–R91 | plastic, red circuits, sulfur, blue science | 1900 R+G, 1100 B | no order: engines, plastic, steel, sulfur, fluids | no |
+| `utility-science-pack` (94.9) | R92–R96 | blue circuits, low density structures | 525 R+G, 450 B | no order | no |
+| `rocket-fuel` (99.0) | R97–R100 | purple and yellow science | 450 R+G, 300 B | no order | no |
+| `rocket-silo` (128.5) | R101–R104 | rocket fuel | 2595 R+G, 1825 B, 1675 P, 1000 Y | no order | no |
+| rocket launch (133.5) | R105–R109 | silo, 100 rocket parts, launch | – | not a milestone in the mod | no |
 
-**Entry point and lifecycle.** `control.lua` requires every class, registers them, and exposes `AIMod.init_storage / setup_bot / tick_bot`. `on_player_created` → `setup_bot` creates a `ResourceManager` and a `GoalMachine` seeded with `AIMod.default_goals()` (10 iron plates/min, then 20 coal/min, then `GrowthTask`); `on_tick` → `tick_bot` for every player that has a character. The test entry points call the same `AIMod.*` functions or wrap the mod's `on_tick` (`script.get_event_handler`), so keep behaviour there rather than in the event closures.
+- Evidence: `.claude/runs/replay-15min.txt`. An earlier `oil` order on the mod's own blueprints, since replaced, reached the first five milestones on seeds 1, 4, 42, 1234567 (`oil-landing.txt`), so the research and green science code works in a real game.
+- Of the plan's 97 blocks up to `rocket-silo` the bot can build 22 (burner drills). The rest need belts between blocks (75), fast belts (27), fluids (12). The bot has nothing that carries items between blueprints: the first thing to add.
+- Layouts could come from the replay's save (`tools/save-entities.ps1`, `tools/solver-blocks.js`; dump in `.claude/runs/`), but a cluster cut that way is no blueprint: it takes from and gives to what is outside it.
 
-**Classes and storage.** Classes are prototype tables (`X = Task:new()`, instances via `X:new{...}`, `self.__index = self` set lazily). All bot state lives in `storage` (`goal_machines`, `resource_managers`, `unreachable`, `path_results`, `failed_goals`, `hand_furnaces`, ...), so instances are saved with the map. **Every class whose instances can end up in `storage` must be listed in `persistent_classes` in `control.lua`** (it calls `script.register_metatable` and sets `__index` up front); otherwise after loading a save the objects have no methods and the bot crashes. No functions may be stored in `storage`. `scenario_test.lua` audits both.
+**Generated files**, never edited by hand: `tools/solver-milestones.py` writes `blueprints/milestones.lua` (minute, technologies, blocks, `need` = the buildings standing by then) and `blueprints/plan_blocks.lua`; `tools/solver-stages.py` writes `STAGES.md`. Both run with the solver's Python and need the replay data in `..\factorio-AIMod-backup-2026-11-30`.
 
-**Goal machine.** `GoalMachine` is a stack (linked list) of tasks. Each tick it checks only the top task: if `achieved(args)` it is popped (nothing else runs that tick), else `tick(args)` runs. A task asks for sub-work by pushing tasks on top (`pushSingle`, `pushStart({a, b})` = a then b), and is re-ticked when they are done — so a parent's `tick` must be safe to call repeatedly and re-plan from current state. `args = {player, machine}`; tasks call `LuaControl` methods on `player` directly.
+**The gate** (`tests/unit/stages_test.lua`, so CI too): a milestone gets a build order only once nothing is missing for it, and the order has the buildings of `need` but for its `short` keys (`blueprints/stages.lua`). `-Unit` without `-Brief` prints the report per milestone.
 
-**Getting items.** `GatherResourceTask{type, qty}` means "have at least `qty` in the main inventory" (`qty` is a total, not a delta — the same for `MineResourceTask` and `CollectModuleOutputTask`). `ResourceManager:best_resource_source` picks: a module holding it → the nearest map entity dropping it → hand-crafting → a module to fuel and wait on → a research trigger → building a module → hand smelting. `CraftRecipeTask` expands intermediates (`util/recipes.lua`) and gathers only raw items (`background = true` for module buildings). Details: `docs/architecture.md`.
+## Architecture
 
-**What tasks need.** Tasks report what they still want in the inventory via `needs(args)` (`{name = total}`; `GoalMachine:needs` takes the largest total per item over the stack). It decides what `MakeRoomTask` keeps when the inventory is full and what `WaitForOutputTask` fetches meanwhile. **A new task that will consume items should implement `needs`.**
+**Entry point.** `control.lua` requires and registers every class and exposes `AIMod.init_storage / setup_bot / tick_bot`; `on_player_created` → `setup_bot` creates a `ResourceManager` and a `GoalMachine` holding one `BuildOrderTask{order = AIMod.DEFAULT_ORDER}`. Tests call the same functions or wrap the mod's `on_tick`, so keep behaviour there rather than in the event closures.
 
-**Subsystems, one line each** (details in `docs/architecture.md`):
-- Goals and growth — `controllers/tasks/growth_task.lua`, `util/strategy.lua`, `util/economy.lua`, `controllers/tasks/plan_task.lua`, `util/calibration.lua`: production goals, then `GrowthTask` (upkeep rounds, then a beam search over candidate modules on an event model, then electricity and research).
-- Modules — `blueprints/library.lua`, `util/blueprint.lua`, `controllers/modules/`: modules are data read from blueprint strings (`blueprints/src/*.json`); `BuildModuleTask` finds a spot, crafts, builds, registers.
-- Electricity and research — `util/power.lua`, `controllers/tasks/power_line_task.lua`, `ResearchTask`, `ResearchTriggerTask`.
-- Evaluation — `util/evaluation.lua`, `util/time_budget.lua`, `util/supply_chain.lua`, `util/bottleneck.lua`.
-- Walking — `MoveToPointTask` (feelers, then the game pathfinder via `storage.path_results`, then `Unreachable`).
+**Classes and storage.** Classes are prototype tables (`X = Task:new()`, instances via `X:new{...}`). All bot state lives in `storage`, so instances are saved with the map. **Every class whose instances can end up in `storage` must be listed in `persistent_classes` in `control.lua`**, otherwise after loading a save the objects have no methods and the bot crashes. No functions may be stored in `storage`. The scenario test audits both.
 
-**Scripted control state sticks.** A `walking_state` or `mining_state` set by script persists until changed (a real player's input does not reset it in headless runs). Tasks therefore reset it when they finish (`MoveToPointTask`, `MineResourceTask`, `MineEntityTask` do this in `achieved`). Prefer testing with the real player.
+**Goal machine.** A stack of tasks. Each tick it checks only the top task: if `achieved(args)` it is popped (nothing else runs that tick), else `tick(args)` runs. A task asks for sub-work by pushing tasks on top (`pushSingle`, `pushStart({a, b})` = a then b), and is re-ticked when they are done — so a parent's `tick` must be safe to call repeatedly and re-plan from current state. `args = {player, machine}`.
 
-**Unused code.** `controllers/tasks/pathfindToPointTask.lua` and `util/pathfinding_fringe.lua` are an unfinished A* from the original author; nothing calls them.
+**Build order** (`controllers/tasks/build_order_task.lua`, data in `blueprints/orders.lua`). Each time it is on top: the upkeep rules, then one step — the next research while something is due (unless a science blueprint still ahead in the order would make its packs), else the first entry not started whose buildings can be crafted; with none, the science machines are topped up. A blueprint given up on is never retried, and "no place to build" drops every later entry of that name. The default order is `replay`; the others in the file are to be removed.
+
+**Rules** (`controllers/rules.lua`). Named decisions: upkeep and step rules `BuildOrderTask` asks in list order, switches asked where the behaviour lives. `blueprints/rule_sets.lua` says which are on, an order naming its set. A new decision of the bot gets a rule, listed in every set. Mechanics (walking, making room, retrying a spot) are not rules.
+
+**Getting items.** `GatherResourceTask{type, qty}` means "have at least `qty` in the main inventory" (a total, not a delta). `ResourceManager:best_resource_source` picks: a placed blueprint holding it → the nearest map entity dropping it → hand-crafting → a placed blueprint to fuel and wait on → a research trigger → hand smelting. Blueprints are built by the order only. `CraftRecipeTask` expands intermediates (`util/recipes.lua`) and gathers only raw items. `util/pickup.lua` takes outputs within reach on the way.
+
+**What tasks need.** `needs(args)` (`{name = total}`; `GoalMachine:needs` takes the largest total per item) decides what `MakeRoomTask` keeps and what `WaitForOutputTask` fetches meanwhile. **A new task that consumes items should implement it.**
+
+**Blueprints.** `blueprints/library.lua` lists them as blueprint strings (sources in `blueprints/src/*.json`, `node tools/blueprint.js encode|show`); `util/blueprint.lua` turns a string into geometry, buildings, fuel inputs and outputs; `BuildModuleTask` finds a spot (on ore, by water, or in wire reach of our poles), crafts, builds, registers. The reader also understands belts and chests the bot fills; the bot no longer fuels chests, so a blueprint with a `chest` input would not work.
+
+**Research.** Packs of one research are counted by lab groups joined by inserters (`ResearchTask.grouped`): a unit needs every pack in one group.
+
+**Walking.** `MoveToPointTask`: feelers, then the game pathfinder (answers in `storage.path_results`), then `Unreachable`.
+
+**Scripted control state sticks.** A `walking_state` or `mining_state` set by script persists until changed, so tasks reset it when they finish.
 
 ## Factorio Lua specifics
 
-- `require` resolves relative to the requiring file first, then the mod root, then `core/lualib`; `..` is not allowed. `require 'util'` therefore loads the core `util` library (this repo's `util/` is a folder), while `require 'util/logger'` loads the repo file.
-- Use `storage`, `helpers.write_file`, `prototypes.entity[...]`, `defines.inventory.character_main` (2.x names).
-- With a full main inventory the character can't mine: the mining bar keeps filling and nothing is mined or dropped. An entity with several products (a huge rock: stone and coal) is only mined when all of them fit at once. A hand-craft takes its ingredients when queued, and a finished craft waits until its product has a slot, stalling the whole queue. Mining, collecting and crafting tasks check room first (`Inventories.has_room_for` / `has_room_for_all`) and push `MakeRoomTask`.
-- The character mines whatever is selected (`mining_state` only says *that* it mines). Selecting by position (`update_selected_entity`) is ambiguous: tree selection boxes are tall and overlap. `MineEntityTask` therefore assigns `player.selected = entity` and checks it took before mining.
-- Logging goes through `Logger.makeLogger("Name")` → `log(msg, level)`; `Logger.LEVEL` in `util/logger.lua` filters (DEBUG logs every steering step).
+- `require` resolves relative to the requiring file first, then the mod root, then `core/lualib`; `..` is not allowed. `require 'util'` loads the core library, `require 'util/logger'` the repo file.
+- With a full main inventory the character can't mine, a huge rock is only mined when all its products fit, and a finished hand-craft waits for a slot. Mining, collecting and crafting tasks check room first and push `MakeRoomTask`.
+- The character mines whatever is selected; selecting by position is ambiguous (tree selection boxes overlap), so `MineEntityTask` assigns `player.selected` and checks it took.
+- Logging: `Logger.makeLogger("Name")` → `log(msg, level)`; `Logger.LEVEL` filters.
 
 ## Tests
 
-- `tests/lib/testing.lua` — minimal `describe`/`it`/`before_each` with `T.eq/same/near/truthy/falsy`. `describe` bodies run when the file is loaded, before `game` exists: create anything that touches the game inside `it`/`before_each`.
-- `tests/lib/fakes.lua` — a fake player/inventory that records what the bot did (`printed`, `crafted`, `mined`, `walking_state`...) and a fake pathfinding surface; recipes, prototypes and surfaces are real.
-- `tests/lib/lab.lua` — a separate surface with no ore, trees, cliffs or enemies; `Lab.reset()` flattens the area to grass and tests place exactly what they need (`Lab.ore`, `Lab.patch`, `Lab.water`, `Lab.entity`).
-- `tests/unit/planner_test.lua`, `strategy_test.lua`, `chain_sequence_test.lua` pin down the planner (the last one: the chosen order must reach 90 % of the best of all 256 orders at 30 minutes).
-- A new test file must be added to the `require` list in `tests/unit_runner.lua` (Factorio cannot list directories). Shared storage keys are reset in `T.global_before` there.
+- `tests/lib/testing.lua` — `describe`/`it`/`before_each`, `T.eq/same/near/truthy/falsy`. `describe` bodies run at load time, before `game` exists.
+- `tests/lib/fakes.lua` — a fake player recording what the bot did; recipes, prototypes and surfaces are real.
+- `tests/lib/lab.lua` — an empty surface (`Lab.reset()`, `Lab.ore`, `Lab.patch`, `Lab.water`, `Lab.entity`).
+- A new test file must be added to the `require` list in `tests/unit_runner.lua`.
+
+## Not done yet
+
+Code still to be brought in line with "Target design" (2026-12-01). Remove a line when it is done.
+
+1. Scenarios: goal and time limit per scenario, failing when the goal isn't reached or the bot stalls (the stall stop now exists only in the opening test — move it out before deleting that); no summed milestone totals.
+2. One build order: drop the other orders, blueprints only they use, the `opening` rule set and `tools/run-orders.sh`; the speedrun plan as an argument.
+3. Delete the opening test (`tests/opening.lua`, `tests/unit/opening_test.lua`, `tools/speedrun-opening.js`, its part of `tests/scenario_test.lua`).
+4. Drop the flags `-CursorNoise`, `-FullInventory`, `-Full` and their CI jobs; brief output by default instead of `-Brief`.
+5. Rename modules to blueprints, and the code's "stage" so that it only means a row of `STAGES.md`.
+6. Goal-level tasks; the build order as a chain of milestones with upkeep moved into rules; rules that switch themselves on and hand over.
+
+Open questions: whether hand-crafting should fail the gate too; defence outside `-Peaceful`; finding oil.
 
 ## Working notes
 
-`PR_NOTES.md` (git-ignored) holds the running notes for pull request descriptions — what changed, why, how it was verified, known limitations. Keep it updated as changes are made; once a PR is merged, move its section to `PR_NOTES-archive.md`.
-
-`PLAN.md` (git-ignored, in Russian) is the bot's development plan shared by all sessions of this project: rules for taking an item, the current baseline, the queue, a status table and the open items. Read its head and table before starting strategy work (not the whole file). Mark an item "в работе" before working on it and "готово" when done, then move its details to `PLAN-archive.md`. A session in a worktree edits the one copy in the main checkout, `C:\Users\anna pc\Documents\projects\factorio-AIMod\PLAN.md` (and `PLAN-archive.md` there), not a copy of its own.
-
-When this file and `docs/` describe the code, keep them short: a new mechanism gets a line here only if every session must know it (an invariant that breaks saves, a trap of the API); everything else goes into its section of `docs/architecture.md` or `docs/testing.md`.
+Keep this file short: what every session needs. Replies to the user are in Russian; code, commit messages, this file and `STAGES.md` in English. The planner removed on 2026-11-30 is in the ref `refs/backup/pre-cleanup` and in `..\factorio-AIMod-backup-2026-11-30`.

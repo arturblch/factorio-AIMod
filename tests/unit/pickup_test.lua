@@ -29,8 +29,6 @@ T.describe("Pickup", function()
     T.same(Pickup.sweep(player), { ["iron-plate"] = 50 }, "taken")
     T.eq(player.inventory.get_item_count("iron-plate"), 200, "two stacks on hand")
     T.eq(furnace_output(module).get_item_count("iron-plate"), 30, "the rest stays in the furnace")
-    T.eq(storage.pickup[1]["iron-plate"], 50, "counted")
-    T.truthy(Pickup.line(player):find("iron%-plate 50"), Pickup.line(player))
   end)
 
   T.it("leaves what the character can't reach", function()

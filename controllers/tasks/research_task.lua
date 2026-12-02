@@ -15,18 +15,34 @@ require 'controllers/tasks/research_trigger_task'
   its inserter takes the packs into a lab), the bot carries the machine its
   ingredients instead, and the packs it will make count as in the labs;
   with several such machines each gets its share.
-  Done as soon as the labs hold (or will get) every pack the rest of the
-  research takes, or it is researched, so the bot goes on with other things
-  while the labs work; whoever pushed it looks again later (GrowthTask).
+  A research of several packs made by machines is counted by lab groups
+  (ResearchTask.groups): a unit needs every pack in the same group, so a
+  group whose labs no machine brings one of them to isn't fed.
+  Machines are kept supplied the way burners are kept fuelled
+  (BuildOrderTask.fuel_round), a little at a time: the task is due once one
+  holds fewer than LOW_PACKS, then tops up every one below REFILL_PACKS to
+  FULL_PACKS, the emptiest first. A bigger load only leaves the other
+  machines empty while the bot hand-crafts it.
+  Done as soon as nothing is due: the labs hold (or will get) every pack the
+  rest of the research takes, or the machines hold enough for now, or it is
+  researched. So the bot goes on with other things while the labs and
+  machines work; whoever pushed it looks again later (BuildOrderTask).
   Prerequisites come first: trigger ones with ResearchTriggerTask, the
   others with a ResearchTask of their own.
    - tech: string; the technology
+   - after: string; (Optional) the technology researched next. It is queued
+            behind `tech`, and where it takes every pack `tech` does, the
+            machines are fed for it too: they don't run dry between the two.
 ]]
 ResearchTask = Task:new()
 local log = Logger.makeLogger("ResearchTask");
 
-local BATCH = 10; -- packs crafted and carried in one go
-local MACHINE_BATCH = 50; -- packs an assembling machine gets the ingredients for in one go
+local BATCH = 10; -- packs crafted and carried into a lab in one go
+-- Packs an assembling machine holds, made or as ingredients; it makes one in
+-- 10 to 12 seconds.
+local LOW_PACKS = 5;     -- the task is due below this many
+local REFILL_PACKS = 10; -- while it feeds, every machine below this too
+local FULL_PACKS = 15;   -- and a machine is topped up to this many
 
 -- Our assembling machines on an electric network making `pack`, nearest
 -- the player first. (On a network, not "has power": the status only
@@ -96,6 +112,25 @@ function ResearchTask.packs_left(force, tech)
   return result;
 end
 
+-- {pack = count} the machines may still make: the rest of `tech`'s research,
+-- and that of `after`'s (a name, optional) when it takes every pack `tech`
+-- does.
+function ResearchTask.packs_wanted(force, tech, after)
+  local result = ResearchTask.packs_left(force, tech);
+  local following = after and force.technologies[after];
+  if(not following or following.researched) then
+    return result;
+  end
+  local more = ResearchTask.packs_left(force, following);
+  for pack in pairs(result) do
+    if(not more[pack]) then return result; end
+  end
+  for pack, count in pairs(result) do
+    result[pack] = count + more[pack];
+  end
+  return result;
+end
+
 -- How many of `item` our labs hold.
 function ResearchTask.in_labs(labs, item)
   local total = 0;
@@ -113,19 +148,205 @@ local function queued(force, tech)
   return force.current_research ~= nil and force.current_research.name == tech.name;
 end
 
--- What the labs still lack for the rest of the research, counting what our
--- assembling machines will make for them: {pack = count}.
-function ResearchTask.missing(player, tech)
+-- Puts `after` (a name, optional) into the research queue behind `tech`, so
+-- that the labs go on to it the moment `tech` is done, wherever the bot is.
+function ResearchTask.queue_after(force, tech, after)
+  local following = after and force.technologies[after];
+  if(following and not following.researched and queued(force, tech) and not queued(force, following)) then
+    force.add_research(following);
+  end
+end
+
+-- How many of `item` our labs can use on `tech`: in each lab no more than the
+-- fewest it holds of any pack the research takes. A pack in a lab waiting for
+-- another kind may stay there for good (labs passing packs along), so it must
+-- not count as supplied.
+function ResearchTask.usable_in_labs(labs, tech, item)
+  local total = 0;
+  for i, lab in ipairs(labs) do
+    local fewest = math.huge;
+    for j, ingredient in ipairs(tech.research_unit_ingredients) do
+      fewest = math.min(fewest, ResearchTask.in_labs({lab}, ingredient.name));
+    end
+    total = total + math.min(fewest, ResearchTask.in_labs({lab}, item));
+  end
+  return total;
+end
+
+-- Our labs in groups joined by the inserters that pass packs from lab to lab,
+-- each with the assembling machines on a network whose inserter puts one of
+-- the packs of `tech` into it: {{labs = {...}, machines = {pack = {...}}}, ...}.
+function ResearchTask.groups(player, tech)
   local labs = ResearchTask.labs(player);
+  local parent, makes = {}, {};
+  for i, lab in ipairs(labs) do parent[lab.unit_number] = lab.unit_number; end
+  local function root(id)
+    while(parent[id] ~= id) do id = parent[id]; end
+    return id;
+  end
+  for i, ingredient in ipairs(tech.research_unit_ingredients) do
+    for j, machine in ipairs(ResearchTask.assemblers(player, ingredient.name)) do
+      makes[machine.unit_number] = {machine=machine, pack=ingredient.name};
+    end
+  end
+  local function at(position)
+    return player.surface.find_entities_filtered{position=position, force=player.force,
+      type={"lab", "assembling-machine"}}[1];
+  end
+  local feeds = {};
+  for i, inserter in ipairs(player.surface.find_entities_filtered{force=player.force, type="inserter"}) do
+    local from, to = at(inserter.pickup_position), at(inserter.drop_position);
+    if(from and to and parent[to.unit_number]) then
+      if(parent[from.unit_number]) then
+        parent[root(from.unit_number)] = root(to.unit_number);
+      elseif(makes[from.unit_number]) then
+        feeds[#feeds + 1] = {made=makes[from.unit_number], lab=to.unit_number};
+      end
+    end
+  end
+  local groups, by_root = {}, {};
+  for i, lab in ipairs(labs) do
+    local r = root(lab.unit_number);
+    if(not by_root[r]) then
+      by_root[r] = {labs={}, machines={}};
+      groups[#groups + 1] = by_root[r];
+    end
+    table.insert(by_root[r].labs, lab);
+  end
+  for i, feed in ipairs(feeds) do
+    local machines = by_root[root(feed.lab)].machines;
+    machines[feed.made.pack] = machines[feed.made.pack] or {};
+    table.insert(machines[feed.made.pack], feed.made.machine);
+  end
+  return groups;
+end
+
+-- The delivery to `machine`, which holds `held` packs and may get `lacking`
+-- more of the `short` ones still to be made: up to FULL_PACKS in all.
+local function make_delivery(machine, pack, held, lacking, short)
+  return {machine=machine, pack=pack, held=held,
+    amount=math.max(1, math.min(lacking, short, FULL_PACKS - held))};
+end
+
+-- For a research of several packs that some lab group gets all of from
+-- machines: nil otherwise, else {short = units the groups can't research with
+-- what their labs hold in pairs and their machines will make, and while short
+-- > 0 the delivery due next: the `machine` to feed, its `pack`, the packs it
+-- holds (`held`) and for how many more (`amount`)}. The machine is the one of
+-- the complete groups holding the fewest (it runs out first) among those with
+-- less than their share of what is left: the group's by its labs, split evenly
+-- over its machines of that pack so that they all work at once.
+function ResearchTask.grouped(player, tech, after)
+  local ingredients = tech.research_unit_ingredients;
+  if(#ingredients < 2) then return nil; end
+  local first = ingredients[1];
+  local left = math.ceil((ResearchTask.packs_wanted(player.force, tech, after)[first.name] or 0) / first.amount);
+  local short, total_labs, complete = left, 0, {};
+  for i, group in ipairs(ResearchTask.groups(player, tech)) do
+    for j, lab in ipairs(group.labs) do
+      local units = math.huge;
+      for k, ingredient in ipairs(ingredients) do
+        units = math.min(units, math.floor(ResearchTask.in_labs({lab}, ingredient.name) / ingredient.amount));
+      end
+      short = short - units;
+    end
+    local units = math.huge; -- what its machines will make
+    for k, ingredient in ipairs(ingredients) do
+      if(not group.machines[ingredient.name]) then
+        units = nil; -- incomplete: nothing to wait for here
+        break;
+      end
+      local count = 0;
+      for j, machine in ipairs(group.machines[ingredient.name]) do
+        count = count + ResearchTask.in_machine(machine, ingredient.name);
+      end
+      units = math.min(units, math.floor(count / ingredient.amount));
+    end
+    if(units) then
+      short = short - units;
+      total_labs = total_labs + #group.labs;
+      complete[#complete + 1] = group;
+    end
+  end
+  if(#complete == 0) then return nil; end
+  if(short <= 0) then return {short=0}; end
+  local best;
+  for i, group in ipairs(complete) do
+    local share = math.ceil(left * #group.labs / total_labs);
+    for k, ingredient in ipairs(ingredients) do
+      local machines = group.machines[ingredient.name];
+      for j, machine in ipairs(machines) do
+        local held = ResearchTask.in_machine(machine, ingredient.name);
+        local lacking = math.ceil(share / #machines) - held;
+        if(lacking > 0 and (not best or held < best.held)) then
+          best = make_delivery(machine, ingredient.name, held, lacking, short);
+        end
+      end
+    end
+  end
+  if(not best) then return {short=0}; end -- every machine has its share
+  best.short = short;
+  return best;
+end
+
+-- What the labs still lack for the rest of the research, counting what our
+-- assembling machines will make for them: {pack = count}. For a pack that
+-- machines make, `after`'s research counts too (packs_wanted).
+function ResearchTask.missing(player, tech, after)
+  local grouped = ResearchTask.grouped(player, tech, after);
+  if(grouped) then
+    return grouped.short > 0 and {[grouped.pack]=grouped.short} or {};
+  end
+  local labs = ResearchTask.labs(player);
+  local wanted = ResearchTask.packs_wanted(player.force, tech, after);
   local result = {};
   for item, count in pairs(ResearchTask.packs_left(player.force, tech)) do
-    local short = count - ResearchTask.in_labs(labs, item);
-    for i, machine in ipairs(ResearchTask.assemblers(player, item)) do
+    local machines = ResearchTask.assemblers(player, item);
+    if(#machines > 0) then count = wanted[item]; end
+    local short = count - ResearchTask.usable_in_labs(labs, tech, item);
+    for i, machine in ipairs(machines) do
       short = short - ResearchTask.in_machine(machine, item);
     end
     if(short > 0) then result[item] = short; end
   end
   return result;
+end
+
+-- The next thing to carry for `tech`, or nil while nothing is due:
+-- {machine=, pack=, amount=} - the ingredients of `amount` packs to a machine
+-- holding fewer than `below` of them - or {pack=, amount=} without a machine:
+-- packs the labs still lack, to hand-craft.
+function ResearchTask.next_delivery(player, tech, after, below)
+  local grouped = ResearchTask.grouped(player, tech, after);
+  if(grouped) then
+    if(grouped.short > 0 and grouped.held < below) then
+      return grouped;
+    end
+    return nil;
+  end
+  local missing = ResearchTask.missing(player, tech, after);
+  local packs = {};
+  for pack in pairs(missing) do packs[#packs + 1] = pack; end
+  table.sort(packs); -- same order on every run
+  for i, pack in ipairs(packs) do
+    local short = missing[pack];
+    local machines = ResearchTask.assemblers(player, pack);
+    if(#machines == 0) then
+      return {pack=pack, amount=short};
+    end
+    -- the machine holding the fewest gets up to an even share of the rest,
+    -- so that they finish together
+    local machine, held, total = nil, math.huge, short;
+    for j, other in ipairs(machines) do
+      local count = ResearchTask.in_machine(other, pack);
+      total = total + count;
+      if(count < held) then machine, held = other, count; end
+    end
+    if(held < below) then
+      return make_delivery(machine, pack, held, math.ceil(total / #machines) - held, short);
+    end
+  end
+  return nil;
 end
 
 -- {item = count} of ingredients for `packs` packs of `machine`'s recipe.
@@ -143,12 +364,24 @@ local function ingredients_for(machine, pack, packs)
   return result;
 end
 
+-- The delivery under way, or else the next one due, or nil. One under way is
+-- kept until it is in the machine: choosing again after every gather would
+-- send the bot after another machine's ingredients half way.
+function ResearchTask:current_delivery(player)
+  if(self.delivery and self.delivery.machine.valid) then
+    return self.delivery;
+  end
+  self.delivery = nil;
+  return ResearchTask.next_delivery(player, player.force.technologies[self.tech], self.after,
+    self.feeding and REFILL_PACKS or LOW_PACKS);
+end
+
 function ResearchTask:achieved (args)
   local tech = args.player.force.technologies[self.tech];
   if(self.failed or tech.researched) then
     return true;
   end
-  return queued(args.player.force, tech) and next(ResearchTask.missing(args.player, tech)) == nil;
+  return queued(args.player.force, tech) and self:current_delivery(args.player) == nil;
 end
 
 function ResearchTask:toString()
@@ -156,7 +389,7 @@ function ResearchTask:toString()
 end
 
 -- Gives up, and remembers it (storage.failed_goals, as "research <tech>") so
--- GrowthTask doesn't ask again every tick.
+-- BuildOrderTask doesn't ask again every tick.
 function ResearchTask:fail(player, reason)
   log("Can't research " .. self.tech .. ": " .. reason, "WARN");
   self.failed = true;
@@ -170,19 +403,12 @@ end
 -- assembling machine making them.
 function ResearchTask:needs (args)
   if(self.failed) then return nil; end
-  local missing = ResearchTask.missing(args.player, args.player.force.technologies[self.tech]);
-  local result = {};
-  for item, count in pairs(missing) do
-    local machine = ResearchTask.assemblers(args.player, item)[1];
-    if(machine) then
-      for name, amount in pairs(ingredients_for(machine, item, math.min(count, MACHINE_BATCH))) do
-        result[name] = math.max(result[name] or 0, amount);
-      end
-    else
-      result[item] = math.min(count, BATCH);
-    end
+  local delivery = self:current_delivery(args.player);
+  if(not delivery) then return nil; end
+  if(delivery.machine) then
+    return ingredients_for(delivery.machine, delivery.pack, delivery.amount);
   end
-  return result;
+  return {[delivery.pack] = math.min(delivery.amount, BATCH)};
 end
 
 -- Carries `machine` the ingredients for `packs` more packs: gathers what is
@@ -214,6 +440,7 @@ function ResearchTask:feed(args, machine, pack, packs)
     end
     log("Put " .. inserted .. " " .. name .. " into " .. machine.name .. " for " .. self.tech, "INFO");
   end
+  self.delivery = nil;
 end
 
 function ResearchTask:tick (args)
@@ -244,30 +471,23 @@ function ResearchTask:tick (args)
     end
     log("Researching " .. self.tech, "INFO");
   end
+  ResearchTask.queue_after(force, tech, self.after);
 
   local labs = ResearchTask.labs(player);
   if(#labs == 0) then
     self:fail(player, "no lab");
     return;
   end
-  local item, short = next(ResearchTask.missing(player, tech));
-  if(not item) then
+  local delivery = self:current_delivery(player);
+  if(not delivery) then
     return; -- achieved() takes it from here
   end
-  -- with several machines making the pack, the one holding the fewest
-  -- gets up to an even share of the rest, so they finish together (plan 3.14)
-  local machines = ResearchTask.assemblers(player, item);
-  if(#machines > 0) then
-    local machine, held, total = machines[1], math.huge, short;
-    for i, other in ipairs(machines) do
-      local count = ResearchTask.in_machine(other, item);
-      total = total + count;
-      if(count < held) then machine, held = other, count; end
-    end
-    local share = math.ceil(total / #machines) - held;
-    self:feed(args, machine, item, math.max(1, math.min(share, short, MACHINE_BATCH)));
+  if(delivery.machine) then
+    self.delivery, self.feeding = delivery, true;
+    self:feed(args, delivery.machine, delivery.pack, delivery.amount);
     return;
   end
+  local item, short = delivery.pack, delivery.amount;
   local batch = math.min(short, BATCH);
   local have = Inventories.total_craftable_count(player, item);
   if(have < batch) then

@@ -1,22 +1,17 @@
 --[[
-  Pickup (plan 4.13): what the bot's modules have made and the character
-  can reach goes into its inventory on the way, so that the next craft or
-  building finds it on hand instead of sending the bot back to the furnaces
-  for a few plates. A gather takes only what it lacks (plan 4.11), so
-  without this the bot walked to a column for the 10 copper plates of a
-  batch of red packs, and back again for the plates of the next module.
+  Pickup: what the bot's modules have made and the character can reach goes
+  into its inventory on the way, so that the next craft or building finds it
+  on hand instead of sending the bot back to the furnaces for a few plates (a
+  gather takes only what it lacks).
 
-  It costs no walking: AIMod.tick_bot looks every EVERY ticks (walking past
-  a column, fuelling it, waiting by it), and CollectModuleOutputTask looks
-  once it has what it came for. Of each item the inventory keeps no more
-  than STACKS stacks, and FREE_SLOTS slots stay empty, so the bot doesn't
-  end up making room (MakeRoomTask) for plates it took on the way. Not what
-  plan 4.11 dropped: there GrowthTask walked to every half full output to
-  empty it, 41 % of the bot's time after the tenth minute.
-
-  What it took, by item, is counted in storage.pickup[player index] for
-  /aimod-evaluation and the scenario runs.
+  It costs no walking: AIMod.tick_bot looks every EVERY ticks, and
+  CollectModuleOutputTask looks once it has what it came for. Of each item the
+  inventory keeps no more than STACKS stacks, and FREE_SLOTS slots stay empty,
+  so the bot doesn't end up making room (MakeRoomTask) for plates it took on
+  the way.
 ]]
+require 'controllers/rules'
+
 Pickup = {};
 
 Pickup.EVERY = 10;      -- ticks between looks around
@@ -53,7 +48,7 @@ end
 function Pickup.sweep(player)
   local taken = {};
   local manager = storage.resource_managers and storage.resource_managers[player.index];
-  if(not manager or not player.character) then
+  if(not manager or not player.character or not Rules.on(player, "pickup")) then
     return taken;
   end
   for i, source in ipairs(manager.sources or {}) do
@@ -77,14 +72,6 @@ function Pickup.sweep(player)
       end
     end
   end
-  if(next(taken)) then
-    storage.pickup = storage.pickup or {};
-    local total = storage.pickup[player.index] or {};
-    storage.pickup[player.index] = total;
-    for item, count in pairs(taken) do
-      total[item] = (total[item] or 0) + count;
-    end
-  end
   return taken;
 end
 
@@ -92,21 +79,6 @@ function Pickup.tick(player)
   if(game.tick % Pickup.EVERY == 0) then
     Pickup.sweep(player);
   end
-end
-
--- What was taken on the way so far, in a line.
-function Pickup.line(player)
-  local total = storage.pickup and storage.pickup[player.index] or {};
-  local names = {};
-  for name in pairs(total) do
-    names[#names + 1] = name;
-  end
-  table.sort(names);
-  local parts = {};
-  for i, name in ipairs(names) do
-    parts[#parts + 1] = name .. " " .. total[name];
-  end
-  return "picked up on the way: " .. (#parts > 0 and table.concat(parts, ", ") or "nothing");
 end
 
 return Pickup;

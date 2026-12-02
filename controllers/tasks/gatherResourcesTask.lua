@@ -55,7 +55,7 @@ function GatherResourceTask:tick (args)
   local found, source = manager:get_resources(player, self.type, self.qty, args.machine, self.optional);
   if(found) then
     self.retry_at = nil;
-    -- the bot's own hands: mined from the map or smelted by hand (Bottleneck counts that time)
+    -- the bot's own hands: mined from the map or smelted by hand
     local kind = getmetatable(source);
     self.by_hand = kind == GroundResourceSource or kind == TreeResourceSource or kind == HandSmeltResourceSource;
   elseif(self.optional) then

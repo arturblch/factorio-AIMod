@@ -64,10 +64,10 @@ T.describe("A science module from a blueprint", function()
     T.truthy(table.concat(checks.flows, "; "):find("inserter 2: assembling%-machine%-1 1 %-> lab 3"), table.concat(checks.flows, "; "))
   end)
 
-  T.it("is in the library, a producer of nothing", function()
+  T.it("is in the library, with nothing for the bot to take", function()
     local module = ModuleLibrary.get("RedScience")
     T.truthy(module and module.powered, "listed")
-    T.same(ModuleLibrary.producers(PACK), {}, "packs go to the lab, not to the bot")
+    T.same(module.outputs, {}, "packs go to the lab, not to the bot")
   end)
 
   T.it("a module making nothing anyone takes is still an error", function()
@@ -181,10 +181,11 @@ T.describe("ResearchTask with an assembling machine", function()
     goals:pushSingle(task)
     task:tick{ player = player, machine = goals }
     local input = machine.get_inventory(defines.inventory.crafter_input)
-    T.eq(input.get_item_count("copper-plate"), 25, "copper for 25 packs")
-    T.eq(input.get_item_count("iron-gear-wheel"), 25, "gears for 25 packs")
-    T.eq(player.get_main_inventory().get_item_count("copper-plate"), 5, "out of the inventory")
-    T.same(ResearchTask.missing(player, game.forces.player.technologies["electric-mining-drill"]), {}, "the machine makes the rest")
+    T.eq(input.get_item_count("copper-plate"), 15, "copper for a load of 15 packs")
+    T.eq(input.get_item_count("iron-gear-wheel"), 15, "gears for them")
+    T.eq(player.get_main_inventory().get_item_count("copper-plate"), 15, "out of the inventory")
+    T.same(ResearchTask.missing(player, game.forces.player.technologies["electric-mining-drill"]), { [PACK] = 10 },
+      "10 packs for a later load")
     T.truthy(task:achieved{ player = player }, "done while the machine works")
     restore()
   end)
@@ -194,62 +195,11 @@ T.describe("ResearchTask with an assembling machine", function()
     local goals = GoalMachine:new()
     local task = ResearchTask:new{ tech = "electric-mining-drill" }
     goals:pushSingle(task)
-    T.same(task:needs{ player = player }, { ["copper-plate"] = 25, ["iron-gear-wheel"] = 25 }, "needs")
+    T.same(task:needs{ player = player }, { ["copper-plate"] = 15, ["iron-gear-wheel"] = 15 }, "needs")
     task:tick{ player = player, machine = goals }
     local top = Fakes.goals(goals)[1]
-    T.same({ getmetatable(top) == GatherResourceTask, top.type, top.qty }, { true, "copper-plate", 25 }, "copper first")
+    T.same({ getmetatable(top) == GatherResourceTask, top.type, top.qty }, { true, "copper-plate", 15 }, "copper first")
     restore()
-  end)
-end)
-
-T.describe("GrowthTask and science", function()
-  local player, restore
-  T.before_each(function()
-    Lab.reset()
-    storage.resource_managers[1] = ResourceManager:new()
-    player = Fakes.player{ surface = Lab.surface() }
-  end)
-  -- a module of ours that counts as built and working
-  local function have(name, extra)
-    local module = { name = name }
-    for k, v in pairs(extra or {}) do module[k] = v end
-    local sources = storage.resource_managers[1].sources
-    sources[#sources + 1] = { module = module, is_valid = function() return true end }
-  end
-  local function first(tasks)
-    local task = tasks and tasks[1]
-    if not task then return nil end
-    return (getmetatable(task) == BuildModuleTask and ("build " .. task.module.name)) or
-      (getmetatable(task) == ResearchTask and ("research " .. task.tech)) or "?"
-  end
-
-  T.it("researches automation by hand before anything else", function()
-    restore = researched({ "steam-power", "electronics", "automation-science-pack" })
-    have("SteamPower", { power = true })
-    Lab.entity("lab", { 3, 3 })
-    T.eq(first(GrowthTask.electricity(player)), "research automation", "automation first")
-    restore()
-  end)
-
-  T.it("then builds the science module, then researches with it", function()
-    restore = researched({ "steam-power", "electronics", "automation-science-pack", "automation" })
-    have("SteamPower", { power = true })
-    T.eq(first(GrowthTask.electricity(player)), "build RedScience", "the module once automation is done")
-    have("RedScience", { powered = true, packs = { PACK } })
-    T.eq(first(GrowthTask.electricity(player)), "research electric-mining-drill", "then the drill")
-    restore()
-  end)
-
-  T.it("researches by hand when it gave up on the modules", function()
-    restore = researched({ "steam-power", "electronics", "automation-science-pack", "automation" })
-    have("SteamPower", { power = true })
-    storage.failed_goals = { [1] = { "RedScience" } }
-    local without_first = first(GrowthTask.electricity(player))
-    storage.failed_goals = { [1] = { "RedScience", "RedScience2" } }
-    local without_both = first(GrowthTask.electricity(player))
-    restore()
-    T.eq(without_first, "build RedScience2", "the other one instead")
-    T.eq(without_both, "research electric-mining-drill", "by hand")
   end)
 end)
 
@@ -290,7 +240,7 @@ T.describe("BuildModuleTask with a locked building", function()
   end)
 end)
 
-T.describe("A second red science machine (plan 3.14)", function()
+T.describe("A second red science machine", function()
   local player, restore
   T.before_each(function()
     Lab.reset()
@@ -340,33 +290,7 @@ T.describe("A second red science machine (plan 3.14)", function()
     restore()
   end)
 
-  T.it("a machine makes 6 packs a minute; a lab takes 6 at 10 s a unit, 12 at 5 s", function()
-    Lab.entity("small-electric-pole", { 3.5, 0.5 })
-    machine_at({ 1.5, 1.5 })
-    Lab.entity("lab", { 5.5, 1.5 })
-    local force = game.forces.player
-    local made, taken = GrowthTask.pack_pace(player, force.technologies["electric-mining-drill"], PACK)
-    T.near(made, 6, 1e-6, "made")
-    T.near(taken, 6, 1e-6, "electric mining drill")
-    made, taken = GrowthTask.pack_pace(player, force.technologies["logistic-science-pack"], PACK)
-    T.near(taken, 12, 1e-6, "green packs")
-    restore()
-  end)
-
-  T.it("growth builds it only when the labs take more than the machines make", function()
-    Lab.entity("small-electric-pole", { 3.5, 0.5 })
-    machine_at({ 1.5, 1.5 })
-    Lab.entity("lab", { 5.5, 1.5 })
-    local sources = storage.resource_managers[1].sources
-    sources[#sources + 1] = { module = { name = "RedScience", packs = { PACK }, powered = true }, is_valid = function() return true end }
-    local force = game.forces.player
-    T.eq(GrowthTask.science_module(player, force.technologies["electric-mining-drill"]), nil, "one is enough at 10 s")
-    local module = GrowthTask.science_module(player, force.technologies["logistic-science-pack"])
-    T.eq(module and module.name, "RedScience2", "a second one at 5 s")
-    restore()
-  end)
-
-  T.it("the research gives each machine an even share", function()
+  T.it("the research loads one machine after the other", function()
     Lab.entity("small-electric-pole", { 3.5, 0.5 })
     local near, far = machine_at({ 1.5, 1.5 }), machine_at({ 1.5, 5.5 })
     Lab.entity("small-electric-pole", { 3.5, 4.5 })
@@ -379,8 +303,121 @@ T.describe("A second red science machine (plan 3.14)", function()
     task:tick{ player = player, machine = goals }
     task:tick{ player = player, machine = goals }
     local function copper(machine) return machine.get_inventory(defines.inventory.crafter_input).get_item_count("copper-plate") end
-    T.same({ copper(near), copper(far) }, { 38, 37 }, "75 packs, half each")
-    T.same(ResearchTask.missing(player, game.forces.player.technologies["logistic-science-pack"]), {}, "the machines make the rest")
+    T.same({ copper(near), copper(far) }, { 15, 15 }, "a load each")
+    T.truthy(task:achieved{ player = player }, "both hold enough")
     restore()
+  end)
+end)
+
+T.describe("Keeping science machines supplied", function()
+  local TECH, AFTER = "logistic-science-pack", "electric-mining-drill"
+  local player, near, far, restore, goals
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    restore = researched({ "steam-power", "electronics", "automation-science-pack", "automation" })
+    local function machine_at(position)
+      return Lab.surface().create_entity{ name = "assembling-machine-1", position = position, force = "player", recipe = PACK }
+    end
+    Lab.entity("small-electric-pole", { 3.5, 0.5 })
+    Lab.entity("small-electric-pole", { 3.5, 4.5 })
+    near, far = machine_at({ 1.5, 1.5 }), machine_at({ 1.5, 5.5 })
+    Lab.entity("lab", { 5.5, 1.5 })
+    player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 },
+      items = { ["copper-plate"] = 100, ["iron-gear-wheel"] = 100 } }
+    goals = GoalMachine:new()
+  end)
+
+  -- the ingredients `machine` holds, for `count` packs
+  local function hold(machine, count)
+    local input = machine.get_inventory(defines.inventory.crafter_input)
+    input.clear()
+    if count > 0 then
+      input.insert{ name = "copper-plate", count = count }
+      input.insert{ name = "iron-gear-wheel", count = count }
+    end
+  end
+  local function held() return { ResearchTask.in_machine(near, PACK), ResearchTask.in_machine(far, PACK) } end
+  local function tick(task) task:tick{ player = player, machine = goals } end
+
+  T.it("is due once a machine runs low, then tops up every one below the refill mark", function()
+    game.forces.player.add_research(TECH)
+    hold(near, 7); hold(far, 5)
+    local task = ResearchTask:new{ tech = TECH }
+    local enough = task:achieved{ player = player }
+    hold(far, 4)
+    local low = task:achieved{ player = player }
+    tick(task)
+    local between = task:achieved{ player = player }
+    tick(task)
+    local after = task:achieved{ player = player }
+    local result = held()
+    restore()
+    T.same({ enough, low, between, after }, { true, false, false, true }, "achieved")
+    T.same(result, { 15, 15 }, "both topped up")
+  end)
+
+  T.it("keeps to the delivery under way while another machine runs lower", function()
+    player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 } }
+    hold(near, 3); hold(far, 2)
+    local task = ResearchTask:new{ tech = TECH }
+    goals:pushSingle(task)
+    tick(task)
+    hold(near, 0)
+    local needs = task:needs{ player = player }
+    local chosen = task.delivery.machine == far
+    restore()
+    T.truthy(chosen, "the emptier one at the time")
+    T.same(needs, { ["copper-plate"] = 13, ["iron-gear-wheel"] = 13 }, "still its load")
+  end)
+
+  T.it("counts the research after, when it takes the same packs", function()
+    local force = game.forces.player
+    local tech = force.technologies[TECH]
+    local alone = ResearchTask.missing(player, tech)[PACK]
+    local both = ResearchTask.missing(player, tech, AFTER)[PACK]
+    local engine = force.technologies["engine"]
+    local wanted, left = ResearchTask.packs_wanted(force, engine, TECH), ResearchTask.packs_left(force, engine)
+    local sum = tech.research_unit_count + force.technologies[AFTER].research_unit_count
+    restore()
+    T.same({ alone, both }, { tech.research_unit_count, sum }, "red packs")
+    T.same(wanted, left, "not one that takes fewer kinds")
+  end)
+
+  T.it("queues the research after, and the order goes on while the machines hold enough", function()
+    local force = game.forces.player
+    storage.resource_managers[1].sources = {
+      { module = { name = "SteamPower", power = true }, is_valid = function() return true end },
+      { module = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
+    }
+    local order = { "IronColumn4", research = { TECH, AFTER } }
+    local first = BuildOrderTask.step(player, order, {})[1]
+    goals:pushSingle(first)
+    tick(first); tick(first)
+    local queue = {}
+    for i, t in ipairs(force.research_queue) do queue[i] = t.name end
+    local next_step = BuildOrderTask.step(player, order, {})[1]
+    restore()
+    T.eq(first.tech, TECH, "the machines first")
+    T.same(queue, { TECH, AFTER }, "both queued")
+    T.eq(next_step.module and next_step.module.name, "IronColumn4", "then the order goes on")
+  end)
+
+  T.it("with nothing to build, tops a machine up before it runs low", function()
+    game.forces.player.add_research(TECH)
+    storage.resource_managers[1].sources = {
+      { module = { name = "SteamPower", power = true }, is_valid = function() return true end },
+      { module = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
+    }
+    hold(near, 7); hold(far, 12)
+    local order = { "IronColumn4", research = { TECH } }
+    local building = BuildOrderTask.step(player, order, {})[1]
+    local idle = BuildOrderTask.step(player, order, { true })[1]
+    hold(near, 12)
+    local full = BuildOrderTask.step(player, order, { true })
+    restore()
+    T.eq(building.module and building.module.name, "IronColumn4", "the module first")
+    T.eq(idle.tech, TECH, "then the machine at 7")
+    T.same(full, {}, "nothing due: wait")
   end)
 end)

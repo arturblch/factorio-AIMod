@@ -12,9 +12,11 @@ require 'controllers/tasks/moveToPointTask'
    - type: string; the product to collect
    - qty: number; how many the inventory should hold when done (a total)
    - all: boolean; (optional) take all there is instead (the refuel round
-          takes all the coal of the coal modules in one trip)
+          takes all the coal of the coal modules in one trip), as long as
+          Pickup.FREE_SLOTS slots stay empty
   Once it has what it came for it also takes what else the outputs within
-  reach hold (Pickup.sweep, plan 4.13): the next craft finds it on hand.
+  reach hold (Pickup.sweep): the next craft finds it on hand. With no room
+  even after a MakeRoomTask it ends with what it has.
 ]]
 CollectModuleOutputTask = Task:new()
 local log = Logger.makeLogger("CollectModuleOutputTask");
@@ -34,7 +36,8 @@ end
 function CollectModuleOutputTask:tick (args)
   local player = args.player;
   for i, output in ipairs(self.module:outputsForProduct(self.type)) do
-    local wanted = self.all and math.huge or (self.qty - Inventories.total_craftable_count(player, self.type));
+    local wanted = self.all and Inventories.spare_room(player, self.type, Pickup.FREE_SLOTS) or
+      (self.qty - Inventories.total_craftable_count(player, self.type));
     if(wanted <= 0) then
       break;
     end
@@ -45,6 +48,12 @@ function CollectModuleOutputTask:tick (args)
         return;
       end
       if(not Inventories.has_room_for(player, self.type)) then
+        if(self.made_room) then
+          -- nothing to put away (the inventory is full of what is still
+          -- needed): asking again every tick would never end
+          break;
+        end
+        self.made_room = true;
         args.machine:pushSingle(MakeRoomTask:new{item=self.type}); -- a global, see MineResourceTask:tick
         return;
       end

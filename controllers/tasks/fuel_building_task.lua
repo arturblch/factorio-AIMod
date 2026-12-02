@@ -2,6 +2,7 @@ require 'task'
 require 'util'
 require 'util/logger'
 require 'util/inventories'
+require 'util/unreachable'
 require 'controllers/tasks/moveToPointTask'
 require 'controllers/tasks/gatherResourcesTask'
 
@@ -12,8 +13,6 @@ require 'controllers/tasks/gatherResourcesTask'
                building to fuel (resolved when the task runs)
    - fuel: string; the fuel item, gathered first when the inventory has none
    - amount: number; how much fuel to put in (the slot holds that much then)
-   - slot: string; (optional) "chest" puts it into a chest's own inventory
-           (a fuel chest, BaseModule) instead of the fuel slot
 ]]
 FuelBuildingTask = Task:new()
 local log = Logger.makeLogger("FuelBuildingTask");
@@ -46,9 +45,9 @@ end
 function FuelBuildingTask:tick (args)
   local player = args.player;
   local entity = target(self);
-  local fuel_inventory = self.slot == "chest" and entity.get_inventory(defines.inventory.chest) or entity.get_fuel_inventory();
+  local fuel_inventory = entity.get_fuel_inventory();
   if(not fuel_inventory) then
-    log(entity.name .. " has no " .. (self.slot == "chest" and "chest inventory" or "fuel slot"), "ERROR");
+    log(entity.name .. " has no fuel slot", "ERROR");
     self.done = true;
     return;
   end
@@ -64,6 +63,16 @@ function FuelBuildingTask:tick (args)
     return;
   end
   if(not player.can_reach_entity(entity)) then
+    -- the walk there gave up (MoveToPointTask marks the entity): skip it,
+    -- the next round tries again; asking again at once kept the bot asking
+    -- for a route to it for the rest of a run
+    if(self.approached and Unreachable.is(entity, Unreachable.BUILDING_TICKS)) then
+      log("Can't get to " .. entity.name .. " at " .. entity.position.x .. ", " .. entity.position.y ..
+          " to fuel it, skipping it", "WARN");
+      self.done = true;
+      return;
+    end
+    self.approached = true;
     args.machine:pushSingle(MoveToPointTask.next_to(entity));
     return;
   end

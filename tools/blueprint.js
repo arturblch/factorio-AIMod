@@ -5,8 +5,6 @@
     node tools/blueprint.js show   <string | @file>   map and entity list
     node tools/blueprint.js decode <string | @file>   the JSON inside
     node tools/blueprint.js encode <json file>        a blueprint string
-    node tools/blueprint.js viewer                    copy blueprints/library.lua
-                                                      into tools/blueprint-viewer.html
 
   A blueprint string is "0" + base64(zlib(JSON)). `encode` stamps the
   version of Factorio 2.1.24 when the JSON has none. The bot reads the same
@@ -124,67 +122,12 @@ function versionText(v) {
   return [48n, 32n, 16n].map(s => String((n >> s) & 0xffffn)).join('.');
 }
 
-// The blueprints and modules of blueprints/library.lua, read with patterns
-// (the file keeps to one entry per line).
-function readLibrary(file) {
-  const text = fs.readFileSync(file, 'utf8');
-  const blueprints = {};
-  for (const m of text.matchAll(/\["([^"]+)"\]\s*=\s*"(0[^"]+)"/g)) blueprints[m[1]] = m[2];
-  const modules = [];
-  for (const m of text.matchAll(/^\s*\{([^\n]*name\s*=[^\n]*)\},?\s*(?:--.*)?$/gm)) {
-    const fields = {};
-    for (const f of m[1].matchAll(/(\w+)\s*=\s*("([^"]*)"|true|false)/g)) fields[f[1]] = f[3] !== undefined ? f[3] : f[2] === 'true';
-    if (fields.name) modules.push(fields);
-  }
-  return { blueprints, modules };
-}
-
-// The community blueprints of blueprints/found/catalog.lua (one entry a
-// line, see tools/found-blueprints.js), with what the bot's checks said.
-function readCatalog(file) {
-  if (!fs.existsSync(file)) return [];
-  const entries = [];
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    if (!/^\s*\{id="/.test(line)) continue;
-    const entry = {};
-    // Lua's \ddd escapes (control characters) as JSON's \u00hh
-    const unlua = s => s.replace(/\\(\d{3})/g, (m, d) => '\\u' + Number(d).toString(16).padStart(4, '0'));
-    for (const m of line.matchAll(/(\w+)="((?:[^"\\]|\\.)*)"/g)) entry[m[1]] = JSON.parse('"' + unlua(m[2]) + '"');
-    const fits = (line.match(/fits=\{([^}]*)\}/) || [])[1] || '';
-    entry.fits = {};
-    for (const m of fits.matchAll(/\["([^"]+)"\]=([0-9.]+)/g)) entry.fits[m[1]] = Number(m[2]);
-    entries.push(entry);
-  }
-  return entries;
-}
-
-// Copies the library, the found blueprints and the trials (blueprints/trials.json)
-// into the page between its /*NAME-START*/ and /*NAME-END*/ markers.
-function viewer(root) {
-  const library = readLibrary(root + '/blueprints/library.lua');
-  const found = readCatalog(root + '/blueprints/found/catalog.lua');
-  const trialsFile = root + '/blueprints/trials.json';
-  const trials = fs.existsSync(trialsFile) ? JSON.parse(fs.readFileSync(trialsFile, 'utf8')) : {};
-  const page = root + '/tools/blueprint-viewer.html';
-  let html = fs.readFileSync(page, 'utf8');
-  for (const [name, value] of [['LIBRARY', library], ['FOUND', found], ['TRIALS', trials]]) {
-    const marker = new RegExp(`/\\*${name}-START\\*/[\\s\\S]*?/\\*${name}-END\\*/`);
-    if (!marker.test(html)) throw new Error(`${page} has no /*${name}-START*/ marker`);
-    // a function, so that "$&" and the like in the data stay as they are
-    html = html.replace(marker, () => `/*${name}-START*/${JSON.stringify(value).replace(/<\//g, '<\\/')}/*${name}-END*/`);
-  }
-  fs.writeFileSync(page, html);
-  return `${page}: ${Object.keys(library.blueprints).length} blueprints, ${library.modules.length} modules, ` +
-    `${found.length} found (${found.filter(e => Object.keys(e.fits).length).length} fit), trials of ${(trials.growth && trials.growth.variants || []).length} variants`;
-}
-
 function main(argv) {
   const [command, arg] = argv;
   if (command === 'decode') return JSON.stringify(decode(readArg(arg)), null, 2);
   if (command === 'show') return show(decode(readArg(arg)));
   if (command === 'encode') return encode(JSON.parse(fs.readFileSync(arg, 'utf8')));
-  if (command === 'viewer') return viewer(require('path').resolve(__dirname, '..'));
-  return 'usage: node tools/blueprint.js show|decode <string | @file>, encode <json file>, viewer';
+  return 'usage: node tools/blueprint.js show|decode <string | @file>, encode <json file>';
 }
 
 if (require.main === module) {
@@ -195,4 +138,4 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-module.exports = { decode, encode, show, readLibrary, readCatalog };
+module.exports = { decode, encode, show };

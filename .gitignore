@@ -1,17 +1,5 @@
 # packaged mod builds
 *.zip
 
-# local working notes for PR descriptions
-PR_NOTES.md
-
-# shared development plan, statuses kept in one place across branches
-PLAN.md
-
-# archives of the two files above (finished items, merged PRs)
-PLAN-archive.md
-PR_NOTES-archive.md
-
-# generated from the replay logs by tools/chain/demos.js
-tools/chain/speedruns/*-demos.json
-tools/chain/speedruns/*-follow.json
-tools/chain/learned/
+# results of local runs (tools/run-orders.sh)
+.claude/runs/

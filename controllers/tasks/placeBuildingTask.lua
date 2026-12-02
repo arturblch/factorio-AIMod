@@ -98,7 +98,7 @@ function PlaceBuildingTask:tick (args)
           if(entity) then
             local bar = self.building and self.building.bar;
             if(bar and entity.type == "container") then
-              -- the blueprint's open slots: a mall's chest of gears holds a stack
+              -- the blueprint's open slots: a chest limited to a stack
               entity.get_inventory(defines.inventory.chest).set_bar(bar + 1);
             end
             inv.remove({name=self.type, count=1});

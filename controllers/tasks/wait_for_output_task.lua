@@ -4,6 +4,7 @@ require 'util/logger'
 require 'util/inventories'
 require 'controllers/tasks/gatherResourcesTask'
 require 'controllers/tasks/hand_smelt_task'
+require 'controllers/rules'
 
 --[[
   WaitForOutputTask
@@ -84,21 +85,21 @@ function WaitForOutputTask:sideWork(args)
   table.sort(names); -- same choice on every run
   local manager = storage.resource_managers[player.index];
   for i, name in ipairs(names) do
-    if(manager:find_natural_source(player, name)) then
+    if(Rules.on(player, "wait_fetch") and manager:find_natural_source(player, name)) then
       return GatherResourceTask:new{type=name, qty=needs[name], optional=true};
     end
   end
   -- its own item, where the map has it (stone, coal): mined by hand a few
   -- at a time, it shortens the wait - a stone drill makes 15 a minute,
   -- hands 30, and the bot used to stand by the chest for its 40 stone
-  if(self.total and manager:find_natural_source(player, self.type)) then
+  if(self.total and Rules.on(player, "wait_mine") and manager:find_natural_source(player, self.type)) then
     local have = Inventories.total_craftable_count(player, self.type);
     local missing = self.total - have - self.module:outputCount(self.type);
     if(missing > 0) then
       return GatherResourceTask:new{type=self.type, qty=have + math.min(missing, HAND_BATCH), from_map=true};
     end
   end
-  if(self.total and not self.smelt_considered) then
+  if(self.total and not self.smelt_considered and Rules.on(player, "hand_smelt")) then
     -- decided once, when there is nothing else to fetch any more
     self.smelt_considered = true;
     if(self:secondsLeft(player) >= MIN_SMELT_SECONDS and HandSmeltTask.possible(player, self.type, needs)) then

@@ -22,7 +22,7 @@
    - a furnace smelts what it gets (fuel goes to its fuel slot);
    - an assembling machine makes its recipe (the blueprint's `recipe`) and
      an inserter can take the products; a lab takes the science packs it
-     gets;
+     gets, and an inserter can pass them on to the next lab;
    - outputs, where the bot takes the product: a furnace result or an
      assembling machine's products no inserter takes away, a chest that gets
      something, or the fuel slots of drills fed coal by the module (keeping
@@ -387,6 +387,8 @@ function Blueprint.module(spec)
       for item in pairs(receives[i] or {}) do result[item] = true; end
     elseif(part.kind == "assembling-machine") then
       for item in pairs(recipe_items(part.recipe) or {}) do result[item] = true; end
+    elseif(part.kind == "lab") then
+      for item in pairs(receives[i] or {}) do result[item] = true; end
     end
     return result;
   end

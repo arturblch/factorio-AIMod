@@ -5,20 +5,28 @@
   Factorio with `--test-scenario AIMod/AIPlay` (headless, with a player).
 
   The mod's own handlers run unchanged; this file only wraps on_tick to
-  report progress, check that storage can be saved, and end the test with
-  script.finish_test once the bot has completed its goals.
+  report progress (modules started, the solver's milestones), check that storage can be
+  saved, and end the test with script.finish_test: once the build order is
+  through and its research done, or at the tick of `until:<tick>`. It fails
+  if the bot gave up on something, the character died, or storage couldn't be
+  saved.
 
   Saving isn't possible in test mode, so instead of a save/load round trip
   every snapshot audits storage: tables with an unregistered metatable would
   come back from a save without their methods, functions can't be saved.
 
+  An order with `check = "opening"` is judged and stopped by tests/opening.lua
+  instead (see "The opening test" below).
+
   Everything goes to the Factorio log with a "[test]" tag.
 ]]
 
-require 'util/production_score'
+require 'util/stage_check'
 
 local SNAPSHOT_EVERY = 1800 -- ticks (30 s of game time)
 local MAX_TRANSITION_LINES = 400
+-- `until:<tick>`: end the run there, the build order through or not
+local run_until = tonumber((script.test_arg or ""):match("until:(%d+)"))
 
 local class_names = {}
 for name, class in pairs(AIMod.classes) do class_names[class] = name end
@@ -93,8 +101,7 @@ local function snapshot(tick, player, machine)
     tiles[#tiles + 1] = tile.name
   end
   log("[test]   around: " .. table.concat(around, " ") .. " | tiles N/E/S/W: " .. table.concat(tiles, " "))
-  -- assembling machines (with their recipe) and chests too: a mall stands
-  -- for want of plates or with its output full
+  -- assembling machines (with their recipe) and chests too
   local built = player.surface.find_entities_filtered{
     name = {"burner-mining-drill", "stone-furnace", "assembling-machine-1", "wooden-chest"}, force = player.force}
   for _, e in pairs(built) do
@@ -113,21 +120,9 @@ local function snapshot(tick, player, machine)
   end
 end
 
---[[
-  Other goals (`--test-arg goal:copper-plate:10,have:copper-cable:20`,
-  run-headless.ps1 -Goals): replace the bot's goal list before it starts.
-  goal:<item>:<n> is a ProductionGoalTask (n per minute), have:<item>:<n> a
-  GatherResourceTask (n in the inventory), kept in the given order.
-]]
---[[
-  Growth (`--test-arg grow:<tick>`, run-headless.ps1 -Grow): the bot plays on
-  after its goals (GrowthTask, appended to goals given with -Goals) and the
-  run ends at <tick>, with the modules built, their rates and the score.
-]]
-local grow_until = tonumber((script.test_arg or ""):match("grow:(%d+)"))
-
-local function module_summary(player)
-  local counts, parts, rates = {}, {}, {}
+-- The modules the bot has, "Name=n" ("(broken)": one of its buildings is gone or out of ore).
+local function module_summary()
+  local counts, parts = {}, {}
   local manager = storage.resource_managers and storage.resource_managers[1]
   for _, source in ipairs(manager and manager.sources or {}) do
     if source.module then
@@ -137,56 +132,209 @@ local function module_summary(player)
   end
   for name, n in pairs(counts) do parts[#parts + 1] = name .. "=" .. n end
   table.sort(parts)
-  for _, item in ipairs({ "iron-plate", "copper-plate", "stone-brick", "coal" }) do
-    rates[#rates + 1] = item .. "=" .. string.format("%.1f", ProductionGoalTask.rate(player, item))
+  return "modules: " .. table.concat(parts, " ")
+end
+
+-- the science packs made so far, in machines or by hand
+local function packs_made()
+  local force = game.forces.player
+  return "packs made: red " .. ResearchTriggerTask.made(force, "automation-science-pack") ..
+    ", green " .. ResearchTriggerTask.made(force, "logistic-science-pack")
+end
+
+--[[
+  Buildings standing, as the milestones' `need` counts them (blueprints/
+  milestones.lua): burner drills by the ore under them and stone furnaces (the
+  bot's hand-smelting ones left out), labs, science assembling machines and the
+  power of the steam engines in kW. The second table: the drills and furnaces
+  with fuel.
+]]
+local ORES = { ["iron-ore"] = "iron", ["copper-ore"] = "copper", coal = "coal", stone = "stone" }
+local PACK_MACHINES = { ["automation-science-pack"] = "red", ["logistic-science-pack"] = "green" }
+
+local function building_counts(player)
+  local standing, fuelled, by_hand = {}, {}, {}
+  for _, key in ipairs(StageCheck.KEYS) do standing[key], fuelled[key] = 0, 0 end
+  for _, furnace in pairs(storage.hand_furnaces and storage.hand_furnaces[player.index] or {}) do
+    if furnace.valid then by_hand[furnace.unit_number] = true end
   end
-  return "modules: " .. table.concat(parts, " ") .. " | per minute: " .. table.concat(rates, " ")
-end
-
--- The electric networks (util/power.lua) and how far GrowthTask.RESEARCH got.
-local function power_summary(player)
-  local research = {}
-  for _, name in ipairs(GrowthTask.RESEARCH) do
-    local tech = player.force.technologies[name]
-    local state = tech.researched and "done"
-      or (player.force.current_research and player.force.current_research.name == name
-          and string.format("%.0f %%", player.force.research_progress * 100))
-      or "not started"
-    research[#research + 1] = name .. " " .. state
-  end
-  return Power.summary(player) .. " | research: " .. table.concat(research, ", ")
-end
-
--- How far the base has come (util/evaluation.lua): milestones, used,
--- surplus, idle - what growth runs are compared by, not the score.
-local function evaluation_lines(player)
-  local report = Evaluation.report(player)
-  return Evaluation.line(report), Evaluation.key(report)
-end
-
--- What the bot spends its time on (util/time_budget.lua, plan 5.6).
-local function time_lines(player)
-  local report = TimeBudget.report(player)
-  return TimeBudget.line(report), TimeBudget.key(report)
-end
-
--- The supply chain (util/supply_chain.lua): what growth builds next and why,
--- and the coverage of every link.
-local function chain_summary(player)
-  local plan, chain = AIMod.chain(player)
-  return (plan and ("next " .. plan.item .. " (" .. plan.reason .. ") | ") or "next nothing | ") .. SupplyChain.summary(chain)
-end
-
-local function goal_flags()
-  local goals = {}
-  for kind, item, n in (script.test_arg or ""):gmatch("(%a+):([%w%-]+):([%d%.]+)") do
-    if kind == "goal" then
-      goals[#goals + 1] = ProductionGoalTask:new{ item = item, per_minute = tonumber(n) }
-    elseif kind == "have" then
-      goals[#goals + 1] = GatherResourceTask:new{ type = item, qty = tonumber(n) }
+  for _, e in pairs(player.surface.find_entities_filtered{ force = player.force,
+      name = { "burner-mining-drill", "stone-furnace" } }) do
+    local key = "furnaces"
+    if e.type == "mining-drill" then
+      local ore = player.surface.find_entities_filtered{ area = e.bounding_box, type = "resource", limit = 1 }[1]
+      key = ore and ORES[ore.name]
+    end
+    if key and not by_hand[e.unit_number] then
+      standing[key] = standing[key] + 1
+      if not e.burner.inventory.is_empty() or e.burner.remaining_burning_fuel > 0 then
+        fuelled[key] = fuelled[key] + 1
+      end
     end
   end
-  return goals
+  for _, e in pairs(player.surface.find_entities_filtered{ force = player.force,
+      type = { "lab", "assembling-machine", "generator" } }) do
+    if e.type == "lab" then
+      standing.labs = standing.labs + 1
+    elseif e.type == "generator" then
+      standing.power = standing.power + e.prototype.get_max_power_output() * 60 / 1000
+    else
+      local recipe = e.get_recipe()
+      local key = recipe and PACK_MACHINES[recipe.name]
+      if key then standing[key] = standing[key] + 1 end
+    end
+  end
+  return standing, fuelled
+end
+
+--[[
+  Milestones, what runs are compared by: the solver's (blueprints/
+  milestones.lua) among the order's research - the minute each technology was
+  researched, beside the solver's minute, and how much of what the solver has
+  built by its minute stands then (standing/wanted). Looked at once a second,
+  and when the run ends.
+]]
+local MILESTONES = require 'blueprints/milestones'
+local MILESTONE_EVERY = 60
+
+-- "iron 12/17, copper 2/8, ...": what stands of `need` ({key = count})
+local function stands(player, need)
+  local counts = building_counts(player)
+  local parts = {}
+  for _, key in ipairs(StageCheck.KEYS) do
+    if need[key] then
+      parts[#parts + 1] = key .. " " .. math.floor(counts[key]) .. "/" .. need[key]
+    end
+  end
+  return table.concat(parts, " ")
+end
+
+local function watch_milestones(player, t, tick, now)
+  if not t.milestone_list then
+    local order = BuildOrderTask.ORDERS[t.order]
+    local wanted = {}
+    for _, name in ipairs(BuildOrderTask.roadmap(player.force, order.research or BuildOrderTask.RESEARCH)) do
+      wanted[name] = true
+    end
+    t.milestone_list = {}
+    for _, m in ipairs(MILESTONES) do
+      if wanted[m.tech] then
+        t.milestone_list[#t.milestone_list + 1] = { tech = m.tech, minute = m.minute, need = m.need }
+      end
+    end
+    t.milestones, t.standing = {}, {}
+  end
+  for _, m in ipairs(t.milestone_list) do
+    if not t.standing[m.tech] and tick >= m.minute * 3600 then
+      t.standing[m.tech] = stands(player, m.need)
+      log("[test] t=" .. tick .. " solver's " .. m.tech .. " minute " .. m.minute .. ": " .. t.standing[m.tech])
+    end
+  end
+  if tick % MILESTONE_EVERY ~= 0 and not now then return end
+  for _, m in ipairs(t.milestone_list) do
+    if not t.milestones[m.tech] and player.force.technologies[m.tech].researched then
+      t.milestones[m.tech] = tick / 3600
+    end
+  end
+end
+
+-- "milestones: 1 of 4 (automation 15.3 [solver 10.6, then iron 12/17 ...], ...)",
+-- and the numbers for run-headless.ps1: how many were reached and their minutes
+-- summed, one not reached counting as the whole run.
+local function milestone_lines(t, tick)
+  local parts, count, minutes = {}, 0, 0
+  for _, m in ipairs(t.milestone_list or {}) do
+    local at = t.milestones[m.tech]
+    local standing = t.standing[m.tech]
+    parts[#parts + 1] = m.tech .. " " .. (at and string.format("%.1f", at) or "-") ..
+      " [solver " .. m.minute .. (standing and (", then " .. standing) or "") .. "]"
+    count = count + (at and 1 or 0)
+    minutes = minutes + (at or tick / 3600)
+  end
+  local total = #(t.milestone_list or {})
+  return string.format("milestones: %d of %d (%s)", count, total, table.concat(parts, ", ")),
+    string.format("milestones-key reached=%d of=%d minutes=%.1f", count, total, minutes)
+end
+
+--[[
+  The opening test (an order with `check = "opening"`): the checks and the
+  stop conditions of tests/opening.lua, instead of the end of the order.
+]]
+local OPENING = require 'tests/opening'
+
+-- "iron 8(8)/16, ..." : standing(with fuel)/wanted
+local function opening_line(standing, fuelled, wanted)
+  local parts = {}
+  for _, key in ipairs(OPENING.keys) do
+    parts[#parts + 1] = key .. " " .. standing[key] .. "(" .. fuelled[key] .. ")/" .. wanted[key]
+  end
+  return table.concat(parts, ", ")
+end
+
+local function opening_milestones(t, limit)
+  local parts, count, minutes = {}, 0, 0
+  for _, key in ipairs(OPENING.keys) do
+    local at = t.opening.reached[key]
+    parts[#parts + 1] = OPENING.goal[key] .. " " .. key .. " " .. (at and string.format("%.1f", at) or "-") ..
+      " [speedrun " .. OPENING.reached[key] .. "]"
+    count = count + (at and 1 or 0)
+    minutes = minutes + (at or limit)
+  end
+  return string.format("milestones: %d of %d (%s)", count, #OPENING.keys, table.concat(parts, ", ")),
+    string.format("milestones-key reached=%d of=%d minutes=%.1f", count, #OPENING.keys, minutes)
+end
+
+-- Checks the opening once a second and ends the run when a stop condition
+-- holds.
+local function opening_tick(player, tick, t)
+  if t.completed or tick % 60 ~= 0 or not player.character then return end
+  t.opening = t.opening or { reached = {}, built = 0, progress_at = tick }
+  local o = t.opening
+  local standing, fuelled = building_counts(player)
+  local built, all = 0, true
+  for _, key in ipairs(OPENING.keys) do
+    built = built + math.min(standing[key], OPENING.goal[key])
+    if standing[key] >= OPENING.goal[key] then
+      o.reached[key] = o.reached[key] or tick / 3600
+    else
+      all = false
+    end
+  end
+  if built > o.built then o.built, o.progress_at = built, tick end
+  if tick % 3600 == 0 and tick > 0 then
+    local minute = tick / 3600
+    log("[test] opening minute " .. minute .. ": " ..
+      opening_line(standing, fuelled, OPENING.at[minute] or OPENING.goal))
+  end
+  local limit = OPENING.stop.limit_minutes * 3600
+  if run_until then limit = math.min(limit, run_until) end
+  local failed = storage.failed_goals and storage.failed_goals[1] or {}
+  local now = string.format("minute %.1f: ", tick / 3600) .. opening_line(standing, fuelled, OPENING.goal)
+  local reason
+  if #failed > 0 then
+    reason = "GAVE UP on " .. table.concat(failed, ", ") .. " at " .. now
+  elseif (t.deaths or 0) > 0 then
+    reason = "DIED " .. t.deaths .. " times, " .. now
+  elseif not all and tick >= limit then
+    reason = "TIME LIMIT at " .. now
+  elseif not all and tick - o.progress_at >= OPENING.stop.stall_minutes * 3600 then
+    reason = "STALLED (nothing counted built for " .. OPENING.stop.stall_minutes .. " minutes) at " .. now
+  elseif not all then
+    return
+  end
+  t.completed = true
+  local line, key = opening_milestones(t, OPENING.stop.limit_minutes)
+  log("[test] " .. module_summary() .. "; opening at " .. now)
+  log("[test] " .. line)
+  log("[test] " .. key)
+  if reason then
+    log("[test] " .. reason)
+    log("[test] " .. reason:match("^%u[%u ]+") .. " milestones: " .. line)
+    script.finish_test(false)
+  else
+    log("[test] COMPLETED at t=" .. tick)
+    if check_storage(tick) then script.finish_test(true) end
+  end
 end
 
 --[[
@@ -203,12 +351,6 @@ local function test_flag(name)
   return (script.test_arg or ""):find(name, 1, true) ~= nil
 end
 local function noise_enabled() return test_flag("cursor-noise") end
-
--- `score` (run-headless.ps1 -Score): the production score after each snapshot;
--- the last one logged is the run's result
-local function log_score(player)
-  if test_flag("score") then log("[test]   score " .. ProductionScore.score(player.force)) end
-end
 
 local function current_target(machine)
   local top = machine.goals and machine.goals.current
@@ -300,31 +442,43 @@ script.on_event(defines.events.on_tick, function(event)
   local t = storage.test
   local player = game.get_player(1)
   local machine = storage.goal_machines and storage.goal_machines[1]
-  if machine and not t.goals_checked then
-    t.goals_checked = true
-    -- `peaceful` (run-headless.ps1 -Peaceful): biters attack only when attacked,
-    -- to measure long growth runs apart from defence (plan item 1.5)
-    -- `modules:A+B` (run-headless.ps1 -Modules "A,B"): the modules the bot builds, as /aimod-use
-    local chosen = (script.test_arg or ""):match("modules:([%w%-%+]+)")
-    if chosen then
-      local names = {}
-      for name in chosen:gmatch("[^+]+") do names[#names + 1] = name end
-      if chosen == "best" then names = "best" end
-      local unknown = ModuleLibrary.choose(names)
-      local using = {}
-      for _, module in ipairs(ModuleLibrary.all()) do using[#using + 1] = module.name end
-      log("[test] modules: " .. (unknown and ("NO MODULE " .. unknown) or table.concat(using, ", ")))
-    end
+  if machine and not t.started then
+    t.started = true
+    -- `peaceful` (run-headless.ps1 -Peaceful): biters attack only when attacked
     if test_flag("peaceful") then
       for _, surface in pairs(game.surfaces) do surface.peaceful_mode = true end
       log("[test] peaceful mode")
     end
-    local goals = goal_flags()
-    if #goals > 0 then
-      if grow_until then goals[#goals + 1] = GrowthTask:new{} end
+    -- `order:<name>` (run-headless.ps1 -Order): another build order of
+    -- blueprints/orders.lua than the mod's default one
+    local order = (script.test_arg or ""):match("order:([%w%-_]+)") or AIMod.DEFAULT_ORDER
+    if BuildOrderTask.ORDERS[order] then
+      t.order = order
       machine.goals = nil
-      machine:pushStart(goals)
-      log("[test] goals replaced: " .. describe_stack(machine))
+      machine:pushStart({ BuildOrderTask:new{ order = order } })
+      -- `off:<rule>+<rule>` (run-headless.ps1 -Off): rules left out, whatever
+      -- the order's set says (controllers/rules.lua)
+      local off = {}
+      for name in ((script.test_arg or ""):match("off:([%w_+]+)") or ""):gmatch("[%w_]+") do
+        if not Rules.get(name) then
+          log("[test] NO RULE " .. name)
+          script.finish_test(false)
+          return
+        end
+        off[#off + 1] = name
+      end
+      local human = game.get_player(1)
+      Rules.switch_off(human, off)
+      Rules.use(human, BuildOrderTask.ORDERS[order].rules)
+      local on = {}
+      for _, rule in ipairs(Rules.LIST) do
+        if Rules.on(human, rule.name) then on[#on + 1] = rule.name end
+      end
+      log("[test] rules (" .. (BuildOrderTask.ORDERS[order].rules or "all") .. "): " .. table.concat(on, " "))
+      log("[test] build order " .. order .. ": " .. #BuildOrderTask.ORDERS[order] .. " modules")
+    else
+      log("[test] NO BUILD ORDER " .. order)
+      script.finish_test(false)
     end
   end
   if player and machine and noise_enabled() then
@@ -347,6 +501,14 @@ script.on_event(defines.events.on_tick, function(event)
       ", stack=[" .. describe_stack(machine) .. "]")
   end
 
+  -- when each module is started (its buildings in hand, about to be placed)
+  local manager = storage.resource_managers and storage.resource_managers[1]
+  for i = (t.sources_seen or 0) + 1, manager and #manager.sources or 0 do
+    local source = manager.sources[i]
+    if source.module then log("[test] t=" .. event.tick .. " module " .. source.module.name) end
+    t.sources_seen = i
+  end
+
   local name = machine.goals and goal_name(machine.goals.current) or "<done>"
   if name ~= t.last_goal then
     t.transitions = t.transitions + 1
@@ -357,58 +519,36 @@ script.on_event(defines.events.on_tick, function(event)
     t.last_goal = name
   end
 
+  if player.character then watch_milestones(player, t, event.tick) end
   if event.tick % SNAPSHOT_EVERY == 0 then
     snapshot(event.tick, player, machine)
-    log_score(player)
-    if grow_until then
-      log("[test]   " .. module_summary(player))
-      log("[test]   " .. power_summary(player))
-      log("[test]   " .. chain_summary(player))
-      log("[test]   " .. (evaluation_lines(player)))
-      log("[test]   " .. (time_lines(player)))
-    end
+    log("[test]   " .. (milestone_lines(t, event.tick)))
+    log("[test] t=" .. event.tick .. " " .. packs_made())
     if not check_storage(event.tick) then return end
   end
-  if grow_until and event.tick >= grow_until and not t.completed then
+  local order = BuildOrderTask.ORDERS[t.order]
+  if order and order.check == "opening" then
+    opening_tick(player, event.tick, t)
+    return
+  end
+  local done = storage.goals_done and storage.goals_done[1]
+  if (done or (run_until and event.tick >= run_until)) and not t.completed then
     t.completed = true
+    -- the last research ends the run on its own tick
+    if player.character then watch_milestones(player, t, event.tick, true) end
     snapshot(event.tick, player, machine)
-    log_score(player)
-    log("[test] " .. module_summary(player))
-    log("[test] " .. power_summary(player))
-    log("[test] " .. chain_summary(player))
-    local line, key = evaluation_lines(player)
+    log("[test] " .. module_summary() .. "; " .. packs_made())
+    local line, key = milestone_lines(t, event.tick)
     log("[test] " .. line)
     log("[test] " .. key)
-    local time_line, time_key = time_lines(player)
-    log("[test] " .. time_line)
-    log("[test] " .. time_key)
-    log("[test] " .. Pickup.line(player))
-    local failed = storage.failed_goals and storage.failed_goals[1] or {}
-    if #failed > 0 then log("[test]   gave up on: " .. table.concat(failed, ", ")) end
-    if (t.deaths or 0) > 0 then
-      log("[test] DIED " .. t.deaths .. " times")
-      script.finish_test(false)
-    elseif (t.unintended or 0) > 0 then
-      log("[test] MINED THE WRONG THING " .. t.unintended .. " times (cursor noise)")
-      script.finish_test(false)
-    else
-      log("[test] COMPLETED at t=" .. event.tick)
-      if check_storage(event.tick) then script.finish_test(true) end
-    end
-  end
-  if not grow_until and storage.goals_done and storage.goals_done[1] and not t.completed then
-    t.completed = true
-    local failed = storage.failed_goals and storage.failed_goals[1] or {}
-    snapshot(event.tick, player, machine)
-    log_score(player)
     if noise_enabled() then
       log("[test] cursor noise: decoy selected on " .. (t.noise_ticks or 0) .. " ticks, " ..
         (t.unintended or 0) .. " unintended entities mined")
     end
     local full_inventory = test_flag("full-inventory")
     if full_inventory then log("[test] " .. full_inventory_summary(player, t)) end
+    local failed = storage.failed_goals and storage.failed_goals[1] or {}
     if #failed > 0 then
-      -- the goal list ran out, but some modules were given up on
       log("[test] GAVE UP at t=" .. event.tick .. " on: " .. table.concat(failed, ", "))
       script.finish_test(false)
     elseif (t.deaths or 0) > 0 then

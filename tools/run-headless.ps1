@@ -12,8 +12,9 @@
 
   -Unit: tests/unit_runner.lua runs tests/unit/*_test.lua on the first tick,
     with the bot switched off. Takes a few seconds.
-  default: tests/scenario_test.lua lets the bot play, once per map seed,
-    until it completes its goals or -Ticks pass, and prints its progress.
+  default: tests/scenario_test.lua lets the bot follow its build order, once
+    per map seed, until the order is through and researched or -Ticks pass,
+    and prints the milestones (the minute of power, science, each research).
 
   Exit code is 0 when everything passed, 1 otherwise.
 
@@ -37,7 +38,8 @@ param(
   # comma separated, one run per seed; same seed = same map, so runs are
   # comparable (a string because `powershell -File` can't pass arrays)
   [string]$Seed = "1234567",
-  # give up after this many ticks (60 per second of game time)
+  # end the run after this many ticks (60 per second of game time); the steel
+  # order takes about 45 minutes: -Ticks 162000
   [int]$Ticks = 36000,
   # the game's bin/x64/factorio(.exe); default: $env:FACTORIO, else the Steam
   # install on Windows
@@ -54,23 +56,13 @@ param(
   # the first time the bot is about to mine, fill every empty slot of its
   # inventory with stone bricks; it has to put them away to go on
   [switch]$FullInventory,
-  # replace the bot's goals, comma separated: <item>:<n> = make n per minute,
-  # have:<item>:<n> = have n in the inventory, e.g. "copper-plate:10,have:copper-cable:20"
-  [string]$Goals,
-  # also print the production score (util/production_score.lua; growth runs are
-  # compared by util/evaluation.lua instead, see -Grow): after every
-  # snapshot, and the last one per seed and in total
-  [switch]$Score,
-  # let the bot play on after its goals (GrowthTask) until -Ticks, and report
-  # the modules it built and the evaluation (util/evaluation.lua: milestones,
-  # plates used, surplus, idle) instead of the time it took
-  [switch]$Grow,
-  # peaceful mode: biters attack only when attacked (long -Grow runs draw
-  # attacks with their pollution after ~15 minutes)
+  # peaceful mode: biters attack only when attacked (long runs draw attacks
+  # with their pollution after ~15 minutes)
   [switch]$Peaceful,
-  # the modules the bot builds, best first, by name from blueprints/library.lua
-  # (as /aimod-use in game), e.g. "IronToChest,BurnerToFurnaceCopper,BurnerToBurner"
-  [string]$Modules
+  # another build order of blueprints/orders.lua than the mod's default one
+  [string]$Order,
+  # comma separated rules (controllers/rules.lua) to leave out of the run
+  [string]$Off
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
@@ -98,7 +90,7 @@ $modCopy = Join-Path $mods "AIMod"
 New-Item -ItemType Directory -Force $modCopy, $data | Out-Null
 
 # top-level entries that aren't part of the mod (.claude holds other worktrees)
-$notMod = @(".git", ".github", ".claude", ".vscode", "tools", "PR_NOTES.md", "PLAN.md")
+$notMod = @(".git", ".github", ".claude", ".vscode", "tools")
 Get-ChildItem -LiteralPath $repo -Force |
   Where-Object { $notMod -notcontains $_.Name -and $_.Extension -ne ".zip" } |
   ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modCopy -Recurse -Force }
@@ -185,51 +177,29 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
 
   $all = @("--config", "`"$cfg`"", "--mod-directory", "`"$mods`"",
     "--test-scenario", "AIMod/AIPlay", "--test-ticks", "$Ticks", "--map-gen-seed", "$s")
-  $flags = @()
+  # the run ends a second before the game would stop it
+  $flags = @("until:$($Ticks - 60)")
   if ($CursorNoise) { $flags += "cursor-noise" }
   if ($FullInventory) { $flags += "full-inventory" }
-  if ($Score) { $flags += "score" }
-  if ($Grow) { $flags += "grow:$($Ticks - 60)" }
   if ($Peaceful) { $flags += "peaceful" }
-  if ($Modules) { $flags += "modules:" + (($Modules -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join '+') }
-  foreach ($g in ($Goals -split ',' | Where-Object { $_.Trim() })) {
-    $g = $g.Trim()
-    $flags += $(if ($g -like "have:*") { $g } else { "goal:$g" })
-  }
-  if ($flags) { $all += @("--test-arg", ($flags -join ",")) }
+  if ($Order) { $flags += "order:$Order" }
+  if ($Off) { $flags += "off:" + (($Off -split ',' | ForEach-Object { $_.Trim() }) -join '+') }
+  $all += @("--test-arg", ($flags -join ","))
   $p = Start-Process -FilePath $Factorio -ArgumentList $all -NoNewWindow -Wait -PassThru -RedirectStandardOutput $runLog
   $lines = @(Get-Content $runLog -Encoding UTF8)
   $test = @($lines | Where-Object { $_ -match $testPrefix } | ForEach-Object { $_ -replace $testPrefix, '' })
   $errors = @($lines | Where-Object { $_ -match $errorPattern })
   $completed = $test | Where-Object { $_ -match '^COMPLETED' } | Select-Object -First 1
-  # the last score logged: at the end of the run, or the last snapshot
-  $points = $null
-  $scoreLine = $test | Where-Object { $_ -match '^\s*score -?\d+' } | Select-Object -Last 1
-  if ($scoreLine -match 'score (-?\d+)') { $points = [long]$Matches[1] }
-  $scoreNote = if ($null -ne $points) { "score $points" } else { $null }
-  # the evaluation of a growth run: the last line of it, and its numbers
-  $evalLine = $test | Where-Object { $_ -match '^\s*evaluation: ' } | Select-Object -Last 1
-  $evalKey = $test | Where-Object { $_ -match 'evaluation-key ' } | Select-Object -Last 1
-  $evaluation = $null
-  if ($evalKey) {
-    $evaluation = @{}
-    foreach ($pair in [regex]::Matches($evalKey, '(\w+)=(-?[\d.]+)')) {
-      $evaluation[$pair.Groups[1].Value] = [double]::Parse($pair.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture)
+  # the milestones at the end of the run, and their numbers
+  $milestones = $test | Where-Object { $_ -match '^milestones: ' } | Select-Object -Last 1
+  $keyLine = $test | Where-Object { $_ -match 'milestones-key ' } | Select-Object -Last 1
+  $key = $null
+  if ($keyLine) {
+    $key = @{}
+    foreach ($pair in [regex]::Matches($keyLine, '(\w+)=(-?[\d.]+)')) {
+      $key[$pair.Groups[1].Value] = [double]::Parse($pair.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture)
     }
   }
-  $evalNote = if ($evalLine) { $evalLine.Trim() } else { $null }
-  # what the bot spent its time on (util/time_budget.lua, plan 5.6): the last
-  # line, and the shares after the first minutes, to average over the seeds
-  $timeLine = $test | Where-Object { $_ -match '^\s*bot time: ' } | Select-Object -Last 1
-  $timeKey = $test | Where-Object { $_ -match 'time-key ' } | Select-Object -Last 1
-  $timeShares = $null
-  if ($timeKey) {
-    $timeShares = @{}
-    foreach ($pair in [regex]::Matches($timeKey, '(\w+)=(-?[\d.]+)')) {
-      $timeShares[$pair.Groups[1].Value] = [double]::Parse($pair.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture)
-    }
-  }
-  $timeNote = if ($timeLine) { $timeLine.Trim() } else { $null }
 
   if (-not $Brief) {
     $transitions = @($test | Where-Object { $_ -match ' goal -> ' })
@@ -249,81 +219,41 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
       ForEach-Object { "{0,7} x {1}" -f $_.Count, $_.Name }
   }
 
-  if ($p.ExitCode -ne 0 -or $errors.Count -gt 0) {
+  if ($p.ExitCode -ne 0 -or $errors.Count -gt 0 -or -not $completed) {
     $failed++
     Write-Host "seed ${s}: FAILED (exit $($p.ExitCode))" -ForegroundColor Red
-    $explained = @($test | Where-Object { $_ -match 'STORAGE PROBLEM|^GAVE UP|^UNINTENDED|^MINED THE WRONG|^cursor noise|^FULL INVENTORY|^full inventory|^DIED' })
+    $explained = @($test | Where-Object { $_ -match 'STORAGE PROBLEM|^GAVE UP|^UNINTENDED|^MINED THE WRONG|^cursor noise|^FULL INVENTORY|^full inventory|^DIED|^NO BUILD ORDER|^STALLED|^TIME LIMIT|^NO RULE' })
     $explained
     $errors | Select-Object -First 10
     if ($errors.Count -eq 0 -and $explained.Count -eq 0) { $lines | Select-Object -Last 15 }
     $why = @($explained + $errors + "exit code $($p.ExitCode)")[0]
-    $runs.Add([pscustomobject]@{ Seed = $s; Result = "FAILED: $why"; Ticks = $null; Score = $points; Evaluation = $evaluation; TimeShares = $timeShares })
-  } elseif ($completed) {
-    $extra = @($test | Where-Object { $_ -match '^cursor noise|^full inventory|^modules:|^power:' })
-    Write-Host ((@("seed ${s}: OK, $completed") + $extra + $evalNote + $timeNote + $scoreNote | Where-Object { $_ }) -join "; ") -ForegroundColor Green
-    $ticksTaken = if ($completed -match 't=(\d+)') { [int]$Matches[1] } else { $null }
-    $runs.Add([pscustomobject]@{ Seed = $s; Result = "OK"; Ticks = $ticksTaken; Score = $points; Evaluation = $evaluation; TimeShares = $timeShares })
+    $runs.Add([pscustomobject]@{ Seed = $s; Result = "FAILED: $why"; Milestones = $milestones; Key = $key })
   } else {
-    $failed++
-    $last = $test | Where-Object { $_ -match ' pos=' } | Select-Object -Last 1
-    Write-Host ((@("seed ${s}: NOT COMPLETED within $Ticks ticks; last snapshot: $last") + $scoreNote | Where-Object { $_ }) -join "; ") -ForegroundColor Yellow
-    $runs.Add([pscustomobject]@{ Seed = $s; Result = "NOT COMPLETED within $Ticks ticks"; Ticks = $null; Score = $points; Evaluation = $evaluation; TimeShares = $timeShares })
+    $extra = @($test | Where-Object { $_ -match '^cursor noise|^full inventory|^modules:' })
+    Write-Host ((@("seed ${s}: OK, $completed", $milestones) + $extra | Where-Object { $_ }) -join "; ") -ForegroundColor Green
+    $runs.Add([pscustomobject]@{ Seed = $s; Result = "OK"; Milestones = $milestones; Key = $key })
   }
 }
 
-# total ticks over the seeds is what PLAN.md compares against its baseline
-$ok = @($runs | Where-Object { $_.Result -eq "OK" })
-$total = ($ok | Measure-Object -Property Ticks -Sum).Sum
+# milestones reached and their minutes summed over the seeds: what runs are compared by
 $mode = "scenario"
 if ($CursorNoise) { $mode += " -CursorNoise" }
 if ($FullInventory) { $mode += " -FullInventory" }
-if ($Score) { $mode += " -Score" }
-if ($Grow) { $mode += " -Grow" }
 if ($Peaceful) { $mode += " -Peaceful" }
-$tally = "$($ok.Count) of $($runs.Count) seeds completed, $(if ($total) { $total } else { 0 }) ticks in total"
-# the score of every seed, completed or not
-if ($Score) { $tally += ", score $(($runs | Measure-Object -Property Score -Sum).Sum) in total" }
-# growth: the evaluations added up (milestones, minutes, invested and used
-# summed, surplus and idle averaged) - what PLAN.md compares growth by
-$evaluated = @($runs | Where-Object { $_.Evaluation })
-if ($Grow -and $evaluated.Count -gt 0) {
-  function Sum-Of($key) { ($evaluated | ForEach-Object { $_.Evaluation[$key] } | Measure-Object -Sum).Sum }
+if ($Order) { $mode += " -Order $Order" }
+if ($Off) { $mode += " -Off $Off" }
+$ok = @($runs | Where-Object { $_.Result -eq "OK" })
+$tally = "$($ok.Count) of $($runs.Count) seeds passed"
+$keyed = @($runs | Where-Object { $_.Key })
+if ($keyed.Count -gt 0) {
+  function Sum-Of($name) { ($keyed | ForEach-Object { $_.Key[$name] } | Measure-Object -Sum).Sum }
   $inv = [Globalization.CultureInfo]::InvariantCulture
-  $tally += ", evaluation: milestones $(Sum-Of 'reached') of $(Sum-Of 'of') (" + (Sum-Of 'minutes').ToString("0.0", $inv) +
-    " min in all), invested " + (Sum-Of 'invested').ToString("0.0", $inv) + "/min, used " + (Sum-Of 'used').ToString("0.0", $inv) + "/min, surplus " +
-    ((Sum-Of 'surplus') / $evaluated.Count * 100).ToString("0", $inv) + " %, idle drills " +
-    ((Sum-Of 'idle') / $evaluated.Count * 100).ToString("0", $inv) + " %, bot short " + (Sum-Of 'short').ToString("0.0", $inv) + " min"
-}
-# growth: what the bot spent its time on after the first minutes, averaged
-# over the seeds (plan 5.6) - an explanation, not part of the comparison
-$timed = @($runs | Where-Object { $_.TimeShares })
-if ($Grow -and $timed.Count -gt 0) {
-  $inv = [Globalization.CultureInfo]::InvariantCulture
-  $timeKeys = @($timed | ForEach-Object { $_.TimeShares.Keys } | Sort-Object -Unique)
-  function Time-Part($part) {
-    $prefix = "late_${part}_"
-    $items = foreach ($k in ($timeKeys | Where-Object { $_.StartsWith($prefix) })) {
-      $sum = ($timed | ForEach-Object { if ($_.TimeShares.ContainsKey($k)) { $_.TimeShares[$k] } else { 0 } } | Measure-Object -Sum).Sum
-      [pscustomobject]@{ Name = $k.Substring($prefix.Length); Share = $sum / $timed.Count }
-    }
-    (@($items | Sort-Object Share -Descending | Where-Object { $_.Share -ge 0.005 }) |
-      ForEach-Object { "$($_.Name) " + ($_.Share * 100).ToString("0", $inv) + " %" }) -join ", "
-  }
-  $tally += "; bot time after the first minutes: job " + (Time-Part 'job') + "; doing " + (Time-Part 'doing')
+  $tally += ", milestones $(Sum-Of 'reached') of $(Sum-Of 'of') (" + (Sum-Of 'minutes').ToString("0.0", $inv) + " min in all)"
 }
 if ($runs.Count -gt 1) { Write-Host $tally -ForegroundColor $(if ($failed -gt 0) { "Red" } else { "Green" }) }
 foreach ($r in $runs) { if ($r.Result -ne "OK") { Write-Annotation "$mode seed $($r.Seed)" $r.Result } }
-$header = if ($Grow) { @("| seed | result | milestones | min in all | invested/min | used/min | surplus | idle |", "|---:|---|---:|---:|---:|---:|---:|---:|") }
-  elseif ($Score) { @("| seed | result | ticks | score |", "|---:|---|---:|---:|") } else { @("| seed | result | ticks |", "|---:|---|---:|") }
-Write-JobSummary (@("### $mode", "", $tally, "") + $header +
-  @($runs | ForEach-Object {
-    $e = $_.Evaluation
-    if ($Grow -and $e) {
-      "| $($_.Seed) | $($_.Result -replace '\|', '/') | $($e['reached']) of $($e['of']) | $($e['minutes']) | $($e['invested']) | $($e['used']) | $([math]::Round($e['surplus'] * 100)) % | $([math]::Round($e['idle'] * 100)) % |"
-    } else {
-      "| $($_.Seed) | $($_.Result -replace '\|', '/') | $($_.Ticks) |" + $(if ($Score) { " $($_.Score) |" } else { "" })
-    }
-  }) + "")
+Write-JobSummary (@("### $mode", "", $tally, "", "| seed | result | milestones |", "|---:|---|---|") +
+  @($runs | ForEach-Object { "| $($_.Seed) | $($_.Result -replace '\|', '/') | $($_.Milestones) |" }) + "")
 
 if (-not $Brief) { Write-Host "Full logs: $WorkDir" }
 if ($failed -gt 0) { exit 1 }

@@ -6,17 +6,16 @@ require 'controllers/tasks/craftRecipeTask'
 require 'controllers/managers/module_resource_source'
 require 'controllers/managers/research_resource_source'
 require 'controllers/tasks/research_trigger_task'
-require 'controllers/tasks/power_line_task'
 require 'util/inventories'
 require 'util/recipes'
 require 'controllers/modules/library'
 require 'controllers/modules/plan'
+require 'controllers/rules'
 
 --[[
   BuildModuleTask
   Finds a spot for a module (a small fixed layout of buildings), makes sure
-  the buildings are in the inventory and then builds them. A module that the
-  buildings' materials depend on comes first (see foundation). If a building
+  the buildings are in the inventory and then builds them. If a building
   couldn't be placed, the ones that were are picked up again and the module
   is tried at another spot, MAX_ATTEMPTS times in all.
    - module: BaseModule; the module to build
@@ -125,31 +124,6 @@ function BuildModuleTask:needs (args)
     add(name, amount);
   end
   return totals;
-end
-
--- The module to build before this one, or nil: one that makes a raw material
--- of this module's buildings which only a module can make (iron plates for
--- drills) while no working module of ours makes it yet. Otherwise building
--- this module first would use up the drill and furnace that module takes:
--- the start has one of each and 8 iron plates, one short of a second drill.
--- Each is tried once; if it was given up on, this module goes ahead anyway.
-function BuildModuleTask:foundation(player)
-  local manager = storage.resource_managers[player.index];
-  local seen = {};
-  for i, building in pairs(self.module.buildings) do
-    local recipe = not seen[building.type] and Recipes.handcraft_recipe_for(player.force, building.type);
-    seen[building.type] = true;
-    for item in pairs(recipe and Recipes.raw_items(player.force, recipe) or {}) do
-      if(not ModuleLibrary.makes(self.module, item) and not ResourceManager.drops(item)
-          and not manager:module_source(item, false)) then
-        local producer = ModuleLibrary.producer(player, item);
-        if(producer and not (self.foundations_tried or {})[producer.name]) then
-          return producer;
-        end
-      end
-    end
-  end
-  return nil;
 end
 
 function BuildModuleTask:toString()
@@ -302,6 +276,9 @@ end
 -- the player stands (shorter rounds to fuel and empty them); else around the
 -- player.
 function BuildModuleTask:searchOrigin(player)
+  if(not Rules.on(player, "build_beside_own")) then
+    return player.position;
+  end
   local manager = storage.resource_managers[player.index];
   local best, best_distance;
   for i, source in ipairs(manager and manager.sources or {}) do
@@ -359,21 +336,23 @@ local function first_pole(module)
   return nil;
 end
 
--- A science module (module.packs) whose lab can be one of ours: the spot
--- where its own lab would stand on a lab we have (the power module's), so
--- the module's inserter feeds that one and its lab isn't built (self.reuse:
+-- A science module (module.packs) with one lab, which can be one of ours:
+-- the spot where its own lab would stand on a lab we have (the power
+-- module's), so the module's inserter feeds that one and its lab isn't built (self.reuse:
 -- building index -> entity), with the module's pole in wire reach of one of
 -- `poles`. Nil when no lab of ours has room around it.
 function BuildModuleTask:findAtOurLab(player, poles, pole_offset, pole_prototype)
   if(not self.module.packs) then
     return nil;
   end
-  local lab_index;
+  local lab_index, labs_in_module = nil, 0;
   for i, building in ipairs(self.module.buildings) do
-    if(prototypes.entity[building.type].type == "lab") then lab_index = i; end
+    if(prototypes.entity[building.type].type == "lab") then
+      lab_index, labs_in_module = i, labs_in_module + 1;
+    end
   end
-  if(not lab_index) then
-    return nil;
+  if(labs_in_module ~= 1) then
+    return nil; -- a station brings labs of its own
   end
   local lab_offset = self.module.buildings[lab_index].position;
   local labs = player.surface.find_entities_filtered{force=player.force, name=self.module.buildings[lab_index].type};
@@ -495,14 +474,6 @@ function BuildModuleTask:tick (args)
   end
 
   if(not self.location) then
-    local first = self:foundation(player);
-    if(first) then
-      log("Building " .. first.name .. " first: " .. self.module.name .. "'s buildings need what it makes", "INFO");
-      self.foundations_tried = self.foundations_tried or {};
-      self.foundations_tried[first.name] = true;
-      args.machine:pushSingle(BuildModuleTask:new{module=first});
-      return;
-    end
     if(self.module.resource == nil and not self.module.powered) then
       self:fail(player, "don't know where to put " .. self.module.name .. ": it needs no resource");
       return;
@@ -578,14 +549,8 @@ function BuildModuleTask:tick (args)
                                                 direction=building.direction or defines.direction.north}
     end
   end
-  -- a module on our power out of wire reach (a smelting lane on its ore):
-  -- a line of poles to the network (plan PR 12); one placed in reach is
-  -- wired by the game, and the task is done at once
-  if(module.powered) then
-    tasks[#tasks + 1] = PowerLineTask:new{module=module};
-  end
   -- light it up right away so it produces while the bot does other things
-  for i, task in ipairs(module:startTasks()) do
+  for i, task in ipairs(Rules.on(player, "start_fuel") and module:startTasks() or {}) do
     tasks[#tasks + 1] = task;
   end
   args.machine:pushStart(tasks);
