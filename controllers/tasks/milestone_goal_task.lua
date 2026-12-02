@@ -12,6 +12,7 @@ require 'controllers/blueprints/library'
 require 'controllers/rules'
 require 'controllers/milestone'
 require 'controllers/tasks/stage_task'
+require 'controllers/condition'
 
 --[[
   MilestoneGoalTask: the bot's goal, to reach one milestone of the solver's
@@ -46,12 +47,13 @@ MilestoneGoalTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-s
 -- The stages of plan `name` to carry out on the way to milestone `milestone`, in
 -- order: those of the sections of its chain up to that one, or all of them for a
 -- milestone past its end (the plan goes on, the mod's blueprints do not). Each
--- is {id=, build={blueprint names}, research={technologies} or nil, milestone=}.
+-- is {id=, build={blueprint names}, research={technologies} or nil, craft=, needs=, milestone=}.
 function MilestoneGoalTask.stages(name, milestone)
   local result = {};
   for i, section in ipairs(MilestoneGoalTask.ORDERS[name]) do
     for j, stage in ipairs(section.stages) do
       result[#result + 1] = {id=stage.id, build=stage.build or {}, research=stage.research,
+        craft=stage.craft, needs=stage.needs,
         milestone=section.milestone};
     end
     if(section.milestone == milestone) then
@@ -202,7 +204,7 @@ end
 ]]
 -- (`ahead`: the names of the blueprints of later stages, which only the
 -- look-ahead for the packs sees.)
-function MilestoneGoalTask.step(player, order, taken, goals, ahead)
+function MilestoneGoalTask.step(player, order, taken, goals, ahead, stage)
   local powered, making = false, {};
   for i, blueprint in ipairs(blueprints(player)) do
     powered = powered or blueprint.power == true;
@@ -255,7 +257,7 @@ function MilestoneGoalTask.step(player, order, taken, goals, ahead)
     return nil;
   end
   local tasks = Rules.run("step", {player=player, order=order, taken=taken, usable=usable,
-    supplying=supplying, supply=supply});
+    supplying=supplying, supply=supply, stage=stage});
   if(tasks) then
     return tasks;
   end
@@ -267,8 +269,8 @@ end
 
 -- The upkeep due now, else the step of `order` (MilestoneGoalTask.step): the
 -- tasks, {} to wait, or nil once there is nothing left.
-function MilestoneGoalTask.work(player, order, taken, goals, ahead)
-  return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead);
+function MilestoneGoalTask.work(player, order, taken, goals, ahead, stage)
+  return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead, stage);
 end
 
 -- The stage task for stage `index` of `stages`, with the result that stands once
@@ -282,7 +284,8 @@ local function stage_task(stages, index)
     end
   end
   local stage = stages[index];
-  return StageTask:new{id=stage.id, build=stage.build, research=stage.research, ahead=ahead,
+  return StageTask:new{id=stage.id, build=stage.build, research=stage.research, craft=stage.craft,
+    needs=stage.needs, ahead=ahead,
     result=Milestone.counts(before)};
 end
 
@@ -291,9 +294,32 @@ function MilestoneGoalTask:tick (args)
   local milestone = self.milestone or AIMod.DEFAULT_MILESTONE;
   -- ticked again only once the stage task pushed last is through
   local stages = MilestoneGoalTask.stages(self.order, milestone);
-  self.index = (self.index or 0) + 1;
-  if(stages[self.index]) then
-    args.machine:pushSingle(stage_task(stages, self.index));
+  self.done = self.done or {};
+  if(self.current) then
+    self.done[self.current] = true;
+    self.current = nil;
+  end
+  -- the first stage not through whose needs hold, in the plan's order
+  local through, waiting = {}, nil;
+  for i, stage in ipairs(stages) do
+    if(self.done[i] and stage.id) then through[stage.id] = true; end
+  end
+  for i, stage in ipairs(stages) do
+    if(not self.done[i]) then
+      waiting = true;
+      if(Condition.holds(player, stage.needs, through)) then
+        self.current = i;
+        args.machine:pushSingle(stage_task(stages, i));
+        return;
+      end
+    end
+  end
+  if(waiting) then
+    -- stages are left but none can start yet: the upkeep meanwhile
+    local tasks = MilestoneGoalTask.upkeep(player);
+    if(tasks and #tasks > 0) then
+      args.machine:pushStart(tasks);
+    end
     return;
   end
   -- the stages are through: what is left is the upkeep and the research

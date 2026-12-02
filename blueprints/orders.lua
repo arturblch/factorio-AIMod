@@ -1,8 +1,12 @@
 --[[
   The build order of each speedrun plan: a chain of the solver's milestones
   (blueprints/milestones.lua), each with the stages leading to it, a stage
-  with the blueprints it builds or the technologies it researches:
-    {<plan> = {{milestone=<technology>, stages={{id=<stage>, build={<blueprint name>, ...}, research={<technology>, ...}}, ...}}, ...}}
+  with the blueprints it builds, the technologies it researches or the recipe
+  it queues by hand (`craft = {recipe=, qty=}`, not waited for):
+    {<plan> = {{milestone=<technology>, stages={{id=<stage>, build={<blueprint name>, ...}, research={<technology>, ...}, craft=, needs=}, ...}}, ...}}
+  `needs` is a Condition (controllers/condition.lua): the stage starts once it
+  holds, whatever its action is; of the stages left, the first whose needs hold
+  goes next.
   A stage is a stage of STAGES.md (`id`, "R03"), or one of the mod's own (no
   `id`). MilestoneGoalTask plays them one StageTask each, up to the milestone
   of its scenario (MilestoneGoalTask.stages, .queue). Only a research stage

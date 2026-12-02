@@ -52,6 +52,58 @@ T.describe("StageTask", function()
   end)
 end)
 
+T.describe("Condition", function()
+  T.before_each(function()
+    Lab.reset()
+  end)
+
+  T.it("holds when empty, and says what is missing", function()
+    local player = Fakes.player{ surface = Lab.surface(), items = { ["iron-plate"] = 5 } }
+    T.truthy(Condition.holds(player, nil), "none")
+    T.truthy(Condition.holds(player, {}), "empty")
+    T.truthy(Condition.holds(player, { items = { ["iron-plate"] = 5 } }), "items")
+    T.same(Condition.missing(player, { items = { ["iron-plate"] = 8 }, stages = { "R17" }, labs = 1 }, {}),
+      { "labs 0/1", "iron-plate 5/8", "stage R17" })
+    T.truthy(Condition.holds(player, { stages = { "R17" } }, { R17 = true }), "stage through")
+  end)
+
+  T.it("is known for every key the orders use", function()
+    for _, section in ipairs(MilestoneGoalTask.ORDERS.replay) do
+      for _, stage in ipairs(section.stages) do
+        for key in pairs(stage.needs or {}) do
+          T.truthy(Condition.knows(key), (stage.id or "own") .. ": " .. key)
+        end
+      end
+    end
+  end)
+end)
+
+T.describe("HandCraft stage", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+  end)
+
+  T.it("queues the craft in the background once and is done", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local machine = GoalMachine:new()
+    local task = StageTask:new{ id = "R17", build = {}, craft = { recipe = "automation-science-pack", qty = 12 } }
+    T.falsy(task:achieved{ player = player }, "not queued yet")
+    task:tick{ player = player, machine = machine }
+    local craft = machine.goals.current
+    T.eq(getmetatable(craft), CraftRecipeTask)
+    T.truthy(craft.background, "does not wait")
+    T.eq(craft.qty, 12)
+    T.truthy(task:achieved{ player = player }, "done once queued")
+  end)
+
+  T.it("waits for its needs while a later stage goes first", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local stage = StageTask:new{ id = "R17", build = {}, needs = { iron = 7 } }
+    T.falsy(stage:ready(player, {}), "no drills")
+  end)
+end)
+
 T.describe("MilestoneGoalTask with stages", function()
   T.before_each(function()
     Lab.reset()
