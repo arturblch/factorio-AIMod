@@ -32,6 +32,7 @@ local log = Logger.makeLogger("StageTask");
    - craft: {recipe=, qty=} for a hand stage: queued, not waited for (HandCraft)
    - needs: a Condition, what has to hold before the stage starts, or nil
    - crafted: the craft is queued
+   - ends: the minute the plan finishes the stage, or nil (not used yet)
    - ahead: the names of the blueprints of the stages after it: a research
      waits for a science blueprint among them (MilestoneGoalTask.step)
    - result: {key = count} the buildings that stand once it and the stages

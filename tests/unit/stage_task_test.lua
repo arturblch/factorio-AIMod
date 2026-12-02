@@ -123,6 +123,17 @@ T.describe("MilestoneGoalTask with stages", function()
     T.eq(machine.goals.current.id, "R03", "then the next")
   end)
 
+  T.it("carries the minute the plan ends each stage, in order", function()
+    local last = 0
+    for _, stage in ipairs(MilestoneGoalTask.stages("replay", "oil-gathering")) do
+      if stage.ends then
+        T.truthy(stage.ends > last, (stage.id or "own") .. " ends after the stage before")
+        last = stage.ends
+      end
+    end
+    T.eq(MilestoneGoalTask.stages("replay", "automation")[2].ends, 1.65, "R03 ends at 1:39")
+  end)
+
   T.it("gives each stage the buildings that stand once it is done", function()
     local stages = MilestoneGoalTask.stages("replay", "automation")
     local names = {}

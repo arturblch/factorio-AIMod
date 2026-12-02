@@ -47,13 +47,13 @@ MilestoneGoalTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-s
 -- The stages of plan `name` to carry out on the way to milestone `milestone`, in
 -- order: those of the sections of its chain up to that one, or all of them for a
 -- milestone past its end (the plan goes on, the mod's blueprints do not). Each
--- is {id=, build={blueprint names}, research={technologies} or nil, craft=, needs=, milestone=}.
+-- is {id=, build={blueprint names}, research={technologies} or nil, craft=, needs=, ends=, milestone=}.
 function MilestoneGoalTask.stages(name, milestone)
   local result = {};
   for i, section in ipairs(MilestoneGoalTask.ORDERS[name]) do
     for j, stage in ipairs(section.stages) do
       result[#result + 1] = {id=stage.id, build=stage.build or {}, research=stage.research,
-        craft=stage.craft, needs=stage.needs,
+        craft=stage.craft, needs=stage.needs, ends=stage.ends,
         milestone=section.milestone};
     end
     if(section.milestone == milestone) then
@@ -285,7 +285,7 @@ local function stage_task(stages, index)
   end
   local stage = stages[index];
   return StageTask:new{id=stage.id, build=stage.build, research=stage.research, craft=stage.craft,
-    needs=stage.needs, ahead=ahead,
+    needs=stage.needs, ends=stage.ends, ahead=ahead,
     result=Milestone.counts(before)};
 end
 
