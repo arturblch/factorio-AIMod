@@ -134,12 +134,29 @@ T.describe("BlueprintPlan", function()
     storage.resource_managers[1] = ResourceManager:new()
   end)
 
-  T.it("draws the ore, the buildings, an outline and the name, and takes them away", function()
-    local objects = BlueprintPlan.draw(BurnerToFurnaceBlueprint, { x = 10.5, y = 4.5 }, Lab.surface())
-    -- 4 ore tiles; per building a box and an icon; the drill's facing; outline; name
-    T.eq(#objects, 4 + 2 * 2 + 1 + 1 + 1, "objects")
+  T.it("lays the buildings as ghosts, with the ore and the name, and takes them away", function()
+    local surface = Lab.surface()
+    local objects = BlueprintPlan.draw(BurnerToFurnaceBlueprint, { x = 10.5, y = 4.5 }, surface)
+    local ghosts = surface.find_entities_filtered{ name = "entity-ghost" }
+    local names = {}
+    for _, ghost in ipairs(ghosts) do names[#names + 1] = ghost.ghost_name end
+    table.sort(names)
+    T.same(names, { "burner-mining-drill", "stone-furnace" }, "a ghost per building")
+    -- 4 ore tiles and the name besides the 2 ghosts
+    T.eq(#objects, 2 + 4 + 1, "objects")
     BlueprintPlan.clear(objects)
     for _, object in ipairs(objects) do T.falsy(object.valid, "gone") end
+    T.eq(#surface.find_entities_filtered{ name = "entity-ghost" }, 0, "no ghost left")
+  end)
+
+  T.it("leaves no ghost where the bot builds", function()
+    local surface = Lab.surface()
+    BlueprintPlan.draw(BurnerToFurnaceBlueprint, { x = 10.5, y = 4.5 }, surface)
+    local ghost = surface.find_entities_filtered{ name = "entity-ghost" }[1]
+    local name, position, direction = ghost.ghost_name, ghost.position, ghost.direction
+    surface.create_entity{ name = name, position = position, direction = direction, force = "player" }
+    T.falsy(ghost.valid, "the ghost of what stands is gone")
+    T.eq(#surface.find_entities_filtered{ name = "entity-ghost" }, 1, "the other building's ghost stays")
   end)
 
   T.it("is drawn while a blueprint is built and gone when the bot gives up", function()

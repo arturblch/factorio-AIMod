@@ -1,20 +1,20 @@
 require 'util/blueprint_string'
 
 --[[
-  BlueprintPlan: draws a blueprint where it is going to stand, so a player can see
-  what the bot is about to build. BuildBlueprintTask draws it once it has picked
-  the spot and removes it when the blueprint stands or the spot is given up;
-  /aimod-plan draws one for a minute (control.lua).
+  BlueprintPlan: shows a blueprint where it is going to stand, so a player can
+  see what the bot is about to build. BuildBlueprintTask shows it once it has
+  picked the spot and takes it away when the blueprint stands or the spot is
+  given up; /aimod-plan shows one for a minute (control.lua).
 
-  On the ground: the ore tiles the drills need, in the ore's map colour;
-  over them each building as a translucent box with its icon, a line for the
-  way drills and inserters face, an outline round the blueprint and its name.
-  Only rendering objects: nothing on the map changes.
+  The buildings are the game's own entity ghosts, as a player with a
+  blueprint in hand would lay them (a ghost takes no part in building: the
+  bot's building over one removes it). On the ground beside them: the ore
+  tiles the drills need, in the ore's map colour, and the blueprint's name.
+  Nothing else on the map changes.
 ]]
 BlueprintPlan = {};
 
-local BUILDING_COLOR = {r=0.3, g=0.8, b=1, a=0.3};
-local OUTLINE_COLOR = {r=0.3, g=0.8, b=1, a=0.9};
+local TEXT_COLOR = {r=0.3, g=0.8, b=1, a=0.9};
 local ORE_ALPHA = 0.35;
 
 -- The ore's map colour, translucent. map_color comes in 0..255, and a colour
@@ -30,18 +30,12 @@ local function ore_color(resource)
   return {r=r, g=g, b=b, a=ORE_ALPHA};
 end
 
--- The way an entity facing `direction` looks, as a unit vector.
-local function facing(direction)
-  local x, y = 0, -1;
-  for i = 1, math.floor((direction or 0) / 4) % 4 do
-    x, y = -y, x;
-  end
-  return x, y;
-end
-
--- Draws `blueprint` with its tile (0, 0) at `location` on `surface`. Returns the
--- rendering objects; `time_to_live` (ticks, optional) removes them by itself.
-function BlueprintPlan.draw(blueprint, location, surface, time_to_live)
+-- Shows `blueprint` with its tile (0, 0) at `location` on `surface` for `force`
+-- (default: the player force). Returns the ghosts and rendering objects, for
+-- BlueprintPlan.clear; `time_to_live` (ticks, optional) removes them by
+-- itself. A building whose spot a ghost can't take (one of ours stands
+-- there) gets none.
+function BlueprintPlan.draw(blueprint, location, surface, time_to_live, force)
   local corner = {x=math.floor(location.x), y=math.floor(location.y)};
   local objects = {};
   local function add(object) objects[#objects + 1] = object; end
@@ -51,31 +45,25 @@ function BlueprintPlan.draw(blueprint, location, surface, time_to_live)
     return fields;
   end
 
-  local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge;
+  local x0, y0, x1 = math.huge, math.huge, -math.huge;
   for i, tile in ipairs(blueprint.geometry) do
     local x, y = corner.x + tile.position.x, corner.y + tile.position.y;
-    x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x + 1), math.max(y1, y + 1);
+    x0, y0, x1 = math.min(x0, x), math.min(y0, y), math.max(x1, x + 1);
     if(tile.resource) then
       add(rendering.draw_rectangle(with{color=ore_color(tile.resource), filled=true, draw_on_ground=true,
         left_top={x, y}, right_bottom={x + 1, y + 1}}));
     end
   end
   for i, building in ipairs(blueprint.buildings) do
-    local prototype = prototypes.entity[building.type];
-    local center = {x=corner.x + building.position.x, y=corner.y + building.position.y};
-    local tiles = BlueprintString.footprint(prototype, center, building.direction or defines.direction.north);
-    add(rendering.draw_rectangle(with{color=BUILDING_COLOR, filled=true,
-      left_top={tiles.x0 + 0.05, tiles.y0 + 0.05}, right_bottom={tiles.x1 + 0.95, tiles.y1 + 0.95}}));
-    add(rendering.draw_sprite(with{sprite="entity/" .. building.type, target=center, x_scale=0.6, y_scale=0.6}));
-    if(prototype.type == "mining-drill" or prototype.type == "inserter") then
-      local dx, dy = facing(building.direction);
-      add(rendering.draw_line(with{color=OUTLINE_COLOR, width=3, from=center,
-        to={x=center.x + dx * 0.8, y=center.y + dy * 0.8}}));
+    local ghost = surface.create_entity{name="entity-ghost", inner_name=building.type, force=force or "player",
+      position={x=corner.x + building.position.x, y=corner.y + building.position.y},
+      direction=building.direction or defines.direction.north};
+    if(ghost) then
+      if(time_to_live) then ghost.time_to_live = time_to_live; end
+      add(ghost);
     end
   end
-  add(rendering.draw_rectangle(with{color=OUTLINE_COLOR, width=2, filled=false,
-    left_top={x0, y0}, right_bottom={x1, y1}}));
-  add(rendering.draw_text(with{text=blueprint.name, color=OUTLINE_COLOR, target={x=(x0 + x1) / 2, y=y0 - 0.8},
+  add(rendering.draw_text(with{text=blueprint.name, color=TEXT_COLOR, target={x=(x0 + x1) / 2, y=y0 - 0.8},
     alignment="center", scale=1.2}));
   return objects;
 end

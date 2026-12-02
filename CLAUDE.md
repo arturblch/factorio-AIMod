@@ -99,7 +99,7 @@ The plan is factorio_solver's (the neighbouring project) schedule for the blocks
 
 **What tasks need.** `needs(args)` (`{name = total}`; `GoalMachine:needs` takes the largest total per item) decides what `MakeRoomTask` keeps and what `WaitForOutputTask` fetches meanwhile. **A new task that consumes items should implement it.**
 
-**Blueprints.** `blueprints/library.lua` lists them as blueprint strings (sources in `blueprints/src/*.json`, `node tools/blueprint.js encode|show`); `util/blueprint_string.lua` turns a string into geometry, buildings, fuel inputs and outputs; `BuildBlueprintTask` finds a spot (on ore, by water, or in wire reach of our poles), crafts, builds, registers. The reader also understands belts and chests the bot fills; the bot no longer fuels chests, so a blueprint with a `chest` input would not work.
+**Blueprints.** `blueprints/library.lua` lists them as blueprint strings (sources in `blueprints/src/*.json`, `node tools/blueprint.js encode|show`); `util/blueprint_string.lua` turns a string into geometry, buildings, fuel inputs and outputs; `BuildBlueprintTask` finds a spot (on ore, by water, or in wire reach of our poles), crafts, builds, registers. Once it has picked the spot it lays the blueprint's buildings as the game's entity ghosts (`BlueprintPlan`), which go as the real buildings stand. The reader also understands belts and chests the bot fills; the bot no longer fuels chests, so a blueprint with a `chest` input would not work.
 
 **Research.** Packs of one research are counted by lab groups joined by inserters (`ResearchTask.grouped`): a unit needs every pack in one group.
 
