@@ -57,7 +57,7 @@ return {
     {milestone = "steel-processing", stages = {
       {id = "R42", research = {"logistics", "fast-inserter", "gun-turret", "military", "steel-processing"},
         needs = {labs = 1}},
-      {build = {"ElectricIron"}, needs = {researched = {"electric-mining-drill"}}},   -- the mod's own: an electric drill, a belt, a furnace
+      {id = "R33", build = {"IronSmelterEarly"}, needs = {researched = {"electric-mining-drill"}}},   -- one drill and six furnaces in place of the plan's iron_smelter_early
     }},
     {milestone = "logistic-science-pack", stages = {
       {id = "R49", research = {"logistic-science-pack"}, needs = {labs = 1, stages = {"R42"}}},

@@ -154,18 +154,24 @@ T.describe("LayBeltTask", function()
   end)
 end)
 
-T.describe("ElectricIron blueprint", function()
-  T.it("is read as a powered mine: ore to a furnace on a belt, the plates into a chest", function()
-    local blueprint = BlueprintLibrary.get("ElectricIron")
-    T.truthy(blueprint, "in the library")
-    T.eq(blueprint.resource, "iron-ore")
-    T.truthy(blueprint.powered, "runs on our power")
-    local outputs = {}
-    for _, output in ipairs(blueprint.outputs) do outputs[#outputs + 1] = output.type .. "/" .. output.slot end
-    T.same(outputs, { "iron-plate/output" }, "the chest")
-    local inputs = {}
-    for _, input in ipairs(blueprint.inputs) do inputs[#inputs + 1] = input.type .. "/" .. input.slot end
-    T.same(inputs, { "coal/fuel" }, "the furnace's fuel is the bot's")
+T.describe("IronSmelterEarly blueprint", function()
+  local blueprint = function() return BlueprintLibrary.get("IronSmelterEarly") end
+
+  T.it("is read as a powered mine: ore on a belt to six furnaces, the plates into six chests", function()
+    T.truthy(blueprint(), "in the library")
+    T.eq(blueprint().resource, "iron-ore")
+    T.truthy(blueprint().powered, "runs on our power")
+    local outputs, inputs = {}, {}
+    for _, output in ipairs(blueprint().outputs) do outputs[#outputs + 1] = output.type .. "/" .. output.slot end
+    for _, input in ipairs(blueprint().inputs) do inputs[#inputs + 1] = input.type .. "/" .. input.slot end
+    T.eq(#outputs, 6, "a chest a furnace")
+    T.eq(#inputs, 6, "the furnaces' fuel is the bot's")
+  end)
+
+  T.it("makes what its one drill feeds, not what six furnaces could: a part load is not an error", function()
+    local made = blueprint():productionRate("iron-plate")
+    T.near(made, 0.5, 1e-6, "an electric drill mines 0.5 ore a second")
+    T.truthy(made < 6 * 0.3125, "the furnaces could smelt more")
   end)
 end)
 
@@ -179,16 +185,16 @@ T.describe("ConnectPowerTask", function()
     return Lab.surface().create_entity{ name = "small-electric-pole", position = { x, y }, force = "player" }
   end
 
-  T.it("thins a path to poles within reach of one another", function()
-    local path = BeltPath.find(Lab.surface(), { x = 0, y = 0 }, { x = 20, y = 0 })
-    local poles = LayPolesTask.thin(path, { x = -1, y = 0.5 }, { x = 21.5, y = 0.5 })
-    T.truthy(#poles >= 2 and #poles <= 4, "a few poles: " .. #poles)
-    local last = { x = -1, y = 0.5 }
-    for _, p in ipairs(poles) do
+  T.it("routes poles that each reach the one before, and the last the goal", function()
+    local from, to = { x = 0.5, y = 0.5 }, { x = 30.5, y = 20.5 }
+    local path = LayPolesTask.route(Lab.surface(), from, to, "player")
+    T.truthy(path and #path >= 4 and #path <= 7, "a few poles")
+    local last = from
+    for _, p in ipairs(path) do
       T.truthy(util.distance(p.position, last) <= 7, "within reach")
       last = p.position
     end
-    T.truthy(util.distance(last, { x = 21.5, y = 0.5 }) <= 7, "the last reaches the goal")
+    T.truthy(util.distance(last, to) <= 7, "the last reaches the goal")
   end)
 
   T.it("has nothing to do when the poles already share a network", function()

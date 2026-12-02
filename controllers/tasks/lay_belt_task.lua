@@ -124,38 +124,43 @@ end
 ]]
 LayPolesTask = LayBeltTask:new{type="small-electric-pole"}
 
-local POLE_REACH = 7; -- a small pole's wire reaches 7.5
+local POLE_REACH = 7;  -- a small pole's wire reaches 7.5
+local POLE_STEP = 6.9;   -- the longest hop laid, a little short of it
 
--- The poles along `path` (BeltPath.find's tiles), laid from the pole at `from`
--- (a position) to the one at `to`: a tile gets a pole when the next point
--- (the next tile, or `to` after the last) would be beyond POLE_REACH of the
--- last pole.
-function LayPolesTask.thin(path, from, to)
-  local result, last = {}, from;
-  for i, step in ipairs(path) do
-    local ahead = path[i + 1] and path[i + 1].position or to;
-    if(util.distance(ahead, last) > POLE_REACH) then
-      result[#result + 1] = {position=step.position};
-      last = step.position;
+--[[
+  The poles to lay from the pole at position `from` towards position `to`
+  (nil, with the reason, when there is no way): each hop goes to the free
+  tile within POLE_STEP of the last pole that is nearest to `to`, until `to` is
+  within POLE_REACH. Poles need no contiguous tiles, the wire jumps what lies
+  between (water, a building), so this is no BeltPath search; it gives up when
+  no hop gets nearer.
+]]
+function LayPolesTask.route(surface, from, to, force)
+  local path, current = {}, from;
+  for _ = 1, 40 do
+    if(util.distance(current, to) <= POLE_REACH) then
+      return path;
     end
-  end
-  return result;
-end
-
--- The free tile (corner) next to `position` nearest to `toward`, or nil.
-local function free_neighbour(surface, position, toward)
-  local best, best_distance;
-  local tile = BeltPath.tile_of(position);
-  for dx = -1, 1 do
-    for dy = -1, 1 do
-      local at = {x=tile.x + dx + 0.5, y=tile.y + dy + 0.5};
-      if((dx ~= 0 or dy ~= 0) and surface.can_place_entity{name="small-electric-pole", position=at, force="player"}) then
-        local distance = util.distance(at, toward);
-        if(not best or distance < best_distance) then best, best_distance = {x=tile.x + dx, y=tile.y + dy}, distance; end
+    local tile = BeltPath.tile_of(current);
+    local best, best_distance;
+    for dx = -6, 6 do
+      for dy = -6, 6 do
+        local at = {x=tile.x + dx + 0.5, y=tile.y + dy + 0.5};
+        if((dx ~= 0 or dy ~= 0) and util.distance(at, current) <= POLE_STEP) then
+          local distance = util.distance(at, to);
+          if((not best or distance < best_distance) and surface.can_place_entity{name="small-electric-pole", position=at, force=force}) then
+            best, best_distance = at, distance;
+          end
+        end
       end
     end
+    if(not best or best_distance >= util.distance(current, to) - 0.5) then
+      return nil, "no hop nearer to " .. to.x .. ", " .. to.y .. " from " .. current.x .. ", " .. current.y;
+    end
+    path[#path + 1] = {position=best};
+    current = best;
   end
-  return best;
+  return nil, "too far";
 end
 
 --[[
@@ -167,14 +172,11 @@ function LayPolesTask.connect(from, to)
   if(util.distance(from.position, to.position) <= POLE_REACH) then
     return nil, "wired";
   end
-  local surface = from.surface;
-  local start = free_neighbour(surface, from.position, to.position);
-  local goal = free_neighbour(surface, to.position, from.position);
-  local path = start and goal and BeltPath.find(surface, start, goal, from.force.name);
+  local path, reason = LayPolesTask.route(from.surface, from.position, to.position, from.force.name);
   if(not path) then
-    return nil, "no way for poles from " .. from.position.x .. ", " .. from.position.y;
+    return nil, reason;
   end
-  return LayPolesTask:new{path=LayPolesTask.thin(path, from.position, to.position)};
+  return LayPolesTask:new{path=path};
 end
 
 --[[

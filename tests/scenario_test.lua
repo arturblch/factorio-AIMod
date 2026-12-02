@@ -268,7 +268,7 @@ local function conclude(player, machine, tick, reason)
   snapshot(tick, player, machine)
   log("[test] " .. blueprint_summary() .. "; " .. packs_made())
   for _, drill in ipairs(player.surface.find_entities_filtered{name="electric-mining-drill"}) do
-    log("[test] electric drill at " .. drill.position.x .. ", " .. drill.position.y .. ": " .. tostring(drill.status) .. ", network " .. tostring(drill.electric_network_id))
+    log("[test] electric drill at " .. drill.position.x .. ", " .. drill.position.y .. ": " .. tostring(status_names[drill.status]) .. ", network " .. tostring(drill.electric_network_id))
   end
   for _, chest in ipairs(player.surface.find_entities_filtered{name="wooden-chest"}) do
     local plates = chest.get_inventory(defines.inventory.chest).get_item_count("iron-plate")
