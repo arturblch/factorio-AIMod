@@ -180,51 +180,63 @@ function LayPolesTask.connect(from, to)
 end
 
 --[[
-  ConnectPowerTask: wires the pole standing at `position` to a network of ours
-  that it is not joined to yet: the nearest such pole, poles laid between
-  (LayPolesTask). Done once no pole of ours on another network is left, or
-  when the way is blocked (failed).
+  ConnectPowerTask: joins two networks of ours: the nearest pair of poles on
+  different networks, poles laid between them (LayPolesTask). Done once no
+  such pair is left; a pair it could not join is remembered
+  (storage.power_failed, by the poles' unit numbers) and not tried again.
 
-  Responsible for: the power line to a blueprint built away from our poles.
-  Made by: BuildBlueprintTask, after a powered blueprint on ore.
+  Responsible for: the power line between blueprints standing apart.
+  Made by: the wire_poles rule (controllers/rules/wire_poles.lua).
 ]]
 ConnectPowerTask = Task:new()
 
--- The pole at `position` and the nearest pole of ours on another network.
-function ConnectPowerTask:poles(surface)
-  local mine = surface.find_entities_filtered{name="small-electric-pole", position=self.position, radius=1}[1];
-  if(not mine) then return nil; end
-  local best, best_distance;
-  for i, pole in ipairs(surface.find_entities_filtered{force=mine.force, type="electric-pole"}) do
-    if(pole.electric_network_id and pole.electric_network_id ~= mine.electric_network_id) then
-      local distance = util.distance(pole.position, mine.position);
-      if(not best or distance < best_distance) then best, best_distance = pole, distance; end
+local function pair_key(a, b)
+  return math.min(a.unit_number, b.unit_number) .. ":" .. math.max(a.unit_number, b.unit_number);
+end
+
+-- The nearest two poles of ours on different networks, not a pair given up
+-- on: pole, pole; nil when there is none.
+function ConnectPowerTask.pair(surface, force)
+  local poles = {};
+  for i, pole in ipairs(surface.find_entities_filtered{force=force, type="electric-pole"}) do
+    if(pole.electric_network_id) then poles[#poles + 1] = pole; end
+  end
+  local failed = storage.power_failed or {};
+  local best_a, best_b, best_distance;
+  for i = 1, #poles do
+    for j = i + 1, #poles do
+      local a, b = poles[i], poles[j];
+      if(a.electric_network_id ~= b.electric_network_id and not failed[pair_key(a, b)]) then
+        local distance = util.distance(a.position, b.position);
+        if(not best_distance or distance < best_distance) then best_a, best_b, best_distance = a, b, distance; end
+      end
     end
   end
-  return mine, best;
+  return best_a, best_b;
 end
 
 function ConnectPowerTask:achieved(args)
   if(self.failed) then return true; end
-  local mine, other = self:poles(args.player.surface);
-  return mine == nil or other == nil;
+  return ConnectPowerTask.pair(args.player.surface, args.player.force) == nil;
 end
 
 function ConnectPowerTask:toString()
-  return "ConnectPowerTask - " .. self.position.x .. ", " .. self.position.y;
+  return "ConnectPowerTask";
 end
 
 function ConnectPowerTask:tick(args)
-  self.tries = (self.tries or 0) + 1;
-  if(self.tries > 3) then
-    log("Can't wire the pole at " .. self.position.x .. ", " .. self.position.y .. ", giving up", "WARN");
-    self.failed = true;
-    return;
+  local a, b = ConnectPowerTask.pair(args.player.surface, args.player.force);
+  if(not a) then return; end
+  local key = pair_key(a, b);
+  local task, reason = nil, "laid, yet not joined";
+  if(self.last ~= key) then
+    task, reason = LayPolesTask.connect(a, b);
   end
-  local mine, other = self:poles(args.player.surface);
-  local task, reason = LayPolesTask.connect(other, mine);
+  self.last = key;
   if(not task) then
     log("No power line: " .. tostring(reason), "WARN");
+    storage.power_failed = storage.power_failed or {};
+    storage.power_failed[key] = true;
     self.failed = true;
     return;
   end

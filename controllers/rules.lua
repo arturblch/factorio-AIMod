@@ -16,6 +16,7 @@ require 'controllers/rules/rule'
 require 'controllers/rules/refuel'
 require 'controllers/rules/refuel_little_by_hand'
 require 'controllers/rules/empty_coal'
+require 'controllers/rules/wire_poles'
 require 'controllers/rules/research'
 require 'controllers/rules/research_after_blueprint'
 require 'controllers/rules/build_next'
@@ -31,7 +32,7 @@ Rules = {};
 
 Rules.LIST = {
   -- upkeep, first each time the order is on top
-  Refuel, RefuelLittleByHand, EmptyCoal,
+  Refuel, RefuelLittleByHand, EmptyCoal, WirePoles,
   -- the step of the order, once no upkeep is due
   Research, ResearchAfterBlueprint, BuildNext, ResearchTopup,
   -- building a blueprint

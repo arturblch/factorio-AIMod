@@ -175,10 +175,11 @@ T.describe("IronSmelterEarly blueprint", function()
   end)
 end)
 
-T.describe("ConnectPowerTask", function()
+T.describe("ConnectPowerTask and the wire_poles rule", function()
   T.before_each(function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
+    storage.power_failed = nil
   end)
 
   local function pole(x, y)
@@ -197,20 +198,40 @@ T.describe("ConnectPowerTask", function()
     T.truthy(util.distance(last, to) <= 7, "the last reaches the goal")
   end)
 
-  T.it("has nothing to do when the poles already share a network", function()
+  T.it("has nothing to do when the poles share a network", function()
     local player = Fakes.player{ surface = Lab.surface() }
     pole(0.5, 0.5); pole(5.5, 0.5)
-    T.truthy(ConnectPowerTask:new{ position = { x = 5.5, y = 0.5 } }:achieved{ player = player })
+    T.eq(ConnectPowerTask.pair(Lab.surface(), "player"), nil)
+    T.truthy(ConnectPowerTask:new{}:achieved{ player = player })
   end)
 
-  T.it("lays poles to a pole of ours on another network", function()
+  T.it("finds the nearest two poles on different networks", function()
+    pole(0.5, 0.5); local near = pole(20.5, 0.5); pole(-30.5, 0.5)
+    local a, b = ConnectPowerTask.pair(Lab.surface(), "player")
+    T.truthy(a and b)
+    T.eq(math.abs(a.position.x - b.position.x), 20, "the 0 and 20 poles, not the one at -30")
+    T.truthy(near.valid)
+  end)
+
+  T.it("lays poles between them, and gives up on a pair it can't join", function()
     local player = Fakes.player{ surface = Lab.surface() }
     pole(0.5, 0.5); pole(30.5, 0.5)
-    local task = ConnectPowerTask:new{ position = { x = 30.5, y = 0.5 } }
+    local task = ConnectPowerTask:new{}
     T.falsy(task:achieved{ player = player }, "two networks")
     local machine = GoalMachine:new()
     task:tick{ player = player, machine = machine }
     T.eq(getmetatable(machine.goals.current), LayPolesTask)
-    T.eq(machine.goals.current.type, "small-electric-pole")
+    -- the same pair still apart after the poles were "laid": given up on
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.truthy(task.failed)
+    T.eq(ConnectPowerTask.pair(Lab.surface(), "player"), nil, "not tried again")
+  end)
+
+  T.it("is asked by the rule, which hands the task out", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    pole(0.5, 0.5); pole(30.5, 0.5)
+    local tasks = WirePoles:run{ player = player }
+    T.eq(getmetatable(tasks[1]), ConnectPowerTask)
+    T.eq(Rules.get("wire_poles"), WirePoles)
   end)
 end)
