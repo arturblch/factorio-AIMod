@@ -2,6 +2,7 @@ require 'task'
 require 'util/logger'
 require 'controllers/milestone'
 require 'controllers/condition'
+require 'util/estimate'
 
 local log = Logger.makeLogger("StageTask");
 
@@ -32,6 +33,9 @@ local log = Logger.makeLogger("StageTask");
    - craft: {recipe=, qty=} for a hand stage: queued, not waited for (HandCraft)
    - needs: a Condition, what has to hold before the stage starts, or nil
    - crafted: the craft is queued
+   - expected_end: the game tick the stage should be through by, worked out
+     when it starts from what it crafts and researches (StageTask:estimate);
+     nil for a stage with no work of a known length. Not used yet
    - ahead: the names of the blueprints of the stages after it: a research
      waits for a science blueprint among them (MilestoneGoalTask.step)
    - result: {key = count} the buildings that stand once it and the stages
@@ -79,10 +83,35 @@ function StageTask:ready(player, through)
   return Condition.holds(player, self.needs, through);
 end
 
+-- Seconds the stage's work of a known length takes: hand-crafting what it
+-- builds and queues, the research with the labs that stand (Estimate). The
+-- time spent getting ore, walking and smelting is not in it.
+function StageTask:estimate(player)
+  local force = player.force;
+  local seconds = 0;
+  for i, name in ipairs(self.build) do
+    seconds = seconds + Estimate.build(force, BlueprintLibrary.get(name));
+  end
+  if(self.craft) then
+    seconds = seconds + Estimate.craft(force, self.craft.recipe, self.craft.qty);
+  end
+  if(self.research) then
+    seconds = seconds + Estimate.research(force, MilestoneGoalTask.roadmap(force, self.research),
+      Milestone.standing(player).labs);
+  end
+  return seconds;
+end
+
 function StageTask:tick (args)
   local player = args.player;
   self.taken = self.taken or {};
-  self.started = self.started or game.tick;
+  if(not self.started) then
+    self.started = game.tick;
+    local seconds = self:estimate(player);
+    if(seconds > 0) then
+      self.expected_end = self.started + math.floor(seconds * 60);
+    end
+  end
   local tasks = MilestoneGoalTask.work(player, self.build, self.taken, self.research or {}, self.ahead, self);
   if(not tasks) then
     -- nothing to do that the rules allow (research switched off, say)
@@ -92,7 +121,7 @@ function StageTask:tick (args)
   if(#tasks > 0) then
     if(not self.announced) then
       self.announced = true;
-      log("Stage " .. (self.id or "own") .. " from " .. string.format("%.1f", self.started / 3600) .. " min: " ..
+      log("Stage " .. (self.id or "own") .. " from " .. string.format("%.1f", self.started / 3600) .. " min" .. (self.expected_end and (", expected " .. string.format("%.1f", self.expected_end / 3600) .. " min") or "") .. ": " ..
         table.concat(self.build, ", ") ..
         (self.research and ("research " .. table.concat(self.research, ", ")) or ""), "INFO");
     end

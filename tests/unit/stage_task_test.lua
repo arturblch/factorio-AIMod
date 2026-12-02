@@ -78,6 +78,32 @@ T.describe("Condition", function()
   end)
 end)
 
+T.describe("Estimate", function()
+  T.it("works out hand-crafting from the recipes, intermediates included", function()
+    local force = game.forces.player
+    -- a red pack: 5 s, and its gear 0.5 s
+    T.near(Estimate.craft(force, "automation-science-pack", 12), 66, 0.01)
+  end)
+
+  T.it("works out research from its units, shared between labs", function()
+    local force = game.forces.player
+    local one = Estimate.research(force, { "automation" }, 1)
+    T.eq(one, 100, "10 units of 10 s")
+    T.eq(Estimate.research(force, { "automation" }, 2), 50)
+    T.eq(Estimate.research(force, { "steam-power" }, 1), 0, "a trigger has no units")
+  end)
+
+  T.it("tells a stage's expected end when it starts", function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local task = StageTask:new{ id = "R17", build = {}, craft = { recipe = "automation-science-pack", qty = 12 } }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.truthy(task.expected_end > task.started, "after its start")
+    T.near((task.expected_end - task.started) / 60, 66, 0.1)
+  end)
+end)
+
 T.describe("HandCraft stage", function()
   T.before_each(function()
     Lab.reset()
