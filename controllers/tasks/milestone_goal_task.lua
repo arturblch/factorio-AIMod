@@ -47,13 +47,13 @@ MilestoneGoalTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-s
 -- The stages of plan `name` to carry out on the way to milestone `milestone`, in
 -- order: those of the sections of its chain up to that one, or all of them for a
 -- milestone past its end (the plan goes on, the mod's blueprints do not). Each
--- is {id=, build={blueprint names}, research={technologies} or nil, craft=, needs=, milestone=}.
+-- is {id=, build={blueprint names}, research={technologies} or nil, needs=, milestone=}.
 function MilestoneGoalTask.stages(name, milestone)
   local result = {};
   for i, section in ipairs(MilestoneGoalTask.ORDERS[name]) do
     for j, stage in ipairs(section.stages) do
       result[#result + 1] = {id=stage.id, build=stage.build or {}, research=stage.research,
-        craft=stage.craft, needs=stage.needs,
+        needs=stage.needs,
         milestone=section.milestone};
     end
     if(section.milestone == milestone) then
@@ -204,7 +204,7 @@ end
 ]]
 -- (`ahead`: the names of the blueprints of later stages, which only the
 -- look-ahead for the packs sees.)
-function MilestoneGoalTask.step(player, order, taken, goals, ahead, stage)
+function MilestoneGoalTask.step(player, order, taken, goals, ahead)
   local powered, making = false, {};
   for i, blueprint in ipairs(blueprints(player)) do
     powered = powered or blueprint.power == true;
@@ -257,7 +257,7 @@ function MilestoneGoalTask.step(player, order, taken, goals, ahead, stage)
     return nil;
   end
   local tasks = Rules.run("step", {player=player, order=order, taken=taken, usable=usable,
-    supplying=supplying, supply=supply, stage=stage});
+    supplying=supplying, supply=supply});
   if(tasks) then
     return tasks;
   end
@@ -269,8 +269,8 @@ end
 
 -- The upkeep due now, else the step of `order` (MilestoneGoalTask.step): the
 -- tasks, {} to wait, or nil once there is nothing left.
-function MilestoneGoalTask.work(player, order, taken, goals, ahead, stage)
-  return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead, stage);
+function MilestoneGoalTask.work(player, order, taken, goals, ahead)
+  return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead);
 end
 
 -- The stage task for stage `index` of `stages`, with the result that stands once
@@ -284,7 +284,7 @@ local function stage_task(stages, index)
     end
   end
   local stage = stages[index];
-  return StageTask:new{id=stage.id, build=stage.build, research=stage.research, craft=stage.craft,
+  return StageTask:new{id=stage.id, build=stage.build, research=stage.research,
     needs=stage.needs, ahead=ahead,
     result=Milestone.counts(before)};
 end

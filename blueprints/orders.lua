@@ -1,9 +1,8 @@
 --[[
   The build order of each speedrun plan: a chain of the solver's milestones
   (blueprints/milestones.lua), each with the stages leading to it, a stage
-  with the blueprints it builds, the technologies it researches or the recipe
-  it queues by hand (`craft = {recipe=, qty=}`, not waited for):
-    {<plan> = {{milestone=<technology>, stages={{id=<stage>, build={<blueprint name>, ...}, research={<technology>, ...}, craft=, needs=}, ...}}, ...}}
+  with the blueprints it builds or the technologies it researches:
+    {<plan> = {{milestone=<technology>, stages={{id=<stage>, build={<blueprint name>, ...}, research={<technology>, ...}, needs=}, ...}}, ...}}
   `needs` is a Condition (controllers/condition.lua): the stage starts once it
   holds, whatever its action is; of the stages left, the first whose needs hold
   goes next.
@@ -46,11 +45,12 @@ return {
       {id = "R20", build = {"StoneToChest", "StoneToChest", "StoneToChest", "StoneToChest"}}, -- stone 4
       {id = "R21", build = {"CopperColumn4", "BurnerToFurnaceCopper", "BurnerToFurnaceCopper"}}, -- copper 8
       {id = "R22", build = {"BurnerToFurnace", "BurnerToFurnace"}},                -- iron 17
-      {id = "R25", research = {"steam-power", "electronics", "automation-science-pack", "automation"}},
+      {id = "R25", research = {"steam-power", "electronics", "automation-science-pack", "automation"},
+        needs = {labs = 1}},
     }},
     {milestone = "electric-mining-drill", stages = {
       {id = "R27", build = {"RedScience", "RedScience2", "RedScience"}},           -- 3 red machines
-      {id = "R31", research = {"electric-mining-drill"}},
+      {id = "R31", research = {"electric-mining-drill"}, needs = {labs = 1}},
     }},
     {milestone = "steel-processing", stages = {}},
     {milestone = "logistic-science-pack", stages = {}},

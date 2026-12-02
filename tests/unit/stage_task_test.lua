@@ -97,36 +97,24 @@ T.describe("Estimate", function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
     local player = Fakes.player{ surface = Lab.surface() }
-    local task = StageTask:new{ id = "R17", build = {}, craft = { recipe = "automation-science-pack", qty = 12 } }
+    local task = StageTask:new{ id = "R01", build = { "BurnerToFurnace" } }
     task:tick{ player = player, machine = GoalMachine:new() }
     T.truthy(task.expected_end > task.started, "after its start")
-    T.near((task.expected_end - task.started) / 60, 66, 0.1)
   end)
 end)
 
-T.describe("HandCraft stage", function()
+T.describe("Stage needs", function()
   T.before_each(function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
   end)
 
-  T.it("queues the craft in the background once and is done", function()
+  T.it("a stage waits for its needs", function()
     local player = Fakes.player{ surface = Lab.surface() }
-    local machine = GoalMachine:new()
-    local task = StageTask:new{ id = "R17", build = {}, craft = { recipe = "automation-science-pack", qty = 12 } }
-    T.falsy(task:achieved{ player = player }, "not queued yet")
-    task:tick{ player = player, machine = machine }
-    local craft = machine.goals.current
-    T.eq(getmetatable(craft), CraftRecipeTask)
-    T.truthy(craft.background, "does not wait")
-    T.eq(craft.qty, 12)
-    T.truthy(task:achieved{ player = player }, "done once queued")
-  end)
-
-  T.it("waits for its needs while a later stage goes first", function()
-    local player = Fakes.player{ surface = Lab.surface() }
-    local stage = StageTask:new{ id = "R17", build = {}, needs = { iron = 7 } }
-    T.falsy(stage:ready(player, {}), "no drills")
+    local stage = StageTask:new{ id = "R25", build = {}, needs = { labs = 1 } }
+    T.falsy(stage:ready(player, {}), "no lab")
+    Lab.entity("lab", { 3, 3 })
+    T.truthy(stage:ready(player, {}), "a lab stands")
   end)
 end)
 
