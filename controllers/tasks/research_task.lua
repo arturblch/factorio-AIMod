@@ -19,7 +19,7 @@ require 'controllers/tasks/research_trigger_task'
   (ResearchTask.groups): a unit needs every pack in the same group, so a
   group whose labs no machine brings one of them to isn't fed.
   Machines are kept supplied the way burners are kept fuelled
-  (BuildOrderTask.fuel_round), a little at a time: the task is due once one
+  (the "refuel" rule), a little at a time: the task is due once one
   holds fewer than LOW_PACKS, then tops up every one below REFILL_PACKS to
   FULL_PACKS, the emptiest first. A bigger load only leaves the other
   machines empty while the bot hand-crafts it.

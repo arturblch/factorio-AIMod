@@ -7,7 +7,7 @@ local function top(machine) return Fakes.goals(machine)[1] end
 -- a burner drill into a wooden chest: 15 stone a minute, no production block of the library
 local STONE_DRILL = "0eNp9js1qwzAQhF9FzFkOtbBTrGNfI5TgnyVdkFdBkpsEo3cvlg8tbehx2ZnvmxWDW+gaWBLsCtcP5GDxtgShoKbAzimW5FWvbt5PJGr8oJigwYlm2B91DR69RNjTisgX6d1GlH6mLVaA1czCcqkKF1mDZaI7bJ31k84urHbhd9jkdw2SxIlpt5XjcZZlHijA1vo/q8bVR07sZVPdS/xRJmDiQOP+abZFv7hGP132B2gObUG+HNq8bf2kEMu3PZqubUzTdce6eTU5fwFguH/q"
 local function stone_drill()
-  return BaseModule:new(Blueprint.parse{ name = "StoneDrill", blueprint = STONE_DRILL, resource = "stone" })
+  return ProductionBlock:new(Blueprint.parse{ name = "StoneDrill", blueprint = STONE_DRILL, resource = "stone" })
 end
 
 T.describe("WaitForOutputTask: work while waiting", function()
@@ -16,7 +16,7 @@ T.describe("WaitForOutputTask: work while waiting", function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
     machine = GoalMachine:new()
-    wait = WaitForOutputTask:new{ production_block = BurnerToFurnaceModule:instantiate(), type = "iron-plate", qty = 10 }
+    wait = WaitForOutputTask:new{ production_block = BurnerToFurnaceBlock:instantiate(), type = "iron-plate", qty = 10 }
   end)
   -- the wait on top, then `below`, top first
   local function stack(below)
@@ -39,7 +39,7 @@ T.describe("WaitForOutputTask: work while waiting", function()
   T.it("knows what a production block still to be built will want", function()
     Lab.patch("coal", 5, 5, 6, 6)
     local player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 2 } }
-    stack{ BuildModuleTask:new{ production_block = BurnerToBurnerModule } }
+    stack{ BuildProductionBlockTask:new{ production_block = BurnerToBurnerBlock } }
     tick(player)
     T.same({ top(machine).type, top(machine).qty }, { "coal", 5 }, "fuel for it")
   end)
@@ -62,7 +62,7 @@ T.describe("WaitForOutputTask: work while waiting", function()
   T.it("never fetches what it waits for for a task below", function()
     Lab.patch("coal", 5, 5, 6, 6)
     local player = Fakes.player{ surface = Lab.surface() }
-    wait = WaitForOutputTask:new{ production_block = BurnerToBurnerModule:instantiate(), type = "coal", qty = 5 }
+    wait = WaitForOutputTask:new{ production_block = BurnerToBurnerBlock:instantiate(), type = "coal", qty = 5 }
     stack{ GatherResourceTask:new{ type = "coal", qty = 10 } }
     tick(player)
     T.eq(top(machine), wait, "top")

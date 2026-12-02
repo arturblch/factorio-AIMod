@@ -2,13 +2,13 @@ require 'production_block'
 require 'util/blueprint'
 
 --[[
-  ModuleLibrary: every production block the bot knows how to build, made from the
+  ProductionBlockLibrary: every production block the bot knows how to build, made from the
   blueprints listed in blueprints/library.lua (util/blueprint.lua) while
   control.lua loads; a build order (blueprints/orders.lua) names them. A listed
   production block whose blueprint can't be read is left out, with a line in the game's
   log.
 ]]
-ModuleLibrary = {};
+ProductionBlockLibrary = {};
 
 local LIBRARY = require 'blueprints/library';
 
@@ -23,7 +23,7 @@ for i, entry in ipairs(LIBRARY.entries) do
     product=entry.product,
   };
   if(data and #check.errors == 0) then
-    local production_block = BaseModule:new(data);
+    local production_block = ProductionBlock:new(data);
     listed[#listed + 1] = production_block;
     by_name[entry.name] = production_block;
     checks[entry.name] = check;
@@ -34,20 +34,20 @@ for i, entry in ipairs(LIBRARY.entries) do
 end
 
 -- the production blocks code and tests refer to by name
-BurnerToFurnaceModule = by_name.BurnerToFurnace;
-BurnerToFurnaceCopperModule = by_name.BurnerToFurnaceCopper;
-BurnerToBurnerModule = by_name.BurnerToBurner;
+BurnerToFurnaceBlock = by_name.BurnerToFurnace;
+BurnerToFurnaceCopperBlock = by_name.BurnerToFurnaceCopper;
+BurnerToBurnerBlock = by_name.BurnerToBurner;
 
-function ModuleLibrary.get(name)
+function ProductionBlockLibrary.get(name)
   return by_name[name];
 end
 
 -- Every production block of the library, in its order.
-function ModuleLibrary.listed()
+function ProductionBlockLibrary.listed()
   return listed;
 end
 
 -- The checks of a listed production block: {errors=, warnings=, flows=}.
-function ModuleLibrary.checks(name)
+function ProductionBlockLibrary.checks(name)
   return checks[name];
 end

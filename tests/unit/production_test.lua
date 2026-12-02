@@ -12,14 +12,14 @@ local function built(template, ore, x)
   for i, building in ipairs(production_block.buildings) do
     building.entity = Lab.entity(building.type, { x + building.position.x, building.position.y })
   end
-  storage.resource_managers[1]:register_source(ModuleResourceSource:new{ production_block = production_block })
+  storage.resource_managers[1]:register_source(ProductionBlockResourceSource:new{ production_block = production_block })
   return production_block
 end
 
 T.describe("Furnace production blocks", function()
   local cases = {
-    { BurnerToFurnaceModule, "iron-ore", "iron-plate" },
-    { BurnerToFurnaceCopperModule, "copper-ore", "copper-plate" },
+    { BurnerToFurnaceBlock, "iron-ore", "iron-plate" },
+    { BurnerToFurnaceCopperBlock, "copper-ore", "copper-plate" },
   }
 
   T.it("share one layout, with their own ore and product", function()
@@ -29,7 +29,7 @@ T.describe("Furnace production blocks", function()
       T.same({ production_block.geometry[1].resource, production_block.geometry[4].resource, production_block.geometry[5].resource },
         { ore, ore, nil }, production_block.name .. " geometry")
       T.same(production_block.outputs, { { building = 2, type = product, slot = "output" } }, production_block.name .. " output")
-      T.same(production_block.buildings, BurnerToFurnaceModule.buildings, production_block.name .. " buildings")
+      T.same(production_block.buildings, BurnerToFurnaceBlock.buildings, production_block.name .. " buildings")
     end
   end)
 
@@ -38,29 +38,29 @@ T.describe("Furnace production blocks", function()
     local player = Fakes.player{ surface = Lab.surface() }
     Lab.patch("copper-ore", 10, 10, 11, 11)
     local function can_build(production_block)
-      return BuildModuleTask:new{ production_block = production_block }:canBuildAtPosition(player, { x = 10.5, y = 10.5 })
+      return BuildProductionBlockTask:new{ production_block = production_block }:canBuildAtPosition(player, { x = 10.5, y = 10.5 })
     end
-    T.truthy(can_build(BurnerToFurnaceCopperModule), "copper production block on copper")
-    T.falsy(can_build(BurnerToFurnaceModule), "iron production block on copper")
+    T.truthy(can_build(BurnerToFurnaceCopperBlock), "copper production block on copper")
+    T.falsy(can_build(BurnerToFurnaceBlock), "iron production block on copper")
   end)
 end)
 
-T.describe("BaseModule:productionRate", function()
+T.describe("ProductionBlock:productionRate", function()
   T.it("is what the drill mines when the furnace could do more", function()
     -- burner drill: 0.25 ore/s; stone furnace: a plate per 3.2 s = 0.3125/s
-    T.near(per_minute(BurnerToFurnaceModule, "iron-plate"), 15, 1e-6, "iron plates")
-    T.near(per_minute(BurnerToFurnaceCopperModule, "copper-plate"), 15, 1e-6, "copper plates")
+    T.near(per_minute(BurnerToFurnaceBlock, "iron-plate"), 15, 1e-6, "iron plates")
+    T.near(per_minute(BurnerToFurnaceCopperBlock, "copper-plate"), 15, 1e-6, "copper plates")
   end)
 
   T.it("counts what a coal production block burns itself", function()
     -- 2 drills x 0.25 coal/s = 30/min, each burns 150 kW of 4 MJ coal = 2.25/min
-    T.near(per_minute(BurnerToBurnerModule, "coal"), 25.5, 1e-6, "coal")
+    T.near(per_minute(BurnerToBurnerBlock, "coal"), 25.5, 1e-6, "coal")
   end)
 
   T.it("is 0 for what the production block doesn't make", function()
-    T.eq(per_minute(BurnerToFurnaceModule, "copper-plate"), 0, "copper from iron")
-    T.eq(per_minute(BurnerToFurnaceModule, "iron-ore"), 0, "ore isn't an output")
-    T.eq(per_minute(BurnerToBurnerModule, "iron-plate"), 0, "plates from coal")
+    T.eq(per_minute(BurnerToFurnaceBlock, "copper-plate"), 0, "copper from iron")
+    T.eq(per_minute(BurnerToFurnaceBlock, "iron-ore"), 0, "ore isn't an output")
+    T.eq(per_minute(BurnerToBurnerBlock, "iron-plate"), 0, "plates from coal")
   end)
 end)
 

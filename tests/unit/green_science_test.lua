@@ -103,8 +103,8 @@ T.describe("Building green science", function()
           { "small-electric-pole", 0.5, 6.5 }, { "steam-engine", 4.5, 2.5 } }) do
         Lab.entity(e[1], { e[2], e[3] })
       end
-      local production_block = ModuleLibrary.get("GreenScience"):instantiate()
-      local task = BuildModuleTask:new{ production_block = production_block }
+      local production_block = ProductionBlockLibrary.get("GreenScience"):instantiate()
+      local task = BuildProductionBlockTask:new{ production_block = production_block }
       local location = task:findLocation(player)
       T.truthy(location, "a spot")
       T.eq(task.reuse and task.reuse[3], lab, "the power production block's lab")
@@ -120,8 +120,8 @@ T.describe("Building green science", function()
     with_research(AFTER_GREEN, function()
       local pole = Lab.entity("small-electric-pole", { 2.5, 2.5 })
       Lab.entity("lab", { 1.5, 4.5 })
-      local production_block = ModuleLibrary.get("ScienceStation"):instantiate()
-      local task = BuildModuleTask:new{ production_block = production_block }
+      local production_block = ProductionBlockLibrary.get("ScienceStation"):instantiate()
+      local task = BuildProductionBlockTask:new{ production_block = production_block }
       local location = task:findLocation(player)
       T.truthy(location, "a spot")
       T.eq(task.reuse, nil, "brings its own labs")

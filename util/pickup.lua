@@ -5,7 +5,7 @@
   gather takes only what it lacks).
 
   It costs no walking: AIMod.tick_bot looks every EVERY ticks, and
-  CollectModuleOutputTask looks once it has what it came for. Of each item the
+  CollectProductionBlockOutputTask looks once it has what it came for. Of each item the
   inventory keeps no more than STACKS stacks, and FREE_SLOTS slots stay empty,
   so the bot doesn't end up making room (MakeRoomTask) for plates it took on
   the way.

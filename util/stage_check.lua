@@ -52,7 +52,7 @@ function StageCheck.counts(name, milestone)
     counts[key] = counts[key] + count;
   end
   for i, production_block_name in ipairs(BuildOrderTask.queue(name, milestone)) do
-    local production_block = ModuleLibrary.get(production_block_name);
+    local production_block = ProductionBlockLibrary.get(production_block_name);
     for j, building in ipairs(production_block.buildings) do
       local prototype = prototypes.entity[building.type];
       if(building.type == "burner-mining-drill") then
@@ -162,7 +162,7 @@ end
 function StageCheck.source(item, unlocked)
   local recipe = recipe_for(item, unlocked);
   local machine = false;
-  for i, production_block in ipairs(ModuleLibrary.listed()) do
+  for i, production_block in ipairs(ProductionBlockLibrary.listed()) do
     for j, output in ipairs(production_block.outputs) do
       if(output.type == item) then return "block", recipe; end
     end
@@ -229,9 +229,9 @@ local function capacities(report, name, milestone)
   local labs, lab_speed, supply, usage = 0, 0, 0, 0;
   local rates = {};
   for i, production_block_name in ipairs(BuildOrderTask.queue(name, milestone)) do
-    local production_block = ModuleLibrary.get(production_block_name);
+    local production_block = ProductionBlockLibrary.get(production_block_name);
     -- a science production block with one lab is built on a lab of ours when there is
-    -- one (BuildModuleTask:findAtOurLab)
+    -- one (BuildProductionBlockTask:findAtOurLab)
     local own = 0;
     for j, building in ipairs(production_block.buildings) do
       if(prototypes.entity[building.type].type == "lab") then own = own + 1; end

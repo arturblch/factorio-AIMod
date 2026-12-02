@@ -13,28 +13,28 @@ require 'controllers/production_blocks/plan'
 require 'controllers/rules'
 
 --[[
-  BuildModuleTask
+  BuildProductionBlockTask
   Finds a spot for a production block (a small fixed layout of buildings), makes sure
   the buildings are in the inventory and then builds them. If a building
   couldn't be placed, the ones that were are picked up again and the production block
   is tried at another spot, MAX_ATTEMPTS times in all.
-   - production block: BaseModule; the production block to build
+   - production block: ProductionBlock; the production block to build
 ]]
-BuildModuleTask = Task:new()
-local log = Logger.makeLogger("BuildModuleTask");
+BuildProductionBlockTask = Task:new()
+local log = Logger.makeLogger("BuildProductionBlockTask");
 
 local MAX_ATTEMPTS = 3;
 local BAD_SPOT_RADIUS = 8; -- don't retry closer than this to a spot that failed
 
 -- Done once every building of the production block stands, or when it gave up.
 -- (Only checked when this task is on top again, i.e. after the build tasks.)
-function BuildModuleTask:achieved (args)
+function BuildProductionBlockTask:achieved (args)
   if(self.failed) then
     return true;
   end
   local done = self.built ~= nil and self.built:allPlaced();
   if(done and self.plan) then
-    ModulePlan.clear(self.plan);
+    ProductionBlockPlan.clear(self.plan);
     self.plan = nil;
   end
   return done;
@@ -48,8 +48,8 @@ local function record_failure(player, name)
   storage.failed_goals[player.index] = list;
 end
 
-function BuildModuleTask:fail(player, message)
-  ModulePlan.clear(self.plan);
+function BuildProductionBlockTask:fail(player, message)
+  ProductionBlockPlan.clear(self.plan);
   self.plan = nil;
   log(message, "WARN");
   player.print("AIMod: " .. message);
@@ -58,7 +58,7 @@ function BuildModuleTask:fail(player, message)
 end
 
 -- Called when the build tasks are done but a building is missing.
-function BuildModuleTask:retryElsewhere(player)
+function BuildProductionBlockTask:retryElsewhere(player)
   local missing = {};
   for i, building in ipairs(self.built.buildings) do
     local entity = building.entity;
@@ -71,7 +71,7 @@ function BuildModuleTask:retryElsewhere(player)
     end
   end
   storage.resource_managers[player.index]:unregister_source(self.source);
-  ModulePlan.clear(self.plan);
+  ProductionBlockPlan.clear(self.plan);
   self.plan = nil;
   self.bad_spots = self.bad_spots or {};
   self.bad_spots[#self.bad_spots + 1] = self.location;
@@ -84,7 +84,7 @@ function BuildModuleTask:retryElsewhere(player)
   end
 end
 
-function BuildModuleTask:isBadSpot(position)
+function BuildProductionBlockTask:isBadSpot(position)
   for i, spot in ipairs(self.bad_spots or {}) do
     if(util.distance(spot, position) < BAD_SPOT_RADIUS) then
       return true;
@@ -95,7 +95,7 @@ end
 
 -- Until the build tasks are queued: the buildings (and what crafting the
 -- missing ones takes) and the first round of fuel.
-function BuildModuleTask:needs (args)
+function BuildProductionBlockTask:needs (args)
   if(self.failed or self.built) then
     return nil;
   end
@@ -126,8 +126,8 @@ function BuildModuleTask:needs (args)
   return totals;
 end
 
-function BuildModuleTask:toString()
-  return "BuildModuleTask - " .. self.production_block.name;
+function BuildProductionBlockTask:toString()
+  return "BuildProductionBlockTask - " .. self.production_block.name;
 end
 
 local SEARCH_RADII = {100, 250};
@@ -161,7 +161,7 @@ end
 -- with iron ore can't take stone; a drill can't burn iron ore) and stop the
 -- production block. Every drill of the production block must have its own resource (the
 -- building's `resource`, or the production block's) under it and nothing else.
-function BuildModuleTask:drillsMineOnlyTheirResource(surface, corner)
+function BuildProductionBlockTask:drillsMineOnlyTheirResource(surface, corner)
   for i, building in pairs(self.production_block.buildings) do
     local prototype = prototypes.entity[building.type];
     if(prototype and prototype.type == "mining-drill") then
@@ -186,7 +186,7 @@ local function is_water(tile)
   return not tile.valid or tile.collides_with("water_tile");
 end
 
-function BuildModuleTask:canBuildAtPosition(player, position)
+function BuildProductionBlockTask:canBuildAtPosition(player, position)
   --for each item in the geometry, verify
   --  a) it's dry land - or water where the production block needs water (in front of
   --     an offshore pump), or either on the shore under the pump
@@ -258,7 +258,7 @@ end
 -- (0, 0): a found ore tile is tried as this one, so only the drills have to
 -- stand on ore. A production block whose corner is a furnace (the column FF|DDDD|FF)
 -- otherwise needed ore two tiles wider than its drills.
-function BuildModuleTask.anchor(production_block)
+function BuildProductionBlockTask.anchor(production_block)
   local best;
   for i, tile in ipairs(production_block.geometry) do
     local p = tile.position;
@@ -275,7 +275,7 @@ end
 -- resource, so that production blocks go in rows along the patch instead of wherever
 -- the player stands (shorter rounds to fuel and empty them); else around the
 -- player.
-function BuildModuleTask:searchOrigin(player)
+function BuildProductionBlockTask:searchOrigin(player)
   if(not Rules.on(player, "build_beside_own")) then
     return player.position;
   end
@@ -341,7 +341,7 @@ end
 -- production block's), so the production block's inserter feeds that one and its lab isn't built (self.reuse:
 -- building index -> entity), with the production block's pole in wire reach of one of
 -- `poles`. Nil when no lab of ours has room around it.
-function BuildModuleTask:findAtOurLab(player, poles, pole_offset, pole_prototype)
+function BuildProductionBlockTask:findAtOurLab(player, poles, pole_offset, pole_prototype)
   if(not self.production_block.packs) then
     return nil;
   end
@@ -383,7 +383,7 @@ end
 -- first pole is as close as it can be to a pole of ours on a network, yet
 -- within the wire reach of both, so the game wires them together. Our poles
 -- nearest the player first.
-function BuildModuleTask:findPoweredLocation(player)
+function BuildProductionBlockTask:findPoweredLocation(player)
   local index, prototype = first_pole(self.production_block);
   if(not index) then
     return nil;
@@ -432,12 +432,12 @@ end
 
 -- Center of the production block's geometry tile (0, 0), or nil: the spot nearest the
 -- search origin where it fits.
-function BuildModuleTask:findLocation(player)
+function BuildProductionBlockTask:findLocation(player)
   if(self.production_block.powered and self.production_block.resource == nil) then
     return self:findPoweredLocation(player);
   end
   local origin = self:searchOrigin(player);
-  local anchor = BuildModuleTask.anchor(self.production_block);
+  local anchor = BuildProductionBlockTask.anchor(self.production_block);
   if(self.production_block.power) then
     for i, radius in ipairs(SEARCH_RADII) do
       for j, water in ipairs(shore_tiles(player.surface, origin, radius)) do
@@ -464,7 +464,7 @@ function BuildModuleTask:findLocation(player)
   return nil;
 end
 
-function BuildModuleTask:tick (args)
+function BuildProductionBlockTask:tick (args)
   local player = args.player;
 
   if(self.built) then
@@ -487,7 +487,7 @@ function BuildModuleTask:tick (args)
     end
     log("Building " .. self.production_block.name .. " at " .. self.location.x .. ", " .. self.location.y, "INFO");
     -- show the player what is about to stand there
-    self.plan = ModulePlan.draw(self.production_block, self.location, player.surface);
+    self.plan = ProductionBlockPlan.draw(self.production_block, self.location, player.surface);
   end
 
   -- get the buildings first, the spot is reserved in self.location
@@ -554,8 +554,8 @@ function BuildModuleTask:tick (args)
     tasks[#tasks + 1] = task;
   end
   args.machine:pushStart(tasks);
-  -- not usable until every building stands (see ModuleResourceSource:is_valid)
-  self.source = ModuleResourceSource:new{production_block=production_block};
+  -- not usable until every building stands (see ProductionBlockResourceSource:is_valid)
+  self.source = ProductionBlockResourceSource:new{production_block=production_block};
   storage.resource_managers[player.index]:register_source(self.source);
   self.built = production_block;
   self.goal_set = true;

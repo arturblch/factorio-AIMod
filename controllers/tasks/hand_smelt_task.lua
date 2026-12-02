@@ -20,7 +20,7 @@ require 'controllers/tasks/build_building_task'
   Fuel is put in one piece at a time (a coal lasts ~14 plates).
    - item: string; the product (iron-plate, copper-plate, stone-brick)
    - qty: number; how many the inventory should hold when done (a total)
-   - production block: BaseModule; (optional) a production block the bot is waiting for: what
+   - production block: ProductionBlock; (optional) a production block the bot is waiting for: what
              waits in its outputs counts as well
    - keep: {name = count}; (optional) what the tasks below need: that much
            stone, fuel, furnaces and ore stays in the inventory

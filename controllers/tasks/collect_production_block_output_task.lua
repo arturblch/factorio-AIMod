@@ -6,9 +6,9 @@ require 'util/pickup'
 require 'controllers/tasks/moveToPointTask'
 
 --[[
-  CollectModuleOutputTask
+  CollectProductionBlockOutputTask
   Takes a production block's product into the inventory.
-   - production block: BaseModule
+   - production block: ProductionBlock
    - type: string; the product to collect
    - qty: number; how many the inventory should hold when done (a total)
    - all: boolean; (optional) take all there is instead (the refuel round
@@ -18,22 +18,22 @@ require 'controllers/tasks/moveToPointTask'
   reach hold (Pickup.sweep): the next craft finds it on hand. With no room
   even after a MakeRoomTask it ends with what it has.
 ]]
-CollectModuleOutputTask = Task:new()
-local log = Logger.makeLogger("CollectModuleOutputTask");
+CollectProductionBlockOutputTask = Task:new()
+local log = Logger.makeLogger("CollectProductionBlockOutputTask");
 
-function CollectModuleOutputTask:achieved (args)
+function CollectProductionBlockOutputTask:achieved (args)
   return self.done;
 end
 
-function CollectModuleOutputTask:toString()
-  return "CollectModuleOutputTask - " .. self.type .. " up to " .. self.qty;
+function CollectProductionBlockOutputTask:toString()
+  return "CollectProductionBlockOutputTask - " .. self.type .. " up to " .. self.qty;
 end
 
-function CollectModuleOutputTask:needs (args)
+function CollectProductionBlockOutputTask:needs (args)
   return {[self.type] = self.qty};
 end
 
-function CollectModuleOutputTask:tick (args)
+function CollectProductionBlockOutputTask:tick (args)
   local player = args.player;
   for i, output in ipairs(self.production_block:outputsForProduct(self.type)) do
     local wanted = self.all and Inventories.spare_room(player, self.type, Pickup.FREE_SLOTS) or

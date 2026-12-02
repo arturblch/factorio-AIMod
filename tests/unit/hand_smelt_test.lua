@@ -165,7 +165,7 @@ T.describe("HandSmeltTask", function()
   end)
 
   T.it("counts what waits in the production block", function()
-    local production_block = BurnerToFurnaceModule:instantiate()
+    local production_block = BurnerToFurnaceBlock:instantiate()
     production_block.buildings[2].entity = Lab.entity("stone-furnace", { 20, 20 })
     production_block.buildings[2].entity.get_output_inventory().insert{ name = "iron-plate", count = 4 }
     local player = player_with{ ["iron-plate"] = 2 }
@@ -206,7 +206,7 @@ T.describe("WaitForOutputTask: smelting by hand", function()
     player = Fakes.player{ surface = Lab.surface(), items = { coal = 5, ["stone-furnace"] = 1 } }
   end)
   local function wait_for(total)
-    local wait = WaitForOutputTask:new{ production_block = BurnerToFurnaceModule:instantiate(), type = "iron-plate", qty = 10, total = total }
+    local wait = WaitForOutputTask:new{ production_block = BurnerToFurnaceBlock:instantiate(), type = "iron-plate", qty = 10, total = total }
     machine:pushSingle(wait)
     return wait
   end

@@ -1,8 +1,8 @@
 require 'util/blueprint'
 
 --[[
-  ModulePlan: draws a production block where it is going to stand, so a player can see
-  what the bot is about to build. BuildModuleTask draws it once it has picked
+  ProductionBlockPlan: draws a production block where it is going to stand, so a player can see
+  what the bot is about to build. BuildProductionBlockTask draws it once it has picked
   the spot and removes it when the production block stands or the spot is given up;
   /aimod-plan draws one for a minute (control.lua).
 
@@ -11,7 +11,7 @@ require 'util/blueprint'
   way drills and inserters face, an outline round the production block and its name.
   Only rendering objects: nothing on the map changes.
 ]]
-ModulePlan = {};
+ProductionBlockPlan = {};
 
 local BUILDING_COLOR = {r=0.3, g=0.8, b=1, a=0.3};
 local OUTLINE_COLOR = {r=0.3, g=0.8, b=1, a=0.9};
@@ -41,7 +41,7 @@ end
 
 -- Draws `production block` with its tile (0, 0) at `location` on `surface`. Returns the
 -- rendering objects; `time_to_live` (ticks, optional) removes them by itself.
-function ModulePlan.draw(production_block, location, surface, time_to_live)
+function ProductionBlockPlan.draw(production_block, location, surface, time_to_live)
   local corner = {x=math.floor(location.x), y=math.floor(location.y)};
   local objects = {};
   local function add(object) objects[#objects + 1] = object; end
@@ -80,7 +80,7 @@ function ModulePlan.draw(production_block, location, surface, time_to_live)
   return objects;
 end
 
-function ModulePlan.clear(objects)
+function ProductionBlockPlan.clear(objects)
   for i, object in ipairs(objects or {}) do
     if(object.valid) then
       object.destroy();
@@ -88,4 +88,4 @@ function ModulePlan.clear(objects)
   end
 end
 
-return ModulePlan;
+return ProductionBlockPlan;

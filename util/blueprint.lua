@@ -218,7 +218,7 @@ end
   A production block with buildings that run on electricity and no generator of its
   own takes power from ours (`powered = true`): its poles must reach them.
   The science packs its labs get are `packs` (a list of names).
-  Returns the data for BaseModule:new and the checks {errors=, warnings=,
+  Returns the data for ProductionBlock:new and the checks {errors=, warnings=,
   flows=} (lists of strings), or nil and why not.
 ]]
 function Blueprint.parse(spec)

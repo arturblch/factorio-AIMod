@@ -14,7 +14,8 @@ AIMod is a Factorio mod (Lua, control stage only — there is no `data.lua`) who
 | **Task** | a unit of work the goal machine executes |
 | **Build order** | the sequence that leads through the milestones |
 | **Rule** | how the bot behaves meanwhile (carrying, refuelling, hand-crafting) |
-| **Blueprint** | a layout the bot can place, as in the game (`BuildBlueprintTask`, `BaseBlueprint`, `controllers/blueprints/`). Variables and fields in the code still say `module` |
+| **Blueprint** | a layout the bot can place, as in the game (`blueprints/library.lua`, blueprint strings) |
+| **Production block** | a blueprint as the bot works with it: the layout, what it makes and takes, and once placed the buildings that stand (`ProductionBlock`, `controllers/production_blocks/`, `BuildProductionBlockTask`) |
 | **Block** | the solver's unit in its plan: machine counts and rates, not a layout |
 
 The code's "stage" (`blueprints/stages.lua`, `StageCheck.STAGES`) is the group of rows leading to one milestone: not what the user calls a stage.
@@ -91,13 +92,13 @@ The plan is factorio_solver's (the neighbouring project) schedule for the blocks
 
 **Build order** (`controllers/tasks/build_order_task.lua`, data in `blueprints/orders.lua`). A plan's order is a chain of milestones, each with the blueprints built on the way to it; the task plays the sections up to its `milestone` and researches what leads there (`BuildOrderTask.queue`, `research_until`). Each time it is on top: the upkeep rules, then one step — the next research while something is due (unless a science blueprint still ahead in the queue would make its packs), else the first entry not started whose buildings can be crafted; with none, the science machines are topped up. A blueprint given up on is never retried, and "no place to build" drops every later entry of that name. The one plan is `replay`.
 
-**Rules** (`controllers/rules.lua`). Named decisions: upkeep and step rules `BuildOrderTask` asks in list order, switches asked where the behaviour lives. A rule may have a `when(player)` saying whether it applies now (the refuel rounds only while a burner stands, `empty_coal` only while a coal blueprint does); `-Off` leaves rules out. A new decision of the bot gets a rule. Mechanics (walking, making room, retrying a spot) are not rules. The upkeep code itself (`BuildOrderTask.fuel_round`, `empty_coal`) still lives in the build order task.
+**Rules** (`controllers/rules.lua` lists them, one file and class each in `controllers/rules/`, base `Rule`). Named decisions: upkeep and step rules `BuildOrderTask` asks in list order (`run`), switches asked where the behaviour lives. A rule may have a `when(player)` saying whether it applies now (`Refuel` only while a burner stands, `EmptyCoal` only while a coal production block does); `-Off` leaves rules out. A new decision of the bot gets a rule of its own. Mechanics (walking, making room, retrying a spot) are not rules.
 
 **Getting items.** `GatherResourceTask{type, qty}` means "have at least `qty` in the main inventory" (a total, not a delta). `ResourceManager:best_resource_source` picks: a placed blueprint holding it → the nearest map entity dropping it → hand-crafting → a placed blueprint to fuel and wait on → a research trigger → hand smelting. Blueprints are built by the order only. `CraftRecipeTask` expands intermediates (`util/recipes.lua`) and gathers only raw items. `util/pickup.lua` takes outputs within reach on the way.
 
 **What tasks need.** `needs(args)` (`{name = total}`; `GoalMachine:needs` takes the largest total per item) decides what `MakeRoomTask` keeps and what `WaitForOutputTask` fetches meanwhile. **A new task that consumes items should implement it.**
 
-**Blueprints.** `blueprints/library.lua` lists them as blueprint strings (sources in `blueprints/src/*.json`, `node tools/blueprint.js encode|show`); `util/blueprint.lua` turns a string into geometry, buildings, fuel inputs and outputs; `BuildBlueprintTask` finds a spot (on ore, by water, or in wire reach of our poles), crafts, builds, registers. The reader also understands belts and chests the bot fills; the bot no longer fuels chests, so a blueprint with a `chest` input would not work.
+**Blueprints and production blocks.** `blueprints/library.lua` lists them as blueprint strings (sources in `blueprints/src/*.json`, `node tools/blueprint.js encode|show`); `util/blueprint.lua` turns a string into geometry, buildings, fuel inputs and outputs; `BuildProductionBlockTask` finds a spot (on ore, by water, or in wire reach of our poles), crafts, builds, registers. The reader also understands belts and chests the bot fills; the bot no longer fuels chests, so a blueprint with a `chest` input would not work.
 
 **Research.** Packs of one research are counted by lab groups joined by inserters (`ResearchTask.grouped`): a unit needs every pack in one group.
 
@@ -124,10 +125,10 @@ The plan is factorio_solver's (the neighbouring project) schedule for the blocks
 Code still to be brought in line with "Target design" (2026-12-02). Remove a line when it is done.
 
 1. Scenarios: only `automation` (five seeds) and `electric-mining-drill` (seed 4) have been run; the limits of the others in `tests/scenarios.lua` are guesses to correct after a run, and nothing builds towards `rocket` or `endless`. The old checks that mining hits only the target and that a full inventory is handled are gone with their flags; the unit tests cover them in part.
-2. Goal-level tasks: "build a blueprint" (`BuildBlueprintTask`) and "start a research" (`ResearchTask`) exist; "raise production of an item to a rate" and "connect blocks into a network" do not (the latter needs belts between blueprints).
-3. The chain: `steel-processing` and `logistic-science-pack` have no blueprints in the order. The upkeep code (`fuel_round`, `empty_coal`) should move out of `BuildOrderTask` into the rules.
+2. Goal-level tasks: "build a production block" (`BuildProductionBlockTask`) and "start a research" (`ResearchTask`) exist; "raise production of an item to a rate" and "connect blocks into a network" do not (the latter needs belts between production blocks).
+3. The chain: `steel-processing` and `logistic-science-pack` have no blueprints in the order.
 4. Rules: the "watch the power" rule that follows the refuel rounds needs electric blueprints the mod doesn't have; no rule yet stops hand-crafting what is automated.
-5. Names: `module` as a variable and field (`source.module`, `task.module`) became "blueprint" only in class, file and library names; the code's "stage" (`blueprints/stages.lua`, `StageCheck`) should only mean a row of `STAGES.md`.
+5. Names: the code's "stage" (`blueprints/stages.lua`, `StageCheck`) should only mean a row of `STAGES.md`.
 
 Open questions: whether hand-crafting should fail the gate too; defence outside `-Peaceful`; finding oil.
 

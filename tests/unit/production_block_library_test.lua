@@ -10,12 +10,12 @@ local function iron_spot(x, y)
   return { x = x + 0.5, y = y + 0.5 }
 end
 
-T.describe("BuildModuleTask:canBuildAtPosition", function()
+T.describe("BuildProductionBlockTask:canBuildAtPosition", function()
   local player, task
   T.before_each(function()
     Lab.reset()
     player = Fakes.player{ surface = Lab.surface() }
-    task = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }
+    task = BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }
   end)
 
   T.it("accepts a full ore patch on dry land", function()
@@ -55,19 +55,19 @@ end)
 -- The geometry lists the ore each tile needs, but what a drill really mines
 -- is everything in its mining area. These production blocks leave drill tiles out of
 -- the geometry on purpose, so only the mining area check can catch the mix.
-T.describe("BuildModuleTask: one resource per drill", function()
+T.describe("BuildProductionBlockTask: one resource per drill", function()
   local player
-  local loose_burner = BaseModule:new{ name = "LooseBurner", resource = "iron-ore",
+  local loose_burner = ProductionBlock:new{ name = "LooseBurner", resource = "iron-ore",
     geometry = { { position = { x = 0, y = 0 }, resource = "iron-ore" } },
     buildings = { { type = "burner-mining-drill", position = { x = 1, y = 1 } } },
     inputs = {}, outputs = {} }
   -- an electric drill is 3x3 but mines 5x5
-  local loose_electric = BaseModule:new{ name = "LooseElectric", resource = "iron-ore",
+  local loose_electric = ProductionBlock:new{ name = "LooseElectric", resource = "iron-ore",
     geometry = { { position = { x = 0, y = 0 }, resource = "iron-ore" } },
     buildings = { { type = "electric-mining-drill", position = { x = 1.5, y = 1.5 } } },
     inputs = {}, outputs = {} }
   local function can_build(production_block)
-    return BuildModuleTask:new{ production_block = production_block }:canBuildAtPosition(player, { x = 10.5, y = 10.5 })
+    return BuildProductionBlockTask:new{ production_block = production_block }:canBuildAtPosition(player, { x = 10.5, y = 10.5 })
   end
   T.before_each(function()
     Lab.reset()
@@ -99,14 +99,14 @@ T.describe("BuildModuleTask: one resource per drill", function()
 
   T.it("checks each drill against its own resource", function()
     Lab.patch("coal", 10, 10, 13, 11)
-    T.truthy(BuildModuleTask:new{ production_block = BurnerToBurnerModule }:canBuildAtPosition(player, { x = 10.5, y = 10.5 }), "all coal")
+    T.truthy(BuildProductionBlockTask:new{ production_block = BurnerToBurnerBlock }:canBuildAtPosition(player, { x = 10.5, y = 10.5 }), "all coal")
     Lab.surface().find_entities_filtered{ position = { 13.5, 11.5 }, type = "resource" }[1].destroy()
     Lab.ore("iron-ore", 13, 11)
-    T.falsy(BuildModuleTask:new{ production_block = BurnerToBurnerModule }:canBuildAtPosition(player, { x = 10.5, y = 10.5 }), "iron under the 2nd drill")
+    T.falsy(BuildProductionBlockTask:new{ production_block = BurnerToBurnerBlock }:canBuildAtPosition(player, { x = 10.5, y = 10.5 }), "iron under the 2nd drill")
   end)
 end)
 
-T.describe("BuildModuleTask:tick", function()
+T.describe("BuildProductionBlockTask:tick", function()
   local player, manager
   T.before_each(function()
     Lab.reset()
@@ -118,7 +118,7 @@ T.describe("BuildModuleTask:tick", function()
     iron_spot(20, 0)
     iron_spot(5, 0)
     player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
-    local task = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }
+    local task = BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }
     task:tick{ player = player, machine = GoalMachine:new() }
     T.same(task.location, { x = 5.5, y = 0.5 }, "location")
   end)
@@ -127,20 +127,20 @@ T.describe("BuildModuleTask:tick", function()
     -- the column FF|DDDD|FF: furnaces at x 0..1 and 6..7, drills on 2..5
     Lab.patch("iron-ore", 12, 0, 15, 3)
     player = Fakes.player{ surface = Lab.surface(), position = { x = 14, y = 2 } }
-    local task = BuildModuleTask:new{ production_block = ModuleLibrary.get("IronColumn4") }
-    T.same(BuildModuleTask.anchor(task.production_block), { x = 2, y = 0 }, "the first drill's ore")
+    local task = BuildProductionBlockTask:new{ production_block = ProductionBlockLibrary.get("IronColumn4") }
+    T.same(BuildProductionBlockTask.anchor(task.production_block), { x = 2, y = 0 }, "the first drill's ore")
     T.same(task:findLocation(player), { x = 10.5, y = 0.5 }, "furnaces off the 4x4 patch")
   end)
 
   T.it("builds next to a production block on the same ore, not where the player is", function()
     Lab.patch("iron-ore", 0, 0, 29, 1)
-    local production_block = BurnerToFurnaceModule:instantiate()
+    local production_block = BurnerToFurnaceBlock:instantiate()
     for _, building in ipairs(production_block.buildings) do
       building.entity = Lab.entity(building.type, { 20 + building.position.x, building.position.y })
     end
-    manager:register_source(ModuleResourceSource:new{ production_block = production_block })
+    manager:register_source(ProductionBlockResourceSource:new{ production_block = production_block })
     player = Fakes.player{ surface = Lab.surface(), position = { x = 2, y = 0 } }
-    local spot = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }:findLocation(player)
+    local spot = BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }:findLocation(player)
     T.truthy(spot.x >= 14 and spot.x <= 26, "beside the one at 20..23: " .. spot.x)
   end)
 
@@ -149,7 +149,7 @@ T.describe("BuildModuleTask:tick", function()
     player = Fakes.player{ surface = Lab.surface(), position = { x = 10, y = 18 },
       items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
     local machine = GoalMachine:new()
-    local task = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }
+    local task = BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }
     task:tick{ player = player, machine = machine }
 
     T.same(Fakes.goal_classes(machine),
@@ -161,8 +161,8 @@ T.describe("BuildModuleTask:tick", function()
     T.same({ goals[3].type, goals[3].qty }, { "coal", 10 }, "one fuel trip for both buildings")
 
     T.eq(#manager.sources, 1, "registered sources")
-    T.eq(getmetatable(manager.sources[1]), ModuleResourceSource, "source class")
-    T.truthy(manager.sources[1].production_block ~= BurnerToFurnaceModule, "the production block is a private copy")
+    T.eq(getmetatable(manager.sources[1]), ProductionBlockResourceSource, "source class")
+    T.truthy(manager.sources[1].production_block ~= BurnerToFurnaceBlock, "the production block is a private copy")
     T.falsy(task:achieved{ player = player }, "achieved before the buildings stand")
     task.built.buildings[1].entity = Lab.entity("burner-mining-drill", { 11, 21 })
     task.built.buildings[2].entity = Lab.entity("stone-furnace", { 13, 21 })
@@ -173,7 +173,7 @@ T.describe("BuildModuleTask:tick", function()
     iron_spot(5, 0)
     iron_spot(20, 0)
     player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
-    local task = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }
+    local task = BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }
     task:tick{ player = player, machine = GoalMachine:new() }
     T.same(task.location, { x = 5.5, y = 0.5 }, "first spot")
     -- the drill went up, the furnace didn't
@@ -194,7 +194,7 @@ T.describe("BuildModuleTask:tick", function()
   T.it("gives up after three spots and says so at the end", function()
     for _, x in ipairs({ 5, 18, 31 }) do iron_spot(x, 0) end
     player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
-    local task = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }
+    local task = BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }
     for attempt = 1, 3 do
       task:tick{ player = player, machine = GoalMachine:new() } -- queues the build at a new spot
       T.truthy(task.built, "built queued, attempt " .. attempt)
@@ -210,7 +210,7 @@ T.describe("BuildModuleTask:tick", function()
     iron_spot(10, 20)
     player = Fakes.player{ surface = Lab.surface(), items = { ["stone-furnace"] = 1 } }
     local machine = GoalMachine:new()
-    local task = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }
+    local task = BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }
     task:tick{ player = player, machine = machine }
     T.same(Fakes.goal_classes(machine), { "CraftRecipeTask" }, "tasks")
     T.eq(Fakes.goals(machine)[1].recipe, "burner-mining-drill", "recipe")
@@ -222,7 +222,7 @@ T.describe("BuildModuleTask:tick", function()
     iron_spot(10, 20)
     player = Fakes.player{ surface = Lab.surface(), items = { ["stone-furnace"] = 1 } }
     local machine = GoalMachine:new()
-    BuildModuleTask:new{ production_block = BurnerToFurnaceModule }:tick{ player = player, machine = machine }
+    BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }:tick{ player = player, machine = machine }
     T.truthy(Fakes.goals(machine)[1].background, "background")
   end)
 
@@ -231,13 +231,13 @@ T.describe("BuildModuleTask:tick", function()
     player = Fakes.player{ surface = Lab.surface(), items = { ["stone-furnace"] = 1 },
       crafting_queue = { { recipe = "burner-mining-drill", count = 1, prerequisite = false } } }
     local machine = GoalMachine:new()
-    BuildModuleTask:new{ production_block = BurnerToFurnaceModule }:tick{ player = player, machine = machine }
+    BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }:tick{ player = player, machine = machine }
     T.eq(Fakes.goal_classes(machine)[1], "BuildBuildingTask", "first task")
   end)
 
   T.it("gives up with a message when there is no spot", function()
     player = Fakes.player{ surface = Lab.surface() }
-    local task = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }
+    local task = BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }
     task:tick{ player = player, machine = GoalMachine:new() }
     T.truthy(task:achieved{ player = player }, "achieved (failed)")
     T.truthy(task.failed, "failed")
@@ -245,24 +245,24 @@ T.describe("BuildModuleTask:tick", function()
   end)
 end)
 
-T.describe("BaseModule", function()
+T.describe("ProductionBlock", function()
   T.before_each(function() Lab.reset() end)
 
   -- BurnerToFurnace with real entities: drill on iron ore, furnace next to it
   local function built_furnace_production_block()
     iron_spot(0, 0)
-    local production_block = BurnerToFurnaceModule:instantiate()
+    local production_block = BurnerToFurnaceBlock:instantiate()
     production_block.buildings[1].entity = Lab.entity("burner-mining-drill", { 1, 1 })
     production_block.buildings[2].entity = Lab.entity("stone-furnace", { 3, 1 })
     return production_block
   end
 
   T.it("instantiate makes independent copies", function()
-    local a, b = BurnerToFurnaceModule:instantiate(), BurnerToFurnaceModule:instantiate()
+    local a, b = BurnerToFurnaceBlock:instantiate(), BurnerToFurnaceBlock:instantiate()
     a.buildings[1].entity = "x"
     T.eq(b.buildings[1].entity, nil, "other copy")
-    T.eq(BurnerToFurnaceModule.buildings[1].entity, nil, "definition")
-    T.eq(getmetatable(a), BaseModule, "class")
+    T.eq(BurnerToFurnaceBlock.buildings[1].entity, nil, "definition")
+    T.eq(getmetatable(a), ProductionBlock, "class")
   end)
 
   T.it("is operational only when every building stands", function()
@@ -282,7 +282,7 @@ T.describe("BaseModule", function()
 
   T.it("only offers surplus fuel from fuel-slot outputs", function()
     Lab.patch("coal", 0, 0, 3, 1)
-    local production_block = BurnerToBurnerModule:instantiate()
+    local production_block = BurnerToBurnerBlock:instantiate()
     production_block.buildings[1].entity = Lab.entity("burner-mining-drill", { 1, 1 })
     production_block.buildings[2].entity = Lab.entity("burner-mining-drill", { 3, 1 })
     production_block.buildings[1].entity.get_fuel_inventory().insert{ name = "coal", count = 9 }

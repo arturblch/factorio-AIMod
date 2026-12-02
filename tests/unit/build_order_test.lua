@@ -20,7 +20,7 @@ T.describe("Build orders", function()
       for i, section in ipairs(chain) do
         T.truthy(known[section.milestone], name .. ": milestone " .. section.milestone)
         for j, blueprint in ipairs(section.build) do
-          T.truthy(ModuleLibrary.get(blueprint), name .. " " .. section.milestone .. ": " .. blueprint)
+          T.truthy(ProductionBlockLibrary.get(blueprint), name .. " " .. section.milestone .. ": " .. blueprint)
         end
       end
     end
@@ -50,14 +50,14 @@ T.describe("Coal and a full inventory", function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
     Lab.patch("coal", 0, 0, 3, 1)
-    production_block = BurnerToBurnerModule:instantiate()
+    production_block = BurnerToBurnerBlock:instantiate()
     drills = {}
     for i, building in ipairs(production_block.buildings) do
       building.entity = Lab.entity(building.type, { building.position.x, building.position.y })
       building.entity.get_fuel_inventory().insert{ name = "coal", count = 50 }
       drills[i] = building.entity
     end
-    storage.resource_managers[1]:register_source(ModuleResourceSource:new{ production_block = production_block })
+    storage.resource_managers[1]:register_source(ProductionBlockResourceSource:new{ production_block = production_block })
   end)
 
   -- one stack of coal, and `empty` free slots
@@ -69,7 +69,7 @@ T.describe("Coal and a full inventory", function()
     T.eq(BuildOrderTask.upkeep(player(Pickup.FREE_SLOTS)), nil, "left in the production block")
     local task = BuildOrderTask.upkeep(player(Pickup.FREE_SLOTS + 1))[1]
     T.eq(task.qty, 95, "what the drill spares, into the one slot over")
-    local all = CollectModuleOutputTask:new{ production_block = production_block, type = "coal", qty = 1000, all = true }
+    local all = CollectProductionBlockOutputTask:new{ production_block = production_block, type = "coal", qty = 1000, all = true }
     local bot = player(Pickup.FREE_SLOTS + 1)
     all:tick{ player = bot, machine = GoalMachine:new() }
     T.eq(bot.get_main_inventory().get_item_count("coal"), 100, "a stack more, not all 90")
@@ -78,7 +78,7 @@ T.describe("Coal and a full inventory", function()
   T.it("a collect with no room gives up after one try at making some", function()
     local bot = player(0)
     local goals = GoalMachine:new()
-    local task = CollectModuleOutputTask:new{ production_block = production_block, type = "coal", qty = 100 }
+    local task = CollectProductionBlockOutputTask:new{ production_block = production_block, type = "coal", qty = 100 }
     goals:pushSingle(task)
     task:tick{ player = bot, machine = goals }
     T.eq(getmetatable(Fakes.goals(goals)[1]), MakeRoomTask, "makes room first")
@@ -126,7 +126,7 @@ T.describe("BuildOrderTask.step", function()
     local tasks = BuildOrderTask.step(player, ORDER, taken)
     local task = tasks and tasks[1]
     if not task then return tasks and "wait" or "through" end
-    return (getmetatable(task) == BuildModuleTask and ("build " .. task.production_block.name)) or
+    return (getmetatable(task) == BuildProductionBlockTask and ("build " .. task.production_block.name)) or
       (getmetatable(task) == ResearchTask and ("research " .. task.tech)) or "?"
   end
 

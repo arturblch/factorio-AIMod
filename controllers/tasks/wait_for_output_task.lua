@@ -21,7 +21,7 @@ require 'controllers/rules'
   (HandSmeltTask), once per wait: a burner drill can't keep a stone
   furnace busy, hand mining can. What the tasks below need stays in the
   inventory for them.
-   - production block: BaseModule
+   - production block: ProductionBlock
    - type: string; the product to wait for
    - qty: number; how many should be waiting in the production block's outputs
    - total: number; (optional) how many the inventory should hold in the

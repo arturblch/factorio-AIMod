@@ -107,7 +107,7 @@ end)
 T.describe("Picking a building up again (real character)", function()
   T.before_each(function() Lab.reset() end)
 
-  -- BuildModuleTask's retry relies on mine_entity returning the building
+  -- BuildProductionBlockTask's retry relies on mine_entity returning the building
   -- and its fuel to the inventory; the fake player only pretends to.
   T.it("mine_entity puts the building and its fuel back into the inventory", function()
     local character = Lab.entity("character", { 0.5, 0.5 })

@@ -46,7 +46,7 @@ T.describe("GoalMachine:needs", function()
 
   T.it("knows what a production block still needs before it is built", function()
     local player = Fakes.player{ items = { ["iron-plate"] = 8 } }
-    local needs = BuildModuleTask:new{ production_block = BurnerToBurnerModule }:needs{ player = player }
+    local needs = BuildProductionBlockTask:new{ production_block = BurnerToBurnerBlock }:needs{ player = player }
     T.same(needs, { ["burner-mining-drill"] = 2, ["iron-plate"] = 18, stone = 10, coal = 5 }, "needs")
   end)
 end)
@@ -178,7 +178,7 @@ T.describe("MakeRoomTask", function()
 
   T.it("keeps a round of fuel for the bot's production blocks", function()
     local player = full_player()
-    manager:register_source(ModuleResourceSource:new{ production_block = BurnerToFurnaceModule:instantiate() })
+    manager:register_source(ProductionBlockResourceSource:new{ production_block = BurnerToFurnaceBlock:instantiate() })
     local chest = stash_at({ 2.5, 0.5 })
     run(MakeRoomTask:new{ item = "iron-ore" }, player, 2)
     T.eq(player.inventory.get_item_count("coal"), 20, "10 for the gather + 10 for the production block")

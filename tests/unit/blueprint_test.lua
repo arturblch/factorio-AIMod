@@ -86,14 +86,14 @@ T.describe("Blueprint.parse", function()
     T.same(production_block.inputs, { { building = 1, type = "coal", slot = "fuel", ongoing = false } }, "only the first")
     T.eq(#production_block.outputs, 4, "every drill's fuel")
     for _, output in ipairs(production_block.outputs) do T.eq(output.slot, "fuel", "fuel slot") end
-    local ring = BaseModule:new(production_block):productionRate("coal")
-    local pair = BaseModule:new(production_block_of("coal-pair", "coal", "coal")):productionRate("coal")
+    local ring = ProductionBlock:new(production_block):productionRate("coal")
+    local pair = ProductionBlock:new(production_block_of("coal-pair", "coal", "coal")):productionRate("coal")
     T.near(ring, 2 * pair, 1e-9, "twice a pair")
   end)
 
   T.it("a column is pairs of drill and furnace", function()
-    local column = BaseModule:new(production_block_of("furnace-column4", "iron-ore", "iron-plate"))
-    local pair = BaseModule:new(production_block_of("burner-furnace", "iron-ore", "iron-plate"))
+    local column = ProductionBlock:new(production_block_of("furnace-column4", "iron-ore", "iron-plate"))
+    local pair = ProductionBlock:new(production_block_of("burner-furnace", "iron-ore", "iron-plate"))
     T.near(column:productionRate("iron-plate"), 4 * pair:productionRate("iron-plate"), 1e-9, "four pairs")
     T.eq(#column.inputs, 8, "every building fueled")
     T.eq(#column.outputs, 4, "a furnace each")
@@ -121,24 +121,24 @@ T.describe("Blueprint.parse", function()
   end)
 end)
 
-T.describe("ModuleLibrary from blueprints", function()
+T.describe("ProductionBlockLibrary from blueprints", function()
   T.it("has every listed production block", function()
-    T.eq(#ModuleLibrary.listed(), #LIBRARY.entries, "none left out")
-    T.eq(ModuleLibrary.get("BurnerToFurnace"), BurnerToFurnaceModule, "by name")
+    T.eq(#ProductionBlockLibrary.listed(), #LIBRARY.entries, "none left out")
+    T.eq(ProductionBlockLibrary.get("BurnerToFurnace"), BurnerToFurnaceBlock, "by name")
   end)
 end)
 
-T.describe("ModulePlan", function()
+T.describe("ProductionBlockPlan", function()
   T.before_each(function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
   end)
 
   T.it("draws the ore, the buildings, an outline and the name, and takes them away", function()
-    local objects = ModulePlan.draw(BurnerToFurnaceModule, { x = 10.5, y = 4.5 }, Lab.surface())
+    local objects = ProductionBlockPlan.draw(BurnerToFurnaceBlock, { x = 10.5, y = 4.5 }, Lab.surface())
     -- 4 ore tiles; per building a box and an icon; the drill's facing; outline; name
     T.eq(#objects, 4 + 2 * 2 + 1 + 1 + 1, "objects")
-    ModulePlan.clear(objects)
+    ProductionBlockPlan.clear(objects)
     for _, object in ipairs(objects) do T.falsy(object.valid, "gone") end
   end)
 
@@ -146,7 +146,7 @@ T.describe("ModulePlan", function()
     Lab.patch("iron-ore", 10, 10, 11, 11)
     local player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
     local machine = GoalMachine:new()
-    local task = BuildModuleTask:new{ production_block = BurnerToFurnaceModule }
+    local task = BuildProductionBlockTask:new{ production_block = BurnerToFurnaceBlock }
     machine:pushSingle(task)
     task:tick{ player = player, machine = machine }
     T.truthy(task.location and task.plan and #task.plan > 0, "drawn at the spot")
@@ -195,8 +195,8 @@ T.describe("Blueprint checks", function()
   end)
 
   T.it("a library entry with errors is left out", function()
-    for _, production_block in ipairs(ModuleLibrary.listed()) do
-      T.same(ModuleLibrary.checks(production_block.name).errors, {}, production_block.name)
+    for _, production_block in ipairs(ProductionBlockLibrary.listed()) do
+      T.same(ProductionBlockLibrary.checks(production_block.name).errors, {}, production_block.name)
     end
   end)
 end)

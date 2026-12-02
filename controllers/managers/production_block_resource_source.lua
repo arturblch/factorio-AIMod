@@ -3,14 +3,14 @@ require 'resource_source';
 require 'util/inventories'
 require 'controllers/tasks/collect_production_block_output_task'
 --[[
-  ModuleResourceSource
+  ProductionBlockResourceSource
   Provides the interface between a production block (piece of a factory) and the resource
   manager
    - production block: Production block; the production block that this resource source represents
 ]]
-ModuleResourceSource = ResourceSource:new();
+ProductionBlockResourceSource = ResourceSource:new();
 
-function ModuleResourceSource:compute_types()
+function ProductionBlockResourceSource:compute_types()
   --for each output of self.production block, add the type
   local products = {};
   for i, output in ipairs(self.production_block.outputs) do
@@ -19,11 +19,11 @@ function ModuleResourceSource:compute_types()
   self.types = products;
 end
 
-function ModuleResourceSource:is_valid()
+function ProductionBlockResourceSource:is_valid()
   return self.production_block:isOperational();
 end
 
-function ModuleResourceSource:has_output(type)
+function ProductionBlockResourceSource:has_output(type)
   return self.production_block:hasOutputAvailable(type);
 end
 
@@ -45,7 +45,7 @@ end
 -- here: the gather goes there for the rest rather than wait here (plan
 -- 4.11: plates left in the furnaces). With none anywhere else it waits as
 -- before, doing the work of the tasks below meanwhile (WaitForOutputTask).
-function ModuleResourceSource:gather(opts)
+function ProductionBlockResourceSource:gather(opts)
   local wanted = opts.qty - Inventories.total_craftable_count(opts.player, opts.type);
   local tasks;
   if(self.production_block:outputCount(opts.type) > 0 and ready_elsewhere(self, opts.player, opts.type)) then
@@ -53,6 +53,6 @@ function ModuleResourceSource:gather(opts)
   else
     tasks = self.production_block:generateTasksForOutput(opts.type, wanted, opts.qty);
   end
-  tasks[#tasks + 1] = CollectModuleOutputTask:new{production_block=self.production_block, type=opts.type, qty=opts.qty};
+  tasks[#tasks + 1] = CollectProductionBlockOutputTask:new{production_block=self.production_block, type=opts.type, qty=opts.qty};
   opts.machine:pushStart(tasks);
 end

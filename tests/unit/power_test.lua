@@ -16,7 +16,7 @@ local function lake()
   Lab.surface().set_tiles(tiles)
 end
 
--- The production block's buildings placed at `location` the way BuildModuleTask does.
+-- The production block's buildings placed at `location` the way BuildProductionBlockTask does.
 local function place(production_block, location)
   local corner = { x = math.floor(location.x), y = math.floor(location.y) }
   local placed = {}
@@ -67,8 +67,8 @@ T.describe("Building power by the water", function()
   end)
 
   T.it("finds a spot on the shore, and the game connects pump, boiler and engine", function()
-    local production_block = ModuleLibrary.get("SteamPower"):instantiate()
-    local location = BuildModuleTask:new{ production_block = production_block }:findLocation(player)
+    local production_block = ProductionBlockLibrary.get("SteamPower"):instantiate()
+    local location = BuildProductionBlockTask:new{ production_block = production_block }:findLocation(player)
     T.truthy(location, "a spot")
     local placed = place(production_block, location)
     for _, building in ipairs(production_block.buildings) do T.truthy(building.entity, building.type .. " placed") end
