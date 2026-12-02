@@ -10,6 +10,7 @@ require 'controllers/tasks/build_production_block_task'
 require 'controllers/tasks/research_task'
 require 'controllers/production_blocks/library'
 require 'controllers/rules'
+require 'controllers/milestone'
 
 --[[
   BuildOrderTask
@@ -33,8 +34,6 @@ BuildOrderTask.ORDERS = require 'blueprints/orders';
 -- first (BuildOrderTask.roadmap).
 BuildOrderTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-science-pack", "steel-processing"};
 
-local MILESTONES = require 'blueprints/milestones';
-
 -- The blueprints of plan `name` to build on the way to milestone `milestone`, in
 -- order: the sections of its chain up to that one, or all of them for a
 -- milestone past its end (the plan goes on, the mod's blueprints do not).
@@ -54,7 +53,7 @@ end
 -- them); prerequisites come by themselves (BuildOrderTask.roadmap).
 function BuildOrderTask.research_until(name)
   local result = {};
-  for i, milestone in ipairs(MILESTONES) do
+  for i, milestone in ipairs(Milestone.list()) do
     for j, tech in ipairs(milestone.research) do result[#result + 1] = tech; end
     if(milestone.tech == name) then
       return result;

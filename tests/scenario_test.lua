@@ -139,64 +139,10 @@ local function packs_made()
 end
 
 --[[
-  Buildings standing, as the milestones' `need` counts them (blueprints/
-  milestones.lua): burner drills by the ore under them and stone furnaces (the
-  bot's hand-smelting ones left out), labs, science assembling machines and the
-  power of the steam engines in kW.
+  Milestones: the list of controllers/milestone.lua up to the scenario's
+  goal. Each is reached or not; the minute it was researched is told, and for
+  one not reached how far it is. Looked at once a second, and when the run ends.
 ]]
-local ORES = { ["iron-ore"] = "iron", ["copper-ore"] = "copper", coal = "coal", stone = "stone" }
-local PACK_MACHINES = { ["automation-science-pack"] = "red", ["logistic-science-pack"] = "green" }
-
-local function building_counts(player)
-  local standing, by_hand = {}, {}
-  for _, key in ipairs(StageCheck.KEYS) do standing[key] = 0 end
-  for _, furnace in pairs(storage.hand_furnaces and storage.hand_furnaces[player.index] or {}) do
-    if furnace.valid then by_hand[furnace.unit_number] = true end
-  end
-  for _, e in pairs(player.surface.find_entities_filtered{ force = player.force,
-      name = { "burner-mining-drill", "stone-furnace" } }) do
-    local key = "furnaces"
-    if e.type == "mining-drill" then
-      local ore = player.surface.find_entities_filtered{ area = e.bounding_box, type = "resource", limit = 1 }[1]
-      key = ore and ORES[ore.name]
-    end
-    if key and not by_hand[e.unit_number] then standing[key] = standing[key] + 1 end
-  end
-  for _, e in pairs(player.surface.find_entities_filtered{ force = player.force,
-      type = { "lab", "assembling-machine", "generator" } }) do
-    if e.type == "lab" then
-      standing.labs = standing.labs + 1
-    elseif e.type == "generator" then
-      standing.power = standing.power + e.prototype.get_max_power_output() * 60 / 1000
-    else
-      local recipe = e.get_recipe()
-      local key = recipe and PACK_MACHINES[recipe.name]
-      if key then standing[key] = standing[key] + 1 end
-    end
-  end
-  return standing
-end
-
---[[
-  Milestones: the solver's (blueprints/milestones.lua) up to the scenario's
-  goal. Each is reached or not; the minute it was researched is told beside
-  the solver's, and how much of what the solver has built by its minute stands
-  then (standing/wanted). Looked at once a second, and when the run ends.
-]]
-local MILESTONES = require 'blueprints/milestones'
-
--- "iron 12/17, copper 2/8, ...": what stands of `need` ({key = count})
-local function stands(player, need)
-  local counts = building_counts(player)
-  local parts = {}
-  for _, key in ipairs(StageCheck.KEYS) do
-    if need[key] then
-      parts[#parts + 1] = key .. " " .. math.floor(counts[key]) .. "/" .. need[key]
-    end
-  end
-  return table.concat(parts, " ")
-end
-
 -- the last milestone the scenario's chain reaches
 local function last_milestone(scenario)
   return scenario.milestones or "rocket-silo"
@@ -204,36 +150,29 @@ end
 
 local function watch_milestones(player, t, tick, now)
   if not t.milestone_list then
-    t.milestone_list = {}
-    for _, m in ipairs(MILESTONES) do
-      t.milestone_list[#t.milestone_list + 1] = m
-      if m.tech == last_milestone(t.scenario) then break end
+    t.milestone_list = {} -- technology names: the milestones themselves aren't kept in storage
+    for _, m in ipairs(Milestone.upto(last_milestone(t.scenario))) do
+      t.milestone_list[#t.milestone_list + 1] = m.tech
     end
-    t.milestones, t.standing = {}, {}
-  end
-  for _, m in ipairs(t.milestone_list) do
-    if not t.standing[m.tech] and tick >= m.minute * 3600 then
-      t.standing[m.tech] = stands(player, m.need)
-      log("[test] t=" .. tick .. " solver's " .. m.tech .. " minute " .. m.minute .. ": " .. t.standing[m.tech])
-    end
+    t.milestones = {}
   end
   if tick % 60 ~= 0 and not now then return end
-  for _, m in ipairs(t.milestone_list) do
-    if not t.milestones[m.tech] and player.force.technologies[m.tech].researched then
-      t.milestones[m.tech] = tick / 3600
+  for _, tech in ipairs(t.milestone_list) do
+    if not t.milestones[tech] and Milestone.get(tech):reached(player.force) then
+      t.milestones[tech] = tick / 3600
     end
   end
 end
 
--- "milestones: automation 15.3 [solver 10.6, then iron 12/17 ...], electric-mining-drill - [solver 16]":
--- the minute each was researched, "-" for one not reached.
+-- "milestones: automation 15.3, electric-mining-drill - [research 0/1 iron 12/17 ...]": the minute
+-- each was researched; for one not reached "-" and how far it is (Milestone:indicators).
 local function milestone_line(t)
+  local player = game.get_player(1)
   local parts = {}
-  for _, m in ipairs(t.milestone_list or {}) do
-    local at = t.milestones[m.tech]
-    local standing = t.standing[m.tech]
-    parts[#parts + 1] = m.tech .. " " .. (at and string.format("%.1f", at) or "-") ..
-      " [solver " .. m.minute .. (standing and (", then " .. standing) or "") .. "]"
+  for _, tech in ipairs(t.milestone_list or {}) do
+    local at = t.milestones[tech]
+    parts[#parts + 1] = tech .. " " .. (at and string.format("%.1f", at) or "-") ..
+      (at and "" or (" [" .. Milestone.get(tech):describe(player) .. "]"))
   end
   return "milestones: " .. table.concat(parts, ", ")
 end

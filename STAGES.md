@@ -5,9 +5,23 @@ hand. The plan is the solver's schedule for the blocks of Zaspar's 1:59 speedrun
 from the landing to the rocket. It is a model: not checked in the game, not proven
 optimal.
 
-- **Stage** (`R01`..): one row, in order of start time. The numbers stay as long as the
-  solution isn't recomputed. Consecutive builds of one block are one stage.
-- **Milestone**: the research that closes the stages above it.
+## Entities
+
+- **Stage** (`R01`..): a step of the speedrun route, an object of its own that the table
+  below shows one to a line, in order of start time. Its parts: what stands before it,
+  the action (its kind) and what stands after it. The numbers stay as long as the
+  solution isn't recomputed. Consecutive builds of one block are one stage. In the
+  mod a stage is to be a task of the goal machine: done when its result stands.
+  Not there yet.
+  - Kinds: `start` (the starting pair), `hand` (hand work), `build` (blocks built),
+    `research` (one research), `done` (a research finishing), and the bold
+    `milestone` (below).
+- **Milestone**: the research that closes the stages above it; the table marks it with a
+  bold stage of kind `milestone`. In the mod it is no task but a check: only reached
+  or not, with how far it is until it is (`controllers/milestone.lua`). No time is
+  kept for it.
+- **Block**: the solver's unit, machine counts and rates, not a layout (the
+  catalogue at the end). A stage builds blocks; the mod builds blueprints for them.
 - Time is minutes:seconds of game time in the plan. Rates are at full work, not what
   is actually produced.
 

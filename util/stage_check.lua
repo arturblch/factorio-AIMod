@@ -1,6 +1,7 @@
 require 'util/recipes'
 require 'controllers/production_blocks/library'
 require 'controllers/managers/resource_manager'
+require 'controllers/milestone'
 require 'controllers/tasks/build_order_task'
 
 --[[
@@ -37,7 +38,7 @@ for i, milestone in ipairs(StageCheck.MILESTONES) do
 end
 
 -- The keys of a milestone's `need`, in the order they are told.
-StageCheck.KEYS = {"iron", "copper", "coal", "stone", "furnaces", "labs", "red", "green", "power"};
+StageCheck.KEYS = Milestone.KEYS;
 local DRILLS = {["iron-ore"]="iron", ["copper-ore"]="copper", coal="coal", stone="stone"};
 local PACK_MACHINES = {["automation-science-pack"]="red", ["logistic-science-pack"]="green"};
 

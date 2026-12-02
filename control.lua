@@ -22,6 +22,7 @@ require 'controllers/managers/chest_resource_source'
 require 'controllers/managers/research_resource_source'
 require 'controllers/production_blocks/library'
 require 'controllers/managers/resource_manager'
+require 'controllers/milestone'
 require 'controllers/goalMachine'
 
 -- Every class whose instances end up in `storage` must be registered, otherwise

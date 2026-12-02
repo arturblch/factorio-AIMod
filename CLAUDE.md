@@ -9,8 +9,8 @@ AIMod is a Factorio mod (Lua, control stage only — there is no `data.lua`) who
 | Term | Meaning |
 |---|---|
 | **Scenario** | what a run is given and judged by: a goal, a time limit, the map seed |
-| **Milestone** | one technology that has to be researched. Reached or not — never summed or averaged |
-| **Stage** | a numbered row of the plan, `R01`..`R109` in `STAGES.md`: a build, hand work or research. The user refers to stages by number |
+| **Milestone** | one technology that has to be researched. Reached or not — never summed or averaged; no time kept for it yet. Until reached it shows how far it is (indicators). A check, not a task (`Milestone`, `controllers/milestone.lua`) |
+| **Stage** | a step of the speedrun route, an object of its own: what stands before, an action (build, hand work, research) and what stands after. Numbered `R01`..`R109` in `STAGES.md`, one table line each; the user refers to stages by number. To become a task of the goal machine |
 | **Task** | a unit of work the goal machine executes |
 | **Build order** | the sequence that leads through the milestones |
 | **Rule** | how the bot behaves meanwhile (carrying, refuelling, hand-crafting) |
@@ -18,7 +18,7 @@ AIMod is a Factorio mod (Lua, control stage only — there is no `data.lua`) who
 | **Production block** | a blueprint as the bot works with it: the layout, what it makes and takes, and once placed the buildings that stand (`ProductionBlock`, `controllers/production_blocks/`, `BuildProductionBlockTask`) |
 | **Block** | the solver's unit in its plan: machine counts and rates, not a layout |
 
-The code's "stage" (`blueprints/stages.lua`, `StageCheck.STAGES`) is the group of rows leading to one milestone: not what the user calls a stage.
+The code's "stage" (`blueprints/stages.lua`, `StageCheck.STAGES`) is the group of stages leading to one milestone: not what the user calls a stage.
 
 ## Target design (user, 2026-12-01)
 
@@ -26,6 +26,8 @@ What to build towards. The code does not do this yet: see "Not done yet".
 
 - **Scenario** (`tests/scenarios.lua`). One goal: a milestone, the rocket, or endless development. Its time limit belongs to the scenario. It fails if the goal isn't reached in time or the bot stalls. Run one seed first, to see that it doesn't hang; several seeds only where a case calls for it.
 - **Goal machine** works through goal-level tasks: raise production of an item to a rate, build a block of buildings for later production, start a research, connect blocks into a network, and so on. Walking, mining and crafting are how those get done.
+- **Milestones** are a list the player is to see (as a speedrun's splits, later in a GUI): each reached or not, and until it is, how far (research done, buildings standing against what the plan has by then). Reaching them comes first; how fast comes after, so no time is stored for a milestone.
+- **Stages** are tasks: a stage is done when its result stands, and pushes what it takes to get there (a production block built, a research started). A milestone is the check that closes a run of them.
 - **Build order** is one sequence, a chain of milestones and what leads to each. It holds no base upkeep ("top the furnaces up to 20 coal" doesn't belong there). The speedrun plan it follows is chosen by an argument, not by another order.
 - **Rules** decide behaviour: what to carry where and how, how often to refuel, what is still worth hand-crafting once it is automated. A rule knows when it switches on and what it hands over to: burner coal drills are serviced until electric drills stand, then the rule becomes "watch the power".
 
@@ -128,7 +130,8 @@ Code still to be brought in line with "Target design" (2026-12-02). Remove a lin
 2. Goal-level tasks: "build a production block" (`BuildProductionBlockTask`) and "start a research" (`ResearchTask`) exist; "raise production of an item to a rate" and "connect blocks into a network" do not (the latter needs belts between production blocks).
 3. The chain: `steel-processing` and `logistic-science-pack` have no blueprints in the order.
 4. Rules: the "watch the power" rule that follows the refuel rounds needs electric blueprints the mod doesn't have; no rule yet stops hand-crafting what is automated.
-5. Names: the code's "stage" (`blueprints/stages.lua`, `StageCheck`) should only mean a row of `STAGES.md`.
+5. Names: the code's "stage" (`blueprints/stages.lua`, `StageCheck`) should only mean a stage of `STAGES.md`.
+6. Stages as tasks: a `StageTask` per stage of `STAGES.md` (generated data, first for `automation`, R01–R26) in place of the build order's blueprint list; the upkeep rules then have to be asked by the goal machine, not by `BuildOrderTask`. The milestone list has no GUI yet.
 
 Open questions: whether hand-crafting should fail the gate too; defence outside `-Peaceful`; finding oil.
 
