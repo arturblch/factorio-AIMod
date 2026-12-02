@@ -17,7 +17,7 @@ require 'controllers/tasks/take_from_chest_task'
 require 'controllers/tasks/make_room_task'
 require 'controllers/tasks/research_trigger_task'
 require 'controllers/tasks/research_task'
-require 'controllers/tasks/build_order_task'
+require 'controllers/tasks/milestone_goal_task'
 require 'controllers/managers/chest_resource_source'
 require 'controllers/managers/research_resource_source'
 require 'controllers/blueprints/library'
@@ -57,7 +57,7 @@ local persistent_classes = {
   HandSmeltTask = HandSmeltTask,
   ResearchTriggerTask = ResearchTriggerTask,
   ResearchTask = ResearchTask,
-  BuildOrderTask = BuildOrderTask,
+  MilestoneGoalTask = MilestoneGoalTask,
   CollectBlueprintOutputTask = CollectBlueprintOutputTask,
   TakeFromChestTask = TakeFromChestTask,
   MakeRoomTask = MakeRoomTask,
@@ -84,7 +84,7 @@ function AIMod.init_storage()
 end
 
 function AIMod.default_goals()
-  return { BuildOrderTask:new{order=AIMod.DEFAULT_ORDER,
+  return { MilestoneGoalTask:new{order=AIMod.DEFAULT_ORDER,
     milestone=AIMod.DEFAULT_MILESTONE} };
 end
 

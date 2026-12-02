@@ -231,7 +231,7 @@ local function start(machine)
     script.finish_test(false)
     return false
   end
-  if not BuildOrderTask.ORDERS[plan] then
+  if not MilestoneGoalTask.ORDERS[plan] then
     log("[test] NO PLAN " .. plan)
     script.finish_test(false)
     return false
@@ -240,7 +240,7 @@ local function start(machine)
   t.name, t.scenario, t.plan = name, scenario, plan
   t.limit = scenario.minutes * 3600
   machine.goals = nil
-  machine:pushStart({ BuildOrderTask:new{ order = plan, milestone = last_milestone(scenario) } })
+  machine:pushStart({ MilestoneGoalTask:new{ order = plan, milestone = last_milestone(scenario) } })
   -- `off:<rule>+<rule>` (run-headless.ps1 -Off): rules left out (controllers/rules.lua)
   local off = {}
   for rule in ((args:match("off:([%w_+]+)") or ""):gmatch("[%w_]+")) do

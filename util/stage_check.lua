@@ -2,7 +2,7 @@ require 'util/recipes'
 require 'controllers/blueprints/library'
 require 'controllers/managers/resource_manager'
 require 'controllers/milestone'
-require 'controllers/tasks/build_order_task'
+require 'controllers/tasks/milestone_goal_task'
 
 --[[
   StageCheck: whether the mod has what a stage takes - the way to one of the
@@ -52,7 +52,7 @@ function StageCheck.counts(name, milestone)
   local function add(key, count)
     counts[key] = counts[key] + count;
   end
-  for i, blueprint_name in ipairs(BuildOrderTask.queue(name, milestone)) do
+  for i, blueprint_name in ipairs(MilestoneGoalTask.queue(name, milestone)) do
     local blueprint = BlueprintLibrary.get(blueprint_name);
     for j, building in ipairs(blueprint.buildings) do
       local prototype = prototypes.entity[building.type];
@@ -229,7 +229,7 @@ end
 local function capacities(report, name, milestone)
   local labs, lab_speed, supply, usage = 0, 0, 0, 0;
   local rates = {};
-  for i, blueprint_name in ipairs(BuildOrderTask.queue(name, milestone)) do
+  for i, blueprint_name in ipairs(MilestoneGoalTask.queue(name, milestone)) do
     local blueprint = BlueprintLibrary.get(blueprint_name);
     -- a science blueprint with one lab is built on a lab of ours when there is
     -- one (BuildBlueprintTask:findAtOurLab)

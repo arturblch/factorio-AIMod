@@ -13,33 +13,41 @@ require 'controllers/rules'
 require 'controllers/milestone'
 
 --[[
-  BuildOrderTask
-  The bot's goal: follow a build order (blueprints/orders.lua) up to a
-  milestone of the solver's and research what leads to it. Never done: the
-  blueprints need upkeep for as long as the game goes on. The upkeep and the
-  behaviour around it are the rules' (controllers/rules/); the order holds
-  only the chain. Each time it is on top it pushes one step:
-   - Upkeep first (the "upkeep" rules): burner blueprints stop within minutes
-     otherwise. Plates and stone wait in their blueprints until something takes
-     them.
-   - Then the next step of the order (BuildOrderTask.step, the "step" rules).
-     Once the order is through and the research done, only the upkeep is left.
+  MilestoneGoalTask: the bot's goal, to reach one milestone of the solver's
+  (controllers/milestone.lua). Never done while the game goes on: what it has
+  built needs upkeep.
+
+  Responsible for: the order of the work towards the milestone. It follows the
+  plan's chain of blueprints (blueprints/orders.lua) and researches what leads
+  to the milestone. Each time it is on top it pushes one step and nothing else:
+   - upkeep first (the "upkeep" rules: refuelling, emptying coal),
+   - else the next step (MilestoneGoalTask.step, the "step" rules: the next
+     research, the next blueprint to build, topping the science up),
+   - with the order through and the research done, only the upkeep is left.
+  Not its business: how a blueprint is placed (BuildBlueprintTask), how an item
+  is got (GatherResourceTask), how the bot behaves meanwhile (the rules).
+
+  Made by: AIMod.setup_bot (control.lua), for the game's default plan and
+  milestone; the scenario test (tests/scenario_test.lua) for the scenario's.
+  Makes, through the rules: BuildBlueprintTask, ResearchTask,
+  CollectBlueprintOutputTask, FuelBuildingTask, GatherResourceTask.
+
    - order: string; a plan, a key of blueprints/orders.lua
    - milestone: string; the technology to reach (default AIMod.DEFAULT_MILESTONE)
 ]]
-BuildOrderTask = Task:new()
+MilestoneGoalTask = Task:new()
 
-BuildOrderTask.ORDERS = require 'blueprints/orders';
+MilestoneGoalTask.ORDERS = require 'blueprints/orders';
 -- The technologies to research for an order that names none, prerequisites
--- first (BuildOrderTask.roadmap).
-BuildOrderTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-science-pack", "steel-processing"};
+-- first (MilestoneGoalTask.roadmap).
+MilestoneGoalTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-science-pack", "steel-processing"};
 
 -- The blueprints of plan `name` to build on the way to milestone `milestone`, in
 -- order: the sections of its chain up to that one, or all of them for a
 -- milestone past its end (the plan goes on, the mod's blueprints do not).
-function BuildOrderTask.queue(name, milestone)
+function MilestoneGoalTask.queue(name, milestone)
   local result = {};
-  for i, section in ipairs(BuildOrderTask.ORDERS[name]) do
+  for i, section in ipairs(MilestoneGoalTask.ORDERS[name]) do
     for j, blueprint in ipairs(section.build) do result[#result + 1] = blueprint; end
     if(section.milestone == milestone) then
       return result;
@@ -50,8 +58,8 @@ end
 
 -- The technologies to research to reach the solver's milestone `name`: those
 -- of every milestone up to it, in the plan's sequence (optional ones with
--- them); prerequisites come by themselves (BuildOrderTask.roadmap).
-function BuildOrderTask.research_until(name)
+-- them); prerequisites come by themselves (MilestoneGoalTask.roadmap).
+function MilestoneGoalTask.research_until(name)
   local result = {};
   for i, milestone in ipairs(Milestone.list()) do
     for j, tech in ipairs(milestone.research) do result[#result + 1] = tech; end
@@ -62,12 +70,12 @@ function BuildOrderTask.research_until(name)
   error("no milestone " .. tostring(name));
 end
 
-function BuildOrderTask:achieved (args)
+function MilestoneGoalTask:achieved (args)
   return false;
 end
 
-function BuildOrderTask:toString()
-  return "BuildOrderTask - " .. self.order;
+function MilestoneGoalTask:toString()
+  return "MilestoneGoalTask - " .. self.order;
 end
 
 local function blueprints(player)
@@ -82,7 +90,7 @@ local function blueprints(player)
 end
 
 -- The upkeep due now by the rules that are on, or nil.
-function BuildOrderTask.upkeep(player)
+function MilestoneGoalTask.upkeep(player)
   return Rules.run("upkeep", {player=player});
 end
 
@@ -115,7 +123,7 @@ end
 -- order, prerequisites first; researched ones and those that research
 -- triggers unlock (ResearchTriggerTask's) are left out, but their
 -- prerequisites come in.
-function BuildOrderTask.roadmap(force, goals)
+function MilestoneGoalTask.roadmap(force, goals)
   local order, seen = {}, {};
   local function visit(name)
     if(seen[name]) then return; end
@@ -138,9 +146,9 @@ end
 
 -- The first technology of the roadmap to `goals` (default RESEARCH) not given
 -- up on, and the one after it, or nil.
-function BuildOrderTask.next_research(player, goals)
+function MilestoneGoalTask.next_research(player, goals)
   local found = {};
-  for i, name in ipairs(BuildOrderTask.roadmap(player.force, goals or BuildOrderTask.RESEARCH)) do
+  for i, name in ipairs(MilestoneGoalTask.roadmap(player.force, goals or MilestoneGoalTask.RESEARCH)) do
     if(not given_up(player, "research " .. name)) then
       found[#found + 1] = name;
       if(#found == 2) then break; end
@@ -151,7 +159,7 @@ end
 
 -- The index in `order` of the first entry to start now: not in `taken`
 -- ({index = true}) and of a blueprint `usable(name)` allows. Nil when none is.
-function BuildOrderTask.next(order, taken, usable)
+function MilestoneGoalTask.next(order, taken, usable)
   for i, name in ipairs(order) do
     if(not taken[i] and usable(name)) then
       return i;
@@ -177,7 +185,7 @@ end
    - With nothing to build, the science machines are topped up before one of
      them runs low.
 ]]
-function BuildOrderTask.step(player, order, taken, goals)
+function MilestoneGoalTask.step(player, order, taken, goals)
   local powered, making = false, {};
   for i, blueprint in ipairs(blueprints(player)) do
     powered = powered or blueprint.power == true;
@@ -195,7 +203,7 @@ function BuildOrderTask.step(player, order, taken, goals)
   for i, name in ipairs(order) do
     left = left or (not taken[i] and not given_up(player, name));
   end
-  local research, after = BuildOrderTask.next_research(player, goals);
+  local research, after = MilestoneGoalTask.next_research(player, goals);
   if(not Rules.on(player, "research")) then
     research, after = nil, nil;
   end
@@ -205,7 +213,7 @@ function BuildOrderTask.step(player, order, taken, goals)
     for i, ingredient in ipairs(player.force.technologies[research].research_unit_ingredients) do
       takes[ingredient.name] = true;
     end
-    local coming = Rules.on(player, "research_after_blueprint") and BuildOrderTask.next(order, taken, function(name)
+    local coming = Rules.on(player, "research_after_blueprint") and MilestoneGoalTask.next(order, taken, function(name)
       for j, pack in ipairs(usable(name) and BlueprintLibrary.get(name).packs or {}) do
         if(takes[pack] and not making[pack]) then return true; end
       end
@@ -234,14 +242,14 @@ function BuildOrderTask.step(player, order, taken, goals)
   return nil;
 end
 
-function BuildOrderTask:tick (args)
+function MilestoneGoalTask:tick (args)
   local player = args.player;
-  local tasks = BuildOrderTask.upkeep(player);
+  local tasks = MilestoneGoalTask.upkeep(player);
   if(not tasks) then
     self.taken = self.taken or {};
     local milestone = self.milestone or AIMod.DEFAULT_MILESTONE;
-    tasks = BuildOrderTask.step(player, BuildOrderTask.queue(self.order, milestone), self.taken,
-      BuildOrderTask.research_until(milestone));
+    tasks = MilestoneGoalTask.step(player, MilestoneGoalTask.queue(self.order, milestone), self.taken,
+      MilestoneGoalTask.research_until(milestone));
     if(not tasks) then
       AIMod.goals_done(player);
       return;

@@ -26,7 +26,7 @@ require 'controllers/tasks/research_trigger_task'
   Done as soon as nothing is due: the labs hold (or will get) every pack the
   rest of the research takes, or the machines hold enough for now, or it is
   researched. So the bot goes on with other things while the labs and
-  machines work; whoever pushed it looks again later (BuildOrderTask).
+  machines work; whoever pushed it looks again later (MilestoneGoalTask).
   Prerequisites come first: trigger ones with ResearchTriggerTask, the
   others with a ResearchTask of their own.
    - tech: string; the technology
@@ -389,7 +389,7 @@ function ResearchTask:toString()
 end
 
 -- Gives up, and remembers it (storage.failed_goals, as "research <tech>") so
--- BuildOrderTask doesn't ask again every tick.
+-- MilestoneGoalTask doesn't ask again every tick.
 function ResearchTask:fail(player, reason)
   log("Can't research " .. self.tech .. ": " .. reason, "WARN");
   self.failed = true;

@@ -1,7 +1,7 @@
 require 'util'
 require 'util/inventories'
 require 'controllers/rules/rule'
--- (the tasks they hand out are loaded by BuildOrderTask: requiring them here would be circular)
+-- (the tasks they hand out are loaded by MilestoneGoalTask: requiring them here would be circular)
 
 --[[
   Refuel: once a burner is low, a round tops up every low one, the coal

@@ -29,7 +29,7 @@ T.describe("Stage check", function()
     for _, stage in ipairs(StageCheck.STAGES) do
       if stage.order then
         local found
-        for _, section in ipairs(BuildOrderTask.ORDERS[stage.order]) do
+        for _, section in ipairs(MilestoneGoalTask.ORDERS[stage.order]) do
           found = found or section.milestone == stage.name
         end
         T.truthy(found, stage.name)

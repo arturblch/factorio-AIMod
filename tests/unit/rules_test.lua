@@ -52,9 +52,9 @@ T.describe("Rules", function()
     end
     storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = blueprint })
     local player = Fakes.player{ surface = Lab.surface(), items = { coal = 5 } }
-    T.truthy(BuildOrderTask.upkeep(player), "a refuel round")
+    T.truthy(MilestoneGoalTask.upkeep(player), "a refuel round")
     Rules.switch_off(player, { "refuel" })
-    T.eq(BuildOrderTask.upkeep(player), nil, "none with the rule off")
+    T.eq(MilestoneGoalTask.upkeep(player), nil, "none with the rule off")
   end)
 
   T.it("smelt by hand only while the rule is on", function()

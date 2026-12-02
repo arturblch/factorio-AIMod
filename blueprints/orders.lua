@@ -6,7 +6,7 @@
   project) found for a speedrun replay's blocks (STAGES.md). The mod takes only
   the order, not the solver's times. A scenario or the game's default goal names
   the milestone to reach; the sections up to it are played
-  (BuildOrderTask.queue), and its research is BuildOrderTask.research_until.
+  (MilestoneGoalTask.queue), and its research is MilestoneGoalTask.research_until.
   The first blueprint is the one the starting drill and furnace make. Nothing
   here says how to keep the base running: that is the rules'.
 

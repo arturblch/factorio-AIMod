@@ -3,7 +3,7 @@
   controllers/rules.lua). A rule is a named decision of the bot, one file each:
 
    - name: what `-Off` of tools/run-headless.ps1 calls it
-   - kind: "upkeep" and "step" rules are asked by BuildOrderTask (`run(context)`
+   - kind: "upkeep" and "step" rules are asked by MilestoneGoalTask (`run(context)`
      gives tasks or nil); a "switch" rule is asked for where its behaviour
      lives (`where`)
    - does: what it does

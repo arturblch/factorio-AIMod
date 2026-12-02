@@ -9,7 +9,7 @@ BuildNext = Rule:new{name="build_next", kind="step",
   does="builds the first blueprint of the order not started whose buildings can be had"};
 
 function BuildNext:run(context)
-  local index = BuildOrderTask.next(context.order, context.taken, context.usable);
+  local index = MilestoneGoalTask.next(context.order, context.taken, context.usable);
   if(not index) then
     return nil;
   end

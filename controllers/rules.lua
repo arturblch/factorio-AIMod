@@ -9,7 +9,7 @@
   making room, retrying a building elsewhere) is not a rule.
 
   This file lists them: the "upkeep" and "step" rules are asked by
-  BuildOrderTask in the order of the list, the first tasks win.
+  MilestoneGoalTask in the order of the list, the first tasks win.
   A rule is on when it applies and is not in storage.rules_off[player.index].
 ]]
 require 'controllers/rules/rule'

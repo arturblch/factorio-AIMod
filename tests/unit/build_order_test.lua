@@ -7,16 +7,16 @@ T.describe("Build orders", function()
   local function any() return true end
 
   T.it("takes the first entry not started that may be built", function()
-    T.eq(BuildOrderTask.next(order, {}, any), 1, "the first")
-    T.eq(BuildOrderTask.next(order, { true }, any), 2, "the next")
-    T.eq(BuildOrderTask.next(order, {}, function(name) return name ~= "A" end), 2, "passing over one that waits")
-    T.eq(BuildOrderTask.next(order, { true, true, true }, any), nil, "all started")
+    T.eq(MilestoneGoalTask.next(order, {}, any), 1, "the first")
+    T.eq(MilestoneGoalTask.next(order, { true }, any), 2, "the next")
+    T.eq(MilestoneGoalTask.next(order, {}, function(name) return name ~= "A" end), 2, "passing over one that waits")
+    T.eq(MilestoneGoalTask.next(order, { true, true, true }, any), nil, "all started")
   end)
 
   T.it("names only blueprints of the library, and milestones of the solver's", function()
     local known = {}
     for _, milestone in ipairs(StageCheck.MILESTONES) do known[milestone.tech] = true end
-    for name, chain in pairs(BuildOrderTask.ORDERS) do
+    for name, chain in pairs(MilestoneGoalTask.ORDERS) do
       for i, section in ipairs(chain) do
         T.truthy(known[section.milestone], name .. ": milestone " .. section.milestone)
         for j, blueprint in ipairs(section.build) do
@@ -27,17 +27,17 @@ T.describe("Build orders", function()
   end)
 
   T.it("builds the sections of the chain up to the milestone, all of them past its end", function()
-    local first = BuildOrderTask.queue("replay", "automation")
-    local more = BuildOrderTask.queue("replay", "electric-mining-drill")
-    local all = BuildOrderTask.queue("replay", "oil-gathering")
+    local first = MilestoneGoalTask.queue("replay", "automation")
+    local more = MilestoneGoalTask.queue("replay", "electric-mining-drill")
+    local all = MilestoneGoalTask.queue("replay", "oil-gathering")
     T.eq(first[1], "BurnerToFurnace")
     T.eq(#more - #first, 3, "the red science machines")
-    T.same(BuildOrderTask.queue("replay", "rocket-silo"), all)
+    T.same(MilestoneGoalTask.queue("replay", "rocket-silo"), all)
     T.eq(all[#all], "ScienceStation")
   end)
 
   T.it("researches what leads to a milestone, the earlier ones first", function()
-    local research = BuildOrderTask.research_until("steel-processing")
+    local research = MilestoneGoalTask.research_until("steel-processing")
     T.eq(research[1], "steam-power")
     T.eq(research[#research], "steel-processing")
     T.eq(research[4], "automation")
@@ -66,8 +66,8 @@ T.describe("Coal and a full inventory", function()
   end
 
   T.it("is taken only while the free slots stay free", function()
-    T.eq(BuildOrderTask.upkeep(player(Pickup.FREE_SLOTS)), nil, "left in the blueprint")
-    local task = BuildOrderTask.upkeep(player(Pickup.FREE_SLOTS + 1))[1]
+    T.eq(MilestoneGoalTask.upkeep(player(Pickup.FREE_SLOTS)), nil, "left in the blueprint")
+    local task = MilestoneGoalTask.upkeep(player(Pickup.FREE_SLOTS + 1))[1]
     T.eq(task.qty, 95, "what the drill spares, into the one slot over")
     local all = CollectBlueprintOutputTask:new{ blueprint = blueprint, type = "coal", qty = 1000, all = true }
     local bot = player(Pickup.FREE_SLOTS + 1)
@@ -88,7 +88,7 @@ T.describe("Coal and a full inventory", function()
   end)
 end)
 
-T.describe("BuildOrderTask.step", function()
+T.describe("MilestoneGoalTask.step", function()
   local ORDER = { "BurnerToFurnace", "SteamPower", "IronColumn4", "RedScience", "CoalRing4" }
   local PACK = "automation-science-pack"
   local player, saved
@@ -123,7 +123,7 @@ T.describe("BuildOrderTask.step", function()
   end
 
   local function step(taken)
-    local tasks = BuildOrderTask.step(player, ORDER, taken)
+    local tasks = MilestoneGoalTask.step(player, ORDER, taken)
     local task = tasks and tasks[1]
     if not task then return tasks and "wait" or "through" end
     return (getmetatable(task) == BuildBlueprintTask and ("build " .. task.blueprint.name)) or
@@ -142,7 +142,7 @@ T.describe("BuildOrderTask.step", function()
     have("SteamPower", { power = true })
     Lab.entity("lab", { 3, 3 })
     local research = step({ true, true })
-    local without = BuildOrderTask.next_research(player)
+    local without = MilestoneGoalTask.next_research(player)
     restore()
     T.eq(without, "automation", "automation comes first")
     T.eq(research, "research automation", "no science blueprint can be built yet")
@@ -166,7 +166,7 @@ T.describe("BuildOrderTask.step", function()
   end)
 
   T.it("is through once everything is started and researched", function()
-    researched(BuildOrderTask.roadmap(game.forces.player, BuildOrderTask.RESEARCH))
+    researched(MilestoneGoalTask.roadmap(game.forces.player, MilestoneGoalTask.RESEARCH))
     local result = step({ true, true, true, true, true })
     restore()
     T.eq(result, "through")

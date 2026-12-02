@@ -391,12 +391,12 @@ T.describe("Keeping science machines supplied", function()
       { blueprint = { name = "RedScience", packs = { PACK } }, is_valid = function() return true end },
     }
     local order, research = { "IronColumn4" }, { TECH, AFTER }
-    local first = BuildOrderTask.step(player, order, {}, research)[1]
+    local first = MilestoneGoalTask.step(player, order, {}, research)[1]
     goals:pushSingle(first)
     tick(first); tick(first)
     local queue = {}
     for i, t in ipairs(force.research_queue) do queue[i] = t.name end
-    local next_step = BuildOrderTask.step(player, order, {}, research)[1]
+    local next_step = MilestoneGoalTask.step(player, order, {}, research)[1]
     restore()
     T.eq(first.tech, TECH, "the machines first")
     T.same(queue, { TECH, AFTER }, "both queued")
@@ -411,10 +411,10 @@ T.describe("Keeping science machines supplied", function()
     }
     hold(near, 7); hold(far, 12)
     local order, research = { "IronColumn4" }, { TECH }
-    local building = BuildOrderTask.step(player, order, {}, research)[1]
-    local idle = BuildOrderTask.step(player, order, { true }, research)[1]
+    local building = MilestoneGoalTask.step(player, order, {}, research)[1]
+    local idle = MilestoneGoalTask.step(player, order, { true }, research)[1]
     hold(near, 12)
-    local full = BuildOrderTask.step(player, order, { true }, research)
+    local full = MilestoneGoalTask.step(player, order, { true }, research)
     restore()
     T.eq(building.blueprint and building.blueprint.name, "IronColumn4", "the blueprint first")
     T.eq(idle.tech, TECH, "then the machine at 7")
