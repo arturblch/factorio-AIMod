@@ -12,6 +12,12 @@ local LOST_TICKS = 600; -- 10 s of walking without getting closer: lost
 -- a free spot (at most ESCAPE_TICKS) and asks again from there, once.
 local ESCAPE_DISTANCE = 1.5;
 local ESCAPE_TICKS = 60;
+-- Wedged (at the water's edge, say) with no spot around that the game calls
+-- free: it walks each of the 8 ways in turn, WIGGLE_TICKS each, until it has
+-- got WIGGLE_DISTANCE away.
+local WIGGLE_TICKS = 30;
+local WIGGLE_DISTANCE = 1;
+local WIGGLE = {"south", "west", "north", "east", "southwest", "northwest", "northeast", "southeast"};
 -- A route to an entity that only has to be within reach ends this much
 -- short of the reach around the spot next to it (that spot is up to ~3 tiles
 -- from the entity's centre).
@@ -221,13 +227,15 @@ end
 
 function MoveToPointTask:startEscape(player)
   local spot = self:escapeSpot(player);
-  if(not spot) then
-    return false;
-  end
+  local p = player.position;
   self.escaped = true;
+  if(not spot) then
+    self.wiggle = {from={x=p.x, y=p.y}, way=1, started=game.tick};
+    log(string.format("No route and no free spot around (%.1f, %.1f), trying every way out", p.x, p.y), "INFO");
+    return true;
+  end
   self.escape = spot;
   self.escape_until = game.tick + ESCAPE_TICKS;
-  local p = player.position;
   log(string.format("No route from (%.1f, %.1f), stepping to (%.1f, %.1f) to ask again", p.x, p.y, spot.x, spot.y), "INFO");
   return true;
 end
@@ -251,7 +259,7 @@ function MoveToPointTask:interrupt(args)
   Task.interrupt(self, args);
   self:destroyFeelers();
   self.path, self.path_requested, self.request_id, self.waypoint, self.following_done = nil, nil, nil, nil, nil;
-  self.escape, self.escape_until, self.escaped = nil, nil, nil;
+  self.escape, self.escape_until, self.escaped, self.wiggle = nil, nil, nil, nil;
   self.progress_position, self.progress_tick, self.best_distance, self.closer_tick = nil, nil, nil, nil;
   self.current_bearing = nil;
 end
@@ -319,8 +327,25 @@ function MoveToPointTask:clampBearing()
   self.current_bearing = self.current_bearing % 360;
 end
 
+function MoveToPointTask:tickWiggle(player)
+  local wiggle = self.wiggle;
+  local way = wiggle.way + math.floor((game.tick - wiggle.started) / WIGGLE_TICKS);
+  self.progress_tick = game.tick; -- trying the ways out isn't being stuck
+  if(util.distance(player.position, wiggle.from) >= WIGGLE_DISTANCE or way > #WIGGLE) then
+    self.wiggle = nil;
+    player.walking_state = {walking = false, direction = defines.direction.north};
+    self:requestPath(player);
+    return;
+  end
+  player.walking_state = {walking = true, direction = defines.direction[WIGGLE[way]]};
+end
+
 function MoveToPointTask:tick (args)
   local player = args.player;
+  if(self.wiggle) then
+    self:tickWiggle(player);
+    return;
+  end
   self:checkProgress(player);
   if(self.stuck) then
     return;
