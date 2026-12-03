@@ -13,8 +13,11 @@ local log = Logger.makeLogger("StageTask");
   its action is (Condition). Done once every
   blueprint of the stage is started, and the building tasks it pushed are
   through, or the blueprint was given up on, and its research is done: then
-  what the stage makes stands, as far as the mod can make it (`result`, told in
-  the log).
+  what the stage makes should stand, as far as the mod can make it. That is
+  checked then (StageTask:check): what stands against what should, and the
+  time against `expected_end`, told in the log. What is short because ore ran
+  out is repaired (the rebuild_depleted rule is asked to look now); what is
+  short for another reason is only told.
 
   Responsible for: the blueprints and research of its stage, nothing before or
   after it. As long as it is on top it asks what MilestoneGoalTask asks each
@@ -35,17 +38,20 @@ local log = Logger.makeLogger("StageTask");
      nil for a stage with no work of a known length. Not used yet
    - ahead: the names of the blueprints of the stages after it: a research
      waits for a science blueprint among them (MilestoneGoalTask.step)
-   - result: {key = count} the buildings that stand once it and the stages
-     before it are done (Milestone.counts)
+   - before: the names of the blueprints of it and the stages before it: what
+     should stand once it is through (StageTask:expected)
    - taken: {index = true} the blueprints started
 ]]
 StageTask = Task:new();
+-- asks the upkeep rules itself each time it is on top (Preempt, JamTimeout)
+StageTask.decides_upkeep = true;
 
 function StageTask:toString()
   return "StageTask - " .. (self.id or "own");
 end
 
-function StageTask:achieved (args)
+-- Whether every blueprint is started (or given up on) and the research done.
+function StageTask:through (args)
   if(self.finished) then
     return true;
   end
@@ -59,17 +65,66 @@ function StageTask:achieved (args)
   return MilestoneGoalTask.next_research(args.player, self.research or {}) == nil;
 end
 
--- The result as "iron 3/3 coal 4/4": what stands against what the stage and
--- the ones before it make.
+function StageTask:achieved (args)
+  if(not self:through(args)) then
+    return false;
+  end
+  if(not (self.checked or self.background)) then
+    self.checked = true;
+    self:check(args.player);
+  end
+  return true;
+end
+
+-- What should stand once the stage is through: the buildings of the blueprints
+-- of it and the stages before it, those given up on left out
+-- ({key = count}, Milestone.counts). A science blueprint with one lab may have
+-- been built on a lab of ours (BuildBlueprintTask:findAtOurLab): its lab is
+-- not counted, so that at least that many stand.
+function StageTask:expected(player)
+  local names, shared = {}, 0;
+  for i, name in ipairs(self.before or {}) do
+    if(not MilestoneGoalTask.given_up(player, name)) then
+      names[#names + 1] = name;
+      local blueprint = BlueprintLibrary.get(name);
+      local labs = 0;
+      for j, building in ipairs(blueprint.packs and blueprint.buildings or {}) do
+        if(prototypes.entity[building.type].type == "lab") then labs = labs + 1; end
+      end
+      if(labs == 1) then shared = shared + 1; end
+    end
+  end
+  local counts = Milestone.counts(names);
+  counts.labs = counts.labs - shared;
+  return counts;
+end
+
+-- The result as "iron 3/3 coal 4/4": what stands against what should.
 function StageTask:describe(player)
-  local standing = Milestone.standing(player);
+  local standing, expected = Milestone.standing(player), self:expected(player);
   local parts = {};
   for i, key in ipairs(Milestone.KEYS) do
-    if(self.result and self.result[key]) then
-      parts[#parts + 1] = key .. " " .. math.floor(standing[key]) .. "/" .. self.result[key];
+    if(expected[key] > 0) then
+      parts[#parts + 1] = key .. " " .. math.floor(standing[key]) .. "/" .. math.floor(expected[key]);
     end
   end
   return table.concat(parts, " ");
+end
+
+-- Checks the result of the stage, through now: logs what stands against what
+-- should and when it ended against `expected_end`, and has what ran out of
+-- ore looked for at once (rebuild_depleted). The parts that are short, as
+-- Condition.missing tells them ({} when none).
+function StageTask:check(player)
+  local lacking = Condition.missing(player, self:expected(player));
+  local minutes = function(tick) return string.format("%.1f", tick / 3600); end
+  log("Stage " .. (self.id or "own") .. " through at " .. minutes(game.tick) .. " min" ..
+    (self.expected_end and (", expected " .. minutes(self.expected_end)) or "") .. ": " .. self:describe(player) ..
+    (#lacking > 0 and (" - short: " .. table.concat(lacking, ", ")) or ""), #lacking > 0 and "WARN" or "INFO");
+  if(#lacking > 0 and not storage.ore_depleted) then
+    storage.ore_depleted = game.tick - RebuildDepleted.levels.settle;
+  end
+  return lacking;
 end
 
 -- Whether the stage can start: its needs hold. `through` is {stage id = true}.
@@ -111,6 +166,7 @@ function StageTask:tick (args)
   end
   if(#tasks == 0 and self.research and MilestoneGoalTask.research_fed(player, self.research)) then
     self.finished = true; -- the labs have their packs: MilestoneGoalTask keeps the research in the background
+    self.background = true; -- not through yet: nothing to check (it may run again if the labs want more)
     return;
   end
   if(#tasks > 0) then

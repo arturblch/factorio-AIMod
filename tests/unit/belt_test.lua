@@ -180,6 +180,7 @@ T.describe("ConnectPowerTask and the wire_poles rule", function()
     Lab.reset()
     storage.resource_managers[1] = ResourceManager:new()
     storage.power_failed = nil
+    storage.wire_poles_check = nil
   end)
 
   local function pole(x, y)
@@ -233,5 +234,13 @@ T.describe("ConnectPowerTask and the wire_poles rule", function()
     local tasks = WirePoles:run{ player = player }
     T.eq(getmetatable(tasks[1]), ConnectPowerTask)
     T.eq(Rules.get("wire_poles"), WirePoles)
+  end)
+
+  T.it("sees a new network the tick its pole stands, whatever the tick", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    pole(0.5, 0.5)
+    T.falsy(WirePoles.when(player), "one network")
+    pole(30.5, 0.5)
+    T.truthy(WirePoles.when(player), "a second one, seen at once: the number of poles changed")
   end)
 end)

@@ -15,6 +15,8 @@ end
 
 function GoalMachine:tick(arg)
   if(self.goals ~= nil) then
+    -- back on top after an interruption (Preempt): it may be interrupted again
+    self.goals.current.interrupted = nil;
     if(self.goals.current:achieved{player=arg.player, machine=self}) then
       self.goals = self.goals.next;
       -- arg.player.set_goal_description

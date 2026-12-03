@@ -38,13 +38,17 @@ require 'controllers/condition'
 
    - order: string; a plan, a key of blueprints/orders.lua
    - milestone: string; the technology to reach (default AIMod.DEFAULT_MILESTONE)
-   - state: {stage index = "running" | "background" | "done"}; a stage with no
-     entry has not started. A research stage is in the background once the
+   - state: {stage key = "running" | "background" | "done"}; a stage with no
+     entry has not started. Keyed by the stage (its id, or for one of the mod's
+     own its milestone and place in the section), not by its place in the
+     order, so a saved game still knows its stages once orders.lua changes. A research stage is in the background once the
      labs have all the packs and only the research is left: the next stage
      goes on meanwhile, and the stage is done when the research is. What is running is the StageTask on the stack; the rest of a
      stage's state (ready, waiting) is worked out from its needs, see board
 ]]
 MilestoneGoalTask = Task:new()
+-- asks the upkeep rules itself each time it is on top (Preempt, JamTimeout)
+MilestoneGoalTask.decides_upkeep = true;
 
 MilestoneGoalTask.ORDERS = require 'blueprints/orders';
 -- The technologies to research for an order that names none, prerequisites
@@ -54,12 +58,15 @@ MilestoneGoalTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-s
 -- The stages of plan `name` to carry out on the way to milestone `milestone`, in
 -- order: those of the sections of its chain up to that one, or all of them for a
 -- milestone past its end (the plan goes on, the mod's blueprints do not). Each
--- is {id=, build={blueprint names}, research={technologies} or nil, needs=, milestone=}.
+-- is {id=, key=, build={blueprint names}, research={technologies} or nil, needs=,
+-- milestone=}; `key` names it in MilestoneGoalTask.state: its id, or for one
+-- of the mod's own "<milestone>/<place in the section>".
 function MilestoneGoalTask.stages(name, milestone)
   local result = {};
   for i, section in ipairs(MilestoneGoalTask.ORDERS[name]) do
     for j, stage in ipairs(section.stages) do
-      result[#result + 1] = {id=stage.id, build=stage.build or {}, research=stage.research,
+      result[#result + 1] = {id=stage.id, key=stage.id or (section.milestone .. "/" .. j),
+        build=stage.build or {}, research=stage.research,
         needs=stage.needs,
         milestone=section.milestone};
     end
@@ -113,9 +120,12 @@ local function blueprints(player)
   return result;
 end
 
--- The upkeep due now by the rules that are on, or nil.
+-- The upkeep due now by the rules that are on, or nil. The tasks are marked
+-- `upkeep`: while one is on the stack, Preempt puts no other round above it.
 function MilestoneGoalTask.upkeep(player)
-  return Rules.run("upkeep", {player=player});
+  local tasks = Rules.run("upkeep", {player=player});
+  for i, task in ipairs(tasks or {}) do task.upkeep = true; end
+  return tasks;
 end
 
 -- Whether building a blueprint, or a research ("research <tech>"), was given up on.
@@ -288,8 +298,9 @@ function MilestoneGoalTask.work(player, order, taken, goals, ahead)
   return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead);
 end
 
--- The stage task for stage `index` of `stages`, with the result that stands once
--- it is done and what the stages after it build.
+-- The stage task for stage `index` of `stages`, with what it and the stages
+-- before it build (what should stand once it is through) and what the stages
+-- after it build.
 local function stage_task(stages, index)
   local before, ahead = {}, {};
   for i, stage in ipairs(stages) do
@@ -301,7 +312,7 @@ local function stage_task(stages, index)
   local stage = stages[index];
   return StageTask:new{id=stage.id, build=stage.build, research=stage.research,
     needs=stage.needs, ahead=ahead,
-    result=Milestone.counts(before)};
+    before=before};
 end
 
 --[[
@@ -314,11 +325,12 @@ function MilestoneGoalTask:board(player, stages, through)
   local done, running, background, ready, waiting = 0, {}, {}, {}, {};
   for i, stage in ipairs(stages) do
     local name = stage.id or "own";
-    if(self.state[i] == "done") then
+    local state = self.state[stage.key];
+    if(state == "done") then
       done = done + 1;
-    elseif(self.state[i] == "running") then
+    elseif(state == "running") then
       running[#running + 1] = name;
-    elseif(self.state[i] == "background") then
+    elseif(state == "background") then
       background[#background + 1] = name;
     else
       local lacking = Condition.missing(player, stage.needs or {}, through);
@@ -340,45 +352,57 @@ function MilestoneGoalTask:board(player, stages, through)
     list(ready) .. " | waiting " .. list(waiting);
 end
 
+-- `state` keyed by the stages' keys. A game saved before the state was keyed
+-- so holds it by the place of the stage in the order, taken as that of
+-- `stages` (right as long as orders.lua is the same).
+function MilestoneGoalTask.keyed(state, stages)
+  local result = {};
+  for key, value in pairs(state) do
+    if(type(key) == "number") then
+      if(stages[key]) then result[stages[key].key] = value; end
+    else
+      result[key] = value;
+    end
+  end
+  return result;
+end
+
 function MilestoneGoalTask:tick (args)
   local player = args.player;
   local milestone = self.milestone or AIMod.DEFAULT_MILESTONE;
   -- ticked again only once the stage task pushed last is through
   local stages = MilestoneGoalTask.stages(self.order, milestone);
-  self.state = self.state or {};
-  for i, state in pairs(self.state) do
-    local research = stages[i].research;
-    if(state == "running") then -- its stage task is through
-      self.state[i] = (research and MilestoneGoalTask.next_research(player, research)) and "background" or "done";
+  self.state = MilestoneGoalTask.keyed(self.state or {}, stages);
+  local state = self.state;
+  -- a stage of the order only: a key of a stage no longer in orders.lua is left be
+  for i, stage in ipairs(stages) do
+    local research = stage.research;
+    if(state[stage.key] == "running") then -- its stage task is through
+      state[stage.key] = (research and MilestoneGoalTask.next_research(player, research)) and "background" or "done";
     end
-  end
-  for i, state in pairs(self.state) do
-    local research = stages[i].research;
-    if(state == "background") then
+    if(state[stage.key] == "background") then
       if(not MilestoneGoalTask.next_research(player, research)) then
-        self.state[i] = "done";
+        state[stage.key] = "done";
       elseif(not MilestoneGoalTask.research_fed(player, research)) then
-        self.state[i] = nil; -- the labs want more packs: ready again
+        state[stage.key] = nil; -- the labs want more packs: ready again
       end
     end
   end
   -- the first stage not through whose needs hold, in the plan's order
   local through, waiting = {}, nil;
   for i, stage in ipairs(stages) do
-    if(self.state[i] == "done" and stage.id) then through[stage.id] = true; end
+    if(state[stage.key] == "done" and stage.id) then through[stage.id] = true; end
   end
   for i, stage in ipairs(stages) do
-    if(not self.state[i]) then
+    if(not state[stage.key]) then
       waiting = true;
       if(Condition.holds(player, stage.needs, through)) then
-        self.state[i] = "running";
+        state[stage.key] = "running";
         args.machine:pushSingle(stage_task(stages, i));
         return;
       end
     end
-  end
-  for i, state in pairs(self.state) do
-    waiting = waiting or state == "background";
+    waiting = waiting or state[stage.key] == "background";
   end
   if(waiting) then
     -- stages are left but none can start yet: the upkeep meanwhile

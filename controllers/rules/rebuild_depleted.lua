@@ -1,0 +1,47 @@
+require 'controllers/rules/rule'
+-- (RebuildBlueprintTask is loaded by control.lua: requiring it here would be circular)
+
+--[[
+  RebuildDepleted: a blueprint one of whose drills has no ore left in its
+  mining area stops counting as ours (Blueprint:isOperational: no refuelling,
+  no taking its output), and the stage that built it is short of its result.
+  It is taken down and built anew where the ore is (RebuildBlueprintTask).
+
+  Applies once ore ran out somewhere (the game's on_resource_depleted, which
+  only notes the tick in storage.ore_depleted) and `settle` ticks have passed,
+  so the drills see the tile gone; the note is cleared once no blueprint of
+  ours is out of ore.
+]]
+RebuildDepleted = Rule:new{name="rebuild_depleted", kind="upkeep",
+  does="moves a blueprint whose drill ran out of ore to where the ore is",
+  levels={settle=60}};
+
+function RebuildDepleted.when(player)
+  local at = storage.ore_depleted;
+  return at ~= nil and game.tick >= at + RebuildDepleted.levels.settle;
+end
+
+-- Whether a drill of the placed `blueprint` has no ore left to mine.
+function RebuildDepleted.depleted(surface, blueprint)
+  for i, building in ipairs(blueprint.buildings) do
+    local entity = blueprint:entity(i);
+    if(entity and entity.type == "mining-drill" and
+        surface.count_entities_filtered{area=entity.mining_area, type="resource", limit=1} == 0) then
+      return true;
+    end
+  end
+  return false;
+end
+
+function RebuildDepleted:run(context)
+  local player = context.player;
+  local manager = storage.resource_managers[player.index];
+  for i, source in ipairs(manager and manager.sources or {}) do
+    local blueprint = source.blueprint;
+    if(blueprint and blueprint:allPlaced() and RebuildDepleted.depleted(player.surface, blueprint)) then
+      return {RebuildBlueprintTask:new{blueprint=blueprint}};
+    end
+  end
+  storage.ore_depleted = nil;
+  return nil;
+end

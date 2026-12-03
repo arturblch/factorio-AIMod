@@ -21,6 +21,7 @@ require 'controllers/tasks/research_task'
 require 'controllers/tasks/stage_task'
 require 'controllers/tasks/lay_belt_task'
 require 'controllers/tasks/milestone_goal_task'
+require 'controllers/tasks/rebuild_blueprint_task'
 require 'controllers/managers/chest_resource_source'
 require 'controllers/managers/research_resource_source'
 require 'controllers/blueprints/library'
@@ -69,6 +70,7 @@ local persistent_classes = {
   CollectBlueprintOutputTask = CollectBlueprintOutputTask,
   TakeFromChestTask = TakeFromChestTask,
   MakeRoomTask = MakeRoomTask,
+  RebuildBlueprintTask = RebuildBlueprintTask,
 }
 for name, class in pairs(persistent_classes) do
   class.__index = class
@@ -122,6 +124,9 @@ end
 
 function AIMod.tick_bot(player, machine)
   if(not machine:achieved{ player=player }) then
+    -- the stack first: a stuck step dropped, an urgent upkeep put on top
+    JamTimeout.tick(player, machine);
+    Preempt.tick(player, machine);
     Pickup.tick(player);
     machine:tick{ player=player }
   end
@@ -133,6 +138,12 @@ script.on_configuration_changed(AIMod.init_storage)
 script.on_event(defines.events.on_player_created, function(event)
   AIMod.setup_bot(game.get_player(event.player_index));
 end);
+
+-- Ore ran out somewhere: the rebuild_depleted rule looks for drills of ours
+-- left without ore. Only noted here: the rule decides between the steps.
+script.on_event(defines.events.on_resource_depleted, function(event)
+  storage.ore_depleted = storage.ore_depleted or event.tick;
+end)
 
 -- Answers to MoveToPointTask's pathfinder requests; the task picks its own up.
 script.on_event(defines.events.on_script_path_request_finished, function(event)

@@ -36,6 +36,7 @@ require 'tests/unit/stage_task_test'
 require 'tests/unit/belt_test'
 require 'tests/unit/rules_test'
 require 'tests/unit/feed_assemblers_test'
+require 'tests/unit/stack_rules_test'
 
 -- shared state every test starts without
 T.global_before[#T.global_before + 1] = function()
@@ -49,6 +50,8 @@ T.global_before[#T.global_before + 1] = function()
   storage.hand_furnace_builds = nil
   storage.goals_done = {}
   storage.rules_off = nil
+  storage.ore_depleted = nil
+  storage.wire_poles_check = nil
 end
 
 -- the bot must not play while the tests poke at the game

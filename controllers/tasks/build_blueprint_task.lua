@@ -57,6 +57,16 @@ function BuildBlueprintTask:fail(player, message)
   self.failed = true;
 end
 
+-- Dropped by JamTimeout: the ghosts go. Not recorded as given up: a later
+-- entry of the order with this name is still built.
+function BuildBlueprintTask:abort(args)
+  Task.abort(self, args);
+  BlueprintPlan.clear(self.plan);
+  self.plan = nil;
+  log("Dropped " .. self.blueprint.name .. (self.location and (" at " .. self.location.x .. ", " .. self.location.y) or ""),
+    "WARN");
+end
+
 -- Called when the build tasks are done but a building is missing.
 function BuildBlueprintTask:retryElsewhere(player)
   local missing = {};

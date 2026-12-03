@@ -244,6 +244,18 @@ function MoveToPointTask:destroyFeelers()
   self.feelers = nil;
 end
 
+-- Interrupted (Task:interrupt): the walk starts over from wherever the
+-- character is when it is back on top: the route, the escape and the progress
+-- so far belong to the old position.
+function MoveToPointTask:interrupt(args)
+  Task.interrupt(self, args);
+  self:destroyFeelers();
+  self.path, self.path_requested, self.request_id, self.waypoint, self.following_done = nil, nil, nil, nil, nil;
+  self.escape, self.escape_until, self.escaped = nil, nil, nil;
+  self.progress_position, self.progress_tick, self.best_distance, self.closer_tick = nil, nil, nil, nil;
+  self.current_bearing = nil;
+end
+
 function MoveToPointTask:toString()
   return string.format("MoveToPointTask - (%.1f, %.1f)", self.x, self.y);
 end

@@ -21,3 +21,19 @@ end
 function Task:needs (args)
   return nil
 end
+
+-- The task is on top and something urgent is put above it (Preempt): it will
+-- be ticked again once that is done, from wherever the character is then.
+-- What the game keeps of the task meanwhile has to stop: a walking_state or
+-- mining_state set by script sticks until it is changed. A task that keeps
+-- more (a route to follow) forgets it here.
+function Task:interrupt (args)
+  args.player.walking_state = {walking = false, direction = defines.direction.north}
+  args.player.mining_state = {mining = false}
+end
+
+-- The task is taken off the stack without being done (JamTimeout): as an
+-- interruption, and a task that gives up on something says so here.
+function Task:abort (args)
+  self:interrupt(args)
+end

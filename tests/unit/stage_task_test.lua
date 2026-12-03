@@ -112,14 +112,39 @@ T.describe("The stage board", function()
   T.it("tells what is done, running, ready and waiting, with what is lacking", function()
     local player = Fakes.player{ surface = Lab.surface() }
     local stages = {
-      { id = "R01", build = { "BurnerToFurnace" } },
-      { id = "R03", build = { "CoalRing4" } },
-      { id = "R05", build = { "CoalRing4" } },
-      { id = "R25", build = {}, research = { "automation" }, needs = { labs = 1 } },
+      { id = "R01", key = "R01", build = { "BurnerToFurnace" } },
+      { id = "R03", key = "R03", build = { "CoalRing4" } },
+      { id = "R05", key = "R05", build = { "CoalRing4" } },
+      { id = "R25", key = "R25", build = {}, research = { "automation" }, needs = { labs = 1 } },
     }
-    local task = MilestoneGoalTask:new{ order = "replay", state = { "done", "running" } }
+    local task = MilestoneGoalTask:new{ order = "replay", state = { R01 = "done", R03 = "running" } }
     T.eq(task:board(player, stages, { R01 = true }),
       "done 1/4 | running R03 | background - | ready R05 | waiting R25 (labs 0/1)")
+  end)
+
+  T.it("names every stage of an order by a key of its own", function()
+    for name in pairs(MilestoneGoalTask.ORDERS) do
+      local seen = {}
+      for _, stage in ipairs(MilestoneGoalTask.stages(name, "rocket-silo")) do
+        T.falsy(seen[stage.key], name .. ": " .. tostring(stage.key) .. " twice")
+        seen[stage.key] = true
+        if stage.id then T.eq(stage.key, stage.id) end
+      end
+    end
+  end)
+
+  T.it("keeps a stage's state when a stage is put in before it", function()
+    local before = { { key = "R01" }, { key = "R03" } }
+    local after = { { key = "R01" }, { key = "R02" }, { key = "R03" } }
+    local state = MilestoneGoalTask.keyed({ R01 = "done", R03 = "running" }, before)
+    state = MilestoneGoalTask.keyed(state, after)
+    T.same(state, { R01 = "done", R03 = "running" })
+  end)
+
+  T.it("takes a state saved by the place of the stage as that of the order", function()
+    local stages = { { key = "R01" }, { key = "R03" } }
+    T.same(MilestoneGoalTask.keyed({ "done", "running", "done" }, stages), { R01 = "done", R03 = "running" },
+      "a place past the order's end is dropped")
   end)
 end)
 
