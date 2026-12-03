@@ -132,7 +132,7 @@ The route is Zaspar's 1:59 speedrun as its replay shows it: `STAGES.md` (2026-12
 
 **Research.** Packs of one research are counted by lab groups joined by inserters (`ResearchTask.grouped`): a unit needs every pack in one group.
 
-**Walking.** `MoveToPointTask`: feelers, then the game pathfinder (answers in `storage.path_results`), then `Unreachable`. With no route it steps to a free spot beside and asks again; with no such spot, or still no route from it (a cell in a drill column, entered past its pole), it walks each of the 8 ways until it has moved (`tickWiggle`) before giving up.
+**Walking.** `MoveToPointTask`: feelers, then the game pathfinder (answers in `storage.path_results`), then `Unreachable`. With no route it steps to a free spot beside and asks again; with no such spot, or still no route from it (a cell in a drill column, entered past its pole), it walks each of the 8 ways until it has moved (`tickWiggle`) before giving up. A `within_reach` walk (`next_to`) asks for a route radius of 6; when that finds none it asks again next to the entity. Found 2026-12-03 in a GUI game: radius 6 to an assembler behind a lake gave no route from anywhere (2.5 and 4 did), and the bot looped for good; replayed from its autosave with `factorio --benchmark` and a patched copy of the mod, 69 give-ups before, none after. Path requests probed several in one tick also answered "no route" together: probe one at a time.
 
 **Scripted control state sticks.** A `walking_state` or `mining_state` set by script persists until changed, so tasks reset it when they finish.
 

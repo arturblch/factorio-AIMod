@@ -84,6 +84,11 @@ T.describe("MoveToPointTask", function()
     mine:checkProgress(player)
     T.eq(surface.requests[1].radius, 6, "next to it: anywhere within reach")
     T.near(surface.requests[2].radius, 2.2, 0.05, "a plain reach move: next to it")
+    -- no route for the wide one: the same walk asks again, next to it
+    storage.path_results = { [7] = { try_again_later = false } }
+    near:followPath(player)
+    T.near(surface.requests[3].radius, 2.2, 0.05, "narrow")
+    T.falsy(near.stuck)
   end)
 
   T.it("asks the pathfinder when walking doesn't bring it closer", function()

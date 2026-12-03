@@ -147,8 +147,14 @@ function MoveToPointTask:requestPath(player)
     -- only reach is needed: a burner packed among the buildings of a column
     -- has no free tile within that radius on our side, and the bot stood on
     -- a smelting lane's belt asking for a route to it for the rest of the run
-    if(self.within_reach and player.reach_distance) then
-      radius = math.max(radius, player.reach_distance - WITHIN_REACH_MARGIN);
+    -- (not once such a request found no route: the pathfinder said so for a
+    -- radius of 6 from everywhere, with routes at 2.5 and 4 - the bot walked
+    -- to an assembler behind a lake for ever)
+    if(self.within_reach and player.reach_distance and not self.narrow) then
+      local wide = player.reach_distance - WITHIN_REACH_MARGIN;
+      if(wide > radius) then
+        radius, self.wide = wide, true;
+      end
     end
   end
   self.path_requested = true;
@@ -184,6 +190,9 @@ function MoveToPointTask:followPath(player)
       end
       self.waypoint = 1;
     elseif(result.try_again_later) then
+      self:requestPath(player);
+    elseif(self.wide and not self.narrow) then
+      self.narrow = true;
       self:requestPath(player);
     elseif(not self.escaped and self:startEscape(player)) then
       return true;
@@ -275,6 +284,7 @@ function MoveToPointTask:interrupt(args)
   self:destroyFeelers();
   self.path, self.path_requested, self.request_id, self.waypoint, self.following_done = nil, nil, nil, nil, nil;
   self.escape, self.escape_until, self.escaped, self.wiggle, self.wiggled = nil, nil, nil, nil, nil;
+  self.wide, self.narrow = nil, nil;
   self.progress_position, self.progress_tick, self.best_distance, self.closer_tick = nil, nil, nil, nil;
   self.current_bearing = nil;
 end
