@@ -25,6 +25,7 @@ require 'controllers/rules/research_topup'
 require 'controllers/rules/feed_assemblers'
 require 'controllers/rules/start_fuel'
 require 'controllers/rules/build_beside_own'
+require 'controllers/rules/reserve_ahead'
 require 'controllers/rules/pickup'
 require 'controllers/rules/wait_fetch'
 require 'controllers/rules/wait_mine'
@@ -41,7 +42,7 @@ Rules.LIST = {
   -- the step of the order, once no upkeep is due
   Research, ResearchAfterBlueprint, BuildNext, ResearchTopup, FeedAssemblers,
   -- building a blueprint
-  StartFuel, BuildBesideOwn,
+  StartFuel, BuildBesideOwn, ReserveAhead,
   -- getting items
   PickupRule, WaitFetch, WaitMine, HandSmelt, TakeAutomated,
   -- the stack: upkeep that can't wait, a step that is stuck

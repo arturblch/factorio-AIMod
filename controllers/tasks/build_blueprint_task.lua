@@ -251,6 +251,10 @@ function BuildBlueprintTask:canBuildAtPosition(player, position)
     elseif(water and not item.shore) then
       return false;
     end
+    -- (the shore held for a coming power blueprint: ReserveAhead)
+    if(ReserveAhead.covers(player, offsetPosition.x, offsetPosition.y, self.blueprint.name)) then
+      return false;
+    end
     for i, entity in pairs(player.surface.find_entities_filtered{position=offsetPosition, force=player.force}) do
       -- (a building of ours the blueprint takes over stands where its own would)
       if(entity.type ~= "character" and not (self.reusing and self.reusing[entity.unit_number])) then
@@ -488,6 +492,9 @@ function BuildBlueprintTask:footprintFree(player, building, at)
       if(not tile.valid or tile.prototype.name == impassibleTiles[1] or is_water(tile)) then
         return false;
       end
+      if(ReserveAhead.covers(player, x + 0.5, y + 0.5, self.blueprint.name)) then
+        return false;
+      end
       if(surface.count_entities_filtered{area={{x + 0.1, y + 0.1}, {x + 0.9, y + 0.9}}, type="cliff", limit=1} > 0) then
         return false;
       end
@@ -594,10 +601,16 @@ function BuildBlueprintTask:findLocation(player)
   local origin = self:searchOrigin(player);
   local anchor = BuildBlueprintTask.anchor(self.blueprint);
   if(self.blueprint.power) then
+    -- away from the shore the next power blueprints of the plan will take
+    if(ReserveAhead.wants(player, self)) then
+      return ReserveAhead.choose(player, self);
+    end
     for i, radius in ipairs(SEARCH_RADII) do
       for j, water in ipairs(shore_tiles(player.surface, origin, radius)) do
         local position = {x=water.x - anchor.x, y=water.y - anchor.y};
-        if(not self:isBadSpot(position) and self:canBuildAtPosition(player, position)) then
+        -- (`accept`: ReserveAhead's say, for as long as it picks the spot)
+        if(not self:isBadSpot(position) and self:canBuildAtPosition(player, position) and
+            (not self.accept or self.accept(position))) then
           return position;
         end
       end

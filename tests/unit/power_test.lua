@@ -81,6 +81,56 @@ T.describe("Building power by the water", function()
   end)
 end)
 
+T.describe("ReserveAhead", function()
+  local player
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.reserved = nil
+    local tiles = {}
+    for x = 10, 40 do
+      for y = -30, 30 do tiles[#tiles + 1] = { name = "water", position = { x, y } } end
+    end
+    Lab.surface().set_tiles(tiles)
+    player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 } }
+  end)
+
+  local function overlap(a, b)
+    return a.x0 <= b.x1 and b.x0 <= a.x1 and a.y0 <= b.y1 and b.y0 <= a.y1
+  end
+
+  T.it("knows the power blueprints of the plan that come after one", function()
+    T.same(ReserveAhead.coming(player, "SteamPower"), { "SteamPowerRow", "SteamPowerRow4" })
+  end)
+
+  T.it("holds the shore of the next two power blueprints, off the one it builds", function()
+    local blueprint = BlueprintLibrary.get("SteamPower"):instantiate()
+    local location = BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player)
+    T.truthy(location, "a spot")
+    local held = ReserveAhead.held(player)
+    T.same({ held[1] and held[1].name, held[2] and held[2].name }, { "SteamPowerRow", "SteamPowerRow4" }, "held")
+    local mine = ReserveAhead.box(blueprint, location)
+    T.falsy(overlap(mine, held[1]) or overlap(mine, held[2]) or overlap(held[1], held[2]), "apart")
+    T.truthy(ReserveAhead.covers(player, held[1].x0, held[1].y0, "GearAssembler"), "kept from others")
+    T.falsy(ReserveAhead.covers(player, held[1].x0, held[1].y0, "SteamPowerRow"), "not from its own")
+    T.truthy(BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPowerRow") }:canBuildAtPosition(player,
+      { x = held[1].x, y = held[1].y }), "the row fits where it is held")
+    storage.reserved = nil -- (would keep the next tests' blueprints off it)
+  end)
+
+  T.it("takes the nearest spot where the shore has room for what comes, and holds nothing with the rule off", function()
+    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPower") }
+    local first = task:findLocation(player)
+    T.eq(task.accept, nil, "no function left on the task")
+    storage.reserved = nil
+    Rules.switch_off(player, { "reserve_ahead" })
+    local plain = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPower") }:findLocation(player)
+    T.same(first, plain, "the nearest, as without the rule")
+    T.same(ReserveAhead.held(player), {}, "nothing held with the rule off")
+    Rules.switch_off(player, {})
+  end)
+end)
+
 T.describe("ResearchTask", function()
   local force, saved
   T.before_each(function()
