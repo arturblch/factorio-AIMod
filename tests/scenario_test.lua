@@ -6,7 +6,8 @@
 
   The mod's own handlers run unchanged; this file only wraps on_tick to play
   one scenario (tests/scenarios.lua): the bot follows its build order towards the
-  scenario's goal and the run ends when the goal is reached (passes), the time
+  scenario's goal and the run ends when the goal is reached (passes; with
+  `after:<minutes>` the bot plays on that long first, to see what follows), the time
   limit is up (fails, but for an endless scenario), or the bot stalls. It also
   fails if the bot gave up on something, the character died, or storage
   couldn't be saved.
@@ -239,6 +240,8 @@ local function start(machine)
   local t = storage.test
   t.name, t.scenario, t.plan = name, scenario, plan
   t.limit = scenario.minutes * 3600
+  -- `after:<minutes>` (run-headless.ps1 -After): how long to play on once the goal is reached
+  t.after = (tonumber(args:match("after:(%d+)")) or 0) * 3600
   machine.goals = nil
   machine:pushStart({ MilestoneGoalTask:new{ order = plan, milestone = last_milestone(scenario) } })
   -- `off:<rule>+<rule>` (run-headless.ps1 -Off): rules left out (controllers/rules.lua)
@@ -342,8 +345,12 @@ script.on_event(defines.events.on_tick, function(event)
   local now = progress()
   if now ~= t.progress then t.progress, t.progress_at = now, event.tick end
   local scenario = t.scenario
-  if goal_reached(scenario) then
-    conclude(player, machine, event.tick, nil)
+  if not t.reached_at and goal_reached(scenario) then t.reached_at = event.tick end
+  if t.reached_at then
+    -- passed: play on for the minutes of `after:<n>`, or until nothing more gets built
+    if event.tick - t.reached_at >= t.after or event.tick - t.progress_at >= SCENARIOS.stall_minutes * 3600 then
+      conclude(player, machine, event.tick, nil)
+    end
   elseif event.tick >= t.limit then
     conclude(player, machine, event.tick, (scenario.rocket or scenario.milestones) and "TIME LIMIT" or nil)
   elseif event.tick - (t.progress_at or 0) >= SCENARIOS.stall_minutes * 3600 then

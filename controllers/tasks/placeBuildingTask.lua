@@ -93,7 +93,9 @@ function PlaceBuildingTask:tick (args)
             position=self.position,
             direction=self.direction,
             force=player.force,
-            recipe=self.building and self.building.recipe or nil
+            recipe=self.building and self.building.recipe or nil,
+            -- an underground belt's entrance or exit
+            type=self.building and self.building.belt_end or nil
           };
           if(entity) then
             local bar = self.building and self.building.bar;

@@ -88,6 +88,13 @@ local BLUEPRINTS = {
   ["coal-mine-early"] = "0eNp90NtqwzAMBuBXMbp2Cjl1i+/7FKMMxxGdQJGD7W4Lwe8+km6h7HQlhOD7JS3Q8xWnQJLALMC2RwYDJxt4Vs5bViMJGmVFIaNLgZwaAjErkuSVVe4FY9LKqskzggZKOIK5UzWQ8xLBPC0Q6SKW1yCxI4KBL7MYSUguxUZD1kAy4DuYMp81oCRKhDdia+ZnuY49BjCl/p/SMPlIibysqat4aDXMW80aBgrobtPHrH/o1a6/eT+gFNu1f6P1oc2/MPXOxNEyF/uqnz/7ptX32lnDK4a4Tdtj1bVN1XTdsWweqpw/AKkclCA=",
   -- steam power in a row of four boilers and four engines (blueprints/src/steam-power-row4.json)
   ["steam-power-row4"] = "0eNqV0tFugyAUBuBXIecam2pRJ6+xy6VZ0J62J0EwgOuaxndf1HRrMofdJYH/4+eEG9S6x86RCSBvoFWNGiS8BlQt6+wFHXP2IpkyzB6P/mwdsq5vO86OtnestqTReUaGqfEgZ4r5KYvmRAaZNQxVcwYOFLAF+XAdB2qs8SDfbuDpZJQeGxjVIkiYkGRGYOBA5oCfINNhzwFNoEA4J6fF9d30bY0OZMrvwlwNOHTWUyBrRn0ktpucwxVkOQz8Vz5bzZex+G41LmJxsd4+Fs/54vj+HsFuky85xZNOGWfKJxkRZ16efVWcqb6Z+0dOxo+84GT3GW/ygcOBHDbztlhg0+1PvVZpnaDGJjhqks7q2Oy3yzXT9H9escJl/6z3yO05fKDz025eZFUuMlFVRSrKbBi+AGKpYho=",
+  -- an electric drill into a stone furnace, an inserter into a chest: small
+  -- enough for what a patch still has room for (blueprints/src/drill-furnace.json)
+  ["drill-furnace"] = "0eNp9kd1uwjAMRl8l8rWLRn/YyD1PMaEptB6zlDooCdtQlXefGgpDrOwqiuyc88UeYGePdPAsEfQA1uzIgoaNpTZ6blXn2VrFEp0yKkQnpN6PXkxLqIwolkA+kr90tB8UIiqjDs4SIHCkHvSNA4FbJwH06wCB92LsqBXTE2igyVr0LCz7IsshIbB09A16mXDmVU5VTKluusu0RSCJHJnOwnw5vcmx35EHvcT/xQgHFziyk9E2+hcNwimfCaFjT+25+jIGu6OXOB/wD7XMzDrNMKor4zLox6Ga+1BPM8D6CvxyriMp8sIeQ1eLZi5X8/u33lhbXOc3rf2OVk20aqRtET7Jh1xtVuW6qct6vV4t6+cypR8b8do1",
+  -- electric drills onto a column of underground belts and poles, two chests at its end; two links of
+  -- "Best Possible Early Game Miners" (factorioprints.com -L5LF1_hgqswJ7ZKsJyk), turned to 2.x
+  -- (blueprints/src/drill-column.json)
+  ["drill-column"] = "0eNqdldGOmzAQRX/FmmcTxQaT4Pd+RVVVBKapJTNGtuluFPHvFdntZtWYXdaPCOncC3PGvsLJTjh6QxH0FWx7Qgsavlnsojcd672xNjBH0bGWdc5OAzH3i03Uoz97N1HPTmhj4Cw+Odb9xhADayMzMTCkHjiYiAPodzkcTOcogP5+hWDO1NolmtoBQQO+JheDIUPn4lYAZg6GenwGLeYfHJCiiQZfELeHy0+ahhN60IL/Q73rWCwdgcPogonG0RL4DLrcKQ4X0Pudmjn0xmP38vbIIV7GBWJonCLM/CFHvuWEobW2eCs+OovrUWKn5gSt5B//gFVe+VA9Qa++Shev9Pp/epWgq6/S1RpdyAS+zhioWh+om+LKRA8ZQXWGOcc8cw5pc5pcc5ot5oh9rjpCbnFHiFx5HvlJe4TMmKoQOf6IMidKZhgkqszDp0w7JFSuREJtsihnh8Uhawj3LY6+pTA6Hz8LOm76hvvaGgroI/pHpFxFJuW/7+6Tcz1Scbs/P9ipY3p+cr+hW7XaLbk4Umwspz4rl3tTLgfUctv/QR9ur1UtG1XJqmlqUR3kPP8FSLzhLQ==",
 };
 
 return {
@@ -115,7 +122,11 @@ return {
     -- the early smelter on copper ore: the same blueprint as the iron one
     {name="CopperSmelterEarly", blueprint="iron-smelter-early", resource="copper-ore", product="copper-plate"},
     -- an electric drill on coal into a chest the bot empties
+    {name="IronDrillFurnace", blueprint="drill-furnace", resource="iron-ore", product="iron-plate"},
+    {name="CopperDrillFurnace", blueprint="drill-furnace", resource="copper-ore", product="copper-plate"},
     {name="CoalMineEarly", blueprint="coal-mine-early", resource="coal", product="coal"},
+    -- a column of electric drills on coal, built with those that have a place (at least min_drills)
+    {name="CoalColumn", blueprint="drill-column", resource="coal", product="coal", partial={min_drills=2}},
     {name="BeltAssembler", blueprint="belt-assembler", product="transport-belt"},
     {name="InserterAssembler", blueprint="inserter-assembler", product="inserter"},
     {name="CircuitAssembler", blueprint="circuit-assembler", product="electronic-circuit"},

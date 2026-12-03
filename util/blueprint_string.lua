@@ -215,6 +215,8 @@ end
      the bot fuels, generators and consumers on poles. It makes no items
      (`power = true`, no outputs). None for a blueprint without drills.
    - product: string; (optional) checked to be among the outputs
+   - partial: {min_drills=n}; (optional) the drills are built only where they
+     fit, the rest of the blueprint whole (BuildBlueprintTask)
   A blueprint with buildings that run on electricity and no generator of its
   own takes power from ours (`powered = true`): its poles must reach them.
   The science packs its labs get are `packs` (a list of names).
@@ -650,6 +652,7 @@ function BlueprintString.parse(spec)
     end
   end
   return {name=spec.name, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs,
+          partial=spec.partial,
           power=power or nil, powered=powered or nil, packs=#pack_list > 0 and pack_list or nil,
           label=blueprint.label}, nil, {errors=errors, warnings=warnings, flows=flows};
 end

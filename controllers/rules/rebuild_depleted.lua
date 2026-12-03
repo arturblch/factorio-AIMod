@@ -21,16 +21,23 @@ function RebuildDepleted.when(player)
   return at ~= nil and game.tick >= at + RebuildDepleted.levels.settle;
 end
 
--- Whether a drill of the placed `blueprint` has no ore left to mine.
+-- Whether a drill of the placed `blueprint` has no ore left to mine; of a
+-- partial one, whether none of its drills has (the rest work on).
 function RebuildDepleted.depleted(surface, blueprint)
+  local drills, spent = 0, 0;
   for i, building in ipairs(blueprint.buildings) do
     local entity = blueprint:entity(i);
-    if(entity and entity.type == "mining-drill" and
-        surface.count_entities_filtered{area=entity.mining_area, type="resource", limit=1} == 0) then
-      return true;
+    if(entity and entity.type == "mining-drill") then
+      drills = drills + 1;
+      if(surface.count_entities_filtered{area=entity.mining_area, type="resource", limit=1} == 0) then
+        spent = spent + 1;
+      end
     end
   end
-  return false;
+  if(blueprint.partial) then
+    return drills > 0 and spent == drills;
+  end
+  return spent > 0;
 end
 
 function RebuildDepleted:run(context)

@@ -20,7 +20,7 @@
   sequence (a stage's blueprints make the counts of the comment: the
   blueprints are bigger than the replay's waves) and as many red science
   machines, assemblers and boilers, electric drills one to a smelter or a coal chest in place of the
-  replay's fifteen. Left out, for want of blueprints: what needs belts between blueprints (from R40 on). The green science
+  replay's fifteen. Left out, for want of blueprints: what needs belts between blueprints, and most of R48's coal drills. The green science
   near the end is the mod's own, not the replay's.
 ]]
 return {
@@ -68,6 +68,13 @@ return {
     }},
     {milestone = "logistic-science-pack", stages = {
       {id = "R41", research = {"logistic-science-pack"}, needs = {labs = 1, stages = {"R22"}}},
+      {id = "R42", build = {"SteamPowerRow4"}},                                    -- boilers and engines 4 of the replay's 20 engines (R43 with it)
+      {id = "R44", build = {"IronDrillFurnace"}, needs = {researched = {"electric-mining-drill"}}},   -- one of its 30 drills, with a furnace (R45); on seed 4 a second may find no spot (see CLAUDE.md, base layout)
+      {id = "R46", build = {"GearAssembler", "GearAssembler"}},
+      {id = "R47", build = {"PipeAssembler", "PipeAssembler", "PipeAssembler"}},
+      -- a column of up to 7 of the replay's 38 coal drills, those the patch has room for
+      {id = "R48", build = {"CoalColumn"}, needs = {researched = {"electric-mining-drill", "logistics"}}},
+      {id = "R49", build = {"CopperDrillFurnace"}, needs = {researched = {"electric-mining-drill"}}},                          -- one of its 44 drills
     }},
     {milestone = "oil-gathering", stages = {
       {build = {"SteamPower", "GreenScience", "ScienceStation"}},                 -- the mod's own; the second steam plant carries the electric mine

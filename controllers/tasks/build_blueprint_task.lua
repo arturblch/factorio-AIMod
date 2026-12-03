@@ -8,6 +8,7 @@ require 'controllers/managers/research_resource_source'
 require 'controllers/tasks/research_trigger_task'
 require 'util/inventories'
 require 'util/recipes'
+require 'util/blueprint_string'
 require 'controllers/blueprints/library'
 require 'controllers/blueprints/plan'
 require 'controllers/rules'
@@ -19,6 +20,9 @@ require 'controllers/rules'
   couldn't be placed, the ones that were are picked up again and the blueprint
   is tried at another spot, MAX_ATTEMPTS times in all.
    - blueprint: Blueprint; the blueprint to build
+  A partial blueprint (blueprint.partial) is built whole but for its drills:
+  those with no place (no ore, other ore, something in the way) are left out
+  (self.skip, then building.skipped), and the spot is the one that takes most.
 ]]
 BuildBlueprintTask = Task:new()
 local log = Logger.makeLogger("BuildBlueprintTask");
@@ -76,7 +80,7 @@ function BuildBlueprintTask:retryElsewhere(player)
       -- not ours to pick up: it belongs to another blueprint
     elseif(entity and entity.valid) then
       player.mine_entity(entity, true); -- back into the inventory, fuel included
-    else
+    elseif(not building.skipped) then
       missing[#missing + 1] = building.type;
     end
   end
@@ -88,7 +92,7 @@ function BuildBlueprintTask:retryElsewhere(player)
   self.attempts = (self.attempts or 0) + 1;
   log(self.blueprint.name .. " at " .. self.location.x .. ", " .. self.location.y .. " is missing " ..
     table.concat(missing, ", ") .. " (attempt " .. self.attempts .. ")", "WARN");
-  self.location, self.built, self.source, self.goal_set, self.reuse = nil, nil, nil, false, nil;
+  self.location, self.built, self.source, self.goal_set, self.reuse, self.skip = nil, nil, nil, false, nil, nil;
   if(self.attempts >= MAX_ATTEMPTS) then
     self:fail(player, "could not build " .. self.blueprint.name .. " after " .. self.attempts .. " attempts");
   end
@@ -116,7 +120,7 @@ function BuildBlueprintTask:needs (args)
   end
   local counts = {};
   for i, building in pairs(self.blueprint.buildings) do
-    if(not (self.reuse and self.reuse[i])) then
+    if(not (self.reuse and self.reuse[i]) and not (self.skip and self.skip[i])) then
       counts[building.type] = (counts[building.type] or 0) + 1;
     end
   end
@@ -472,11 +476,120 @@ function BuildBlueprintTask:findPoweredLocation(player)
   return nil;
 end
 
+-- Whether the building at `at` (its center) can stand on every tile it covers:
+-- dry land with no cliff and nothing of ours, and, for a partial blueprint that
+-- runs on our power, no building of ours within LANE.
+function BuildBlueprintTask:footprintFree(player, building, at)
+  local area = BlueprintString.footprint(prototypes.entity[building.type], at, building.direction or defines.direction.north);
+  local surface = player.surface;
+  for x = area.x0, area.x1 do
+    for y = area.y0, area.y1 do
+      local tile = surface.get_tile(x, y);
+      if(not tile.valid or tile.prototype.name == impassibleTiles[1] or is_water(tile)) then
+        return false;
+      end
+      if(surface.count_entities_filtered{area={{x + 0.1, y + 0.1}, {x + 0.9, y + 0.9}}, type="cliff", limit=1} > 0) then
+        return false;
+      end
+    end
+  end
+  local margin = self.blueprint.powered and LANE or 0;
+  local around = {{area.x0 - margin + 0.1, area.y0 - margin + 0.1}, {area.x1 + margin + 0.9, area.y1 + margin + 0.9}};
+  for i, entity in pairs(surface.find_entities_filtered{area=around, force=player.force}) do
+    if(not (margin > 0 and WALKABLE[entity.type]) and entity.type ~= "character") then
+      return false;
+    end
+  end
+  return true;
+end
+
+-- For a partial blueprint with its geometry tile (0, 0) at `position`: the
+-- drills to leave out ({building index = true}) and how many stay, or nil when
+-- the rest of it doesn't fit or fewer than partial.min_drills would stay.
+function BuildBlueprintTask:partialFit(player, position)
+  local corner = {x=math.floor(position.x), y=math.floor(position.y)};
+  local drills = {};
+  for i, building in ipairs(self.blueprint.buildings) do
+    local at = {x=corner.x + building.position.x, y=corner.y + building.position.y};
+    if(prototypes.entity[building.type].type == "mining-drill") then
+      drills[#drills + 1] = {index=i, building=building, at=at};
+    elseif(not self:footprintFree(player, building, at)) then
+      return nil;
+    end
+  end
+  local skip, kept = {}, 0;
+  for i, drill in ipairs(drills) do
+    local expected = drill.building.resource or self.blueprint.resource;
+    local resources = resources_in_mining_area(player.surface, prototypes.entity[drill.building.type], drill.at);
+    local fits = #resources > 0;
+    for j, resource in ipairs(resources) do
+      fits = fits and resource.name == expected;
+    end
+    if(fits and self:footprintFree(player, drill.building, drill.at)) then
+      kept = kept + 1;
+    else
+      skip[drill.index] = true;
+    end
+  end
+  if(kept < math.max(self.blueprint.partial.min_drills or 1, 1)) then
+    return nil;
+  end
+  return skip, kept;
+end
+
+-- The spot for a partial blueprint: of those within the first search radius
+-- that has any, the one that takes the most drills, nearest the search origin
+-- among equals. Sets self.skip. A spot is tried for every ore tile as the
+-- center of every drill, so that it is found whichever drills are left out.
+function BuildBlueprintTask:findPartialLocation(player)
+  local origin = self:searchOrigin(player);
+  local drills = {};
+  for i, building in ipairs(self.blueprint.buildings) do
+    if(prototypes.entity[building.type].type == "mining-drill") then
+      drills[#drills + 1] = building;
+    end
+  end
+  local tried = {};
+  for i, radius in ipairs(SEARCH_RADII) do
+    local resources = player.surface.find_entities_filtered{position=origin, radius=radius, name=self.blueprint.resource};
+    table.sort(resources, function(a, b)
+      local da, db = util.distance(origin, a.position), util.distance(origin, b.position);
+      if(da ~= db) then return da < db; end
+      if(a.position.y ~= b.position.y) then return a.position.y < b.position.y; end
+      return a.position.x < b.position.x;
+    end);
+    local best, best_skip, most = nil, nil, 0;
+    for j, resource in ipairs(resources) do
+      for k, drill in ipairs(drills) do
+        local position = {x=math.floor(resource.position.x - drill.position.x) + 0.5,
+          y=math.floor(resource.position.y - drill.position.y) + 0.5};
+        local key = position.x .. "," .. position.y;
+        if(most < #drills and not tried[key] and not self:isBadSpot(position)) then
+          tried[key] = true;
+          local skip, kept = self:partialFit(player, position);
+          if(skip and kept > most) then
+            best, best_skip, most = position, skip, kept;
+          end
+        end
+      end
+    end
+    if(best) then
+      self.skip = best_skip;
+      log(self.blueprint.name .. ": room for " .. most .. " of " .. #drills .. " drills", "INFO");
+      return best;
+    end
+  end
+  return nil;
+end
+
 -- Center of the blueprint's geometry tile (0, 0), or nil: the spot nearest the
 -- search origin where it fits.
 function BuildBlueprintTask:findLocation(player)
   if(self.blueprint.powered and self.blueprint.resource == nil) then
     return self:findPoweredLocation(player);
+  end
+  if(self.blueprint.partial) then
+    return self:findPartialLocation(player);
   end
   local origin = self:searchOrigin(player);
   local anchor = BuildBlueprintTask.anchor(self.blueprint);
@@ -555,13 +668,14 @@ function BuildBlueprintTask:tick (args)
     end
     log("Building " .. self.blueprint.name .. " at " .. self.location.x .. ", " .. self.location.y, "INFO");
     -- show the player what is about to stand there
-    self.plan = BlueprintPlan.draw(self.blueprint, self.location, player.surface);
+    self.plan = BlueprintPlan.draw(self.blueprint, self.location, player.surface, nil, nil, self.skip);
   end
 
   -- get the buildings first, the spot is reserved in self.location
   local required_buildings = {};
   for i, building in pairs(self.blueprint.buildings) do
-    if(not (self.reuse and self.reuse[i])) then -- one of ours stands there already
+    -- (one of ours stands there already, or there is no place for it)
+    if(not (self.reuse and self.reuse[i]) and not (self.skip and self.skip[i])) then
       required_buildings[building.type] = (required_buildings[building.type] or 0) + 1;
     end
   end
@@ -608,7 +722,9 @@ function BuildBlueprintTask:tick (args)
   local tasks = {};
   for i, building in pairs(blueprint.buildings) do
     local reused = self.reuse and self.reuse[i];
-    if(reused and reused.valid) then
+    if(self.skip and self.skip[i]) then
+      building.skipped = true;
+    elseif(reused and reused.valid) then
       building.entity = reused; -- ours already (the power blueprint's lab)
     else
       local building_position = {x=corner.x + building.position.x, y=corner.y + building.position.y};

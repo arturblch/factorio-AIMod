@@ -21,6 +21,7 @@ for i, entry in ipairs(LIBRARY.entries) do
     blueprint=LIBRARY.blueprints[entry.blueprint] or entry.blueprint,
     resource=entry.resource,
     product=entry.product,
+    partial=entry.partial,
   };
   if(data and #check.errors == 0) then
     local blueprint = Blueprint:new(data);

@@ -8,6 +8,9 @@ require 'controllers/tasks/gatherResourcesTask'
   (blueprints/library.lua, util/blueprint_string.lua).
    - buildings[i].entity is set by PlaceBuildingTask once the building stands
    - inputs: {building=i, type="coal", slot="fuel"} - fuel the bot keeps topped up
+   - partial: {min_drills=n} or nil; buildings[i].skipped marks a drill of a
+       placed one that had no place to stand: it is not missing, and the spot
+       is kept (its position in the blueprint) to be filled later
    - outputs: {building=i, type="iron-plate", slot="output"|"fuel", keep=n}
        slot "output" (default) is the building's result inventory (a chest's
        own inventory); slot "fuel" takes surplus fuel, leaving `keep` behind
@@ -38,28 +41,36 @@ function Blueprint:entity(index)
   return nil;
 end
 
--- Every building of the blueprint stands.
+-- Every building of the blueprint stands, but for the skipped ones.
 function Blueprint:allPlaced()
   for i, building in ipairs(self.buildings) do
-    if(not self:entity(i)) then
+    if(not building.skipped and not self:entity(i)) then
       return false;
     end
   end
   return true;
 end
 
--- All buildings stand and none of them ran out of ore to mine.
+-- All buildings stand and none of them ran out of ore to mine; a partial one
+-- works on while any of its drills has ore.
 function Blueprint:isOperational()
+  local drills, spent = 0, 0;
   for i, building in ipairs(self.buildings) do
     local entity = self:entity(i);
-    if(not entity) then
+    if(not entity and not building.skipped) then
       return false;
     end
-    if(entity.status == defines.entity_status.no_minable_resources) then
-      return false;
+    if(entity and entity.type == "mining-drill") then
+      drills = drills + 1;
+    end
+    if(entity and entity.status == defines.entity_status.no_minable_resources) then
+      if(not self.partial) then
+        return false;
+      end
+      spent = spent + 1;
     end
   end
-  return true;
+  return spent == 0 or spent < drills;
 end
 
 local function output_inventory(entity, output)
@@ -196,7 +207,7 @@ function Blueprint:productionRate(product)
   local mined = {};
   for i, building in ipairs(self.buildings) do
     local rate, item = drill_rate(self, building);
-    if(item) then
+    if(item and not building.skipped) then
       mined[item] = (mined[item] or 0) + rate;
     end
   end

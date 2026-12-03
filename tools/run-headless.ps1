@@ -40,6 +40,9 @@ param(
   [switch]$Belt,
   # the scenario of tests/scenarios.lua to play: its goal and time limit
   [string]$Scenario,
+  # minutes of game time to play on after the scenario's goal is reached, to
+  # see the stages that follow it being built
+  [int]$After,
   # the speedrun plan whose build order (blueprints/orders.lua) the bot follows
   [string]$Plan,
   # comma separated, one run per seed (start with one: to see that the
@@ -171,6 +174,7 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   $flags = @()
   if ($Scenario) { $flags += "scenario:$Scenario" }
   if ($Plan) { $flags += "plan:$Plan" }
+  if ($After) { $flags += "after:$After" }
   if ($Peaceful) { $flags += "peaceful" }
   if ($Off) { $flags += "off:" + (($Off -split ',' | ForEach-Object { $_.Trim() }) -join '+') }
   $all += @("--test-arg", ($flags -join ","))
@@ -200,6 +204,7 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
 
 $mode = "scenario " + $(if ($Scenario) { $Scenario } else { "(default)" })
 if ($Plan) { $mode += " -Plan $Plan" }
+if ($After) { $mode += " -After $After" }
 if ($Peaceful) { $mode += " -Peaceful" }
 if ($Off) { $mode += " -Off $Off" }
 $ok = @($runs | Where-Object { $_.Result -eq "OK" })
