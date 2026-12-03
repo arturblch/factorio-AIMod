@@ -156,10 +156,45 @@ T.describe("Stage needs", function()
 
   T.it("a stage waits for its needs", function()
     local player = Fakes.player{ surface = Lab.surface() }
-    local stage = StageTask:new{ id = "R25", build = {}, needs = { labs = 1 } }
+    local stage = StageTask:new{ id = "R25", build = {}, conditions = { labs = 1 } }
     T.falsy(stage:ready(player, {}), "no lab")
     Lab.entity("lab", { 3, 3 })
     T.truthy(stage:ready(player, {}), "a lab stands")
+    -- what the stack wants is asked of every task on it, MakeRoomTask does
+    local machine = GoalMachine:new()
+    machine:pushSingle(stage)
+    T.same(machine:needs{ player = player, machine = machine }, {})
+  end)
+end)
+
+T.describe("A stage that fills", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.fill_full = nil
+    storage.failed_goals = nil
+  end)
+
+  T.it("builds its blueprints in turn, a power row first, until one finds no place", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local stage = StageTask:new{ id = "R44", build = {}, fill = { "IronDrills", "IronFurnaces" }, taken = {},
+      optional_from = 1 }
+    local function next_entry()
+      stage:extend(player)
+      stage.taken[#stage.build] = true
+      return stage.build[#stage.build]
+    end
+    T.eq(next_entry(), "SteamPowerRow4", "no engines stand")
+    for i = 1, 4 do Lab.entity("steam-engine", { 10 * i, 20 }) end
+    T.eq(next_entry(), "IronDrills")
+    T.eq(next_entry(), "IronFurnaces")
+    T.eq(next_entry(), "IronDrills")
+    T.falsy(stage:through{ player = player }, "more to come")
+    BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("IronDrills"), optional = true }:fail(player, "no place")
+    T.falsy(MilestoneGoalTask.given_up(player, "IronDrills"), "no failure")
+    stage:extend(player)
+    T.eq(#stage.build, 4, "nothing added")
+    T.truthy(stage:through{ player = player }, "through")
   end)
 end)
 

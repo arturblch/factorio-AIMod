@@ -30,6 +30,9 @@ require 'controllers/managers/chest_resource_source'
   (making room for that one's chest) never goes for a chest itself.
    - items: list of {name=, count=}; what has to fit all at once
    - item: string; shorthand for items = {{name=item, count=1}}
+   - slots: number; instead of items, ahead of need (the stash_surplus rule):
+     put away until this many slots are free, keeping of each item at least
+     what the rule carries; never drops anything
 ]]
 MakeRoomTask = Task:new()
 local log = Logger.makeLogger("MakeRoomTask");
@@ -49,13 +52,23 @@ function MakeRoomTask:achieved (args)
 end
 
 function MakeRoomTask:wanted()
+  if(self.slots) then
+    return {};
+  end
   return self.items or {{name=self.item, count=1}};
+end
+
+function MakeRoomTask:room(player)
+  if(self.slots) then
+    return player.get_main_inventory().count_empty_stacks() >= self.slots;
+  end
+  return Inventories.has_room_for_all(player, self:wanted());
 end
 
 function MakeRoomTask:toString()
   local names = {};
   for i, item in ipairs(self:wanted()) do names[i] = item.name end
-  return "MakeRoomTask - for " .. table.concat(names, ", ");
+  return "MakeRoomTask - for " .. (self.slots and (self.slots .. " free slots") or table.concat(names, ", "));
 end
 
 -- What it makes room for must not be put away by a MakeRoomTask above it.
@@ -84,6 +97,11 @@ function MakeRoomTask:keep(args)
   end
   for i, item in ipairs(self:wanted()) do
     keep[item.name] = math.huge;
+  end
+  if(self.slots) then
+    for i, item in ipairs(args.player.get_main_inventory().get_contents()) do
+      keep[item.name] = math.max(keep[item.name] or 0, StashSurplus.carried(item.name));
+    end
   end
   return keep;
 end
@@ -189,8 +207,10 @@ function MakeRoomTask:dropOnGround(player, surplus)
 end
 
 function MakeRoomTask:giveUp(player, message)
-  storage.room_failed_at = storage.room_failed_at or {};
-  storage.room_failed_at[player.index] = game.tick;
+  -- ahead of need it is the rule that waits, not the tasks that must have room
+  local key = self.slots and "stash_failed_at" or "room_failed_at";
+  storage[key] = storage[key] or {};
+  storage[key][player.index] = game.tick;
   log(message, "WARN");
   player.print("AIMod: " .. message);
   self.done = true;
@@ -255,7 +275,7 @@ function MakeRoomTask:tick (args)
       just_placed = true;
     end
   end
-  local room = Inventories.has_room_for_all(player, self:wanted());
+  local room = self:room(player);
   if(room and not just_placed) then
     self.done = true;
     return;
@@ -297,6 +317,10 @@ function MakeRoomTask:tick (args)
     if(self:getChest(args)) then
       return;
     end
+  end
+  if(self.slots) then
+    self:giveUp(player, "no chest to put the surplus into");
+    return;
   end
   self:dropOnGround(player, surplus);
   self.done = true;

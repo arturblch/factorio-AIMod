@@ -175,6 +175,29 @@ T.describe("Ore running out", function()
   end)
 end)
 
+T.describe("A stage that takes blueprints down", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+  end)
+
+  T.it("takes every one of that name down before it is through, building none anew", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local blueprint = drill_and_furnace()
+    local stage = StageTask:new{ id = "R48", build = {}, remove = { "BurnerToFurnace" }, taken = {} }
+    local machine = GoalMachine:new()
+    T.falsy(stage:through{ player = player }, "it still stands")
+    stage:tick{ player = player, machine = machine }
+    local task = machine.goals.current
+    T.eq(getmetatable(task), RebuildBlueprintTask)
+    T.eq(task.blueprint, blueprint)
+    T.truthy(task.for_good)
+    task:tick{ player = player, machine = machine }
+    T.truthy(task:achieved{}, "nothing left to do")
+    T.truthy(stage:through{ player = player }, "gone")
+  end)
+end)
+
 T.describe("A stage's result, checked once it is through", function()
   T.before_each(function()
     Lab.reset()

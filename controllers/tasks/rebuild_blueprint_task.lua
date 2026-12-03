@@ -13,8 +13,10 @@ local log = Logger.makeLogger("RebuildBlueprintTask");
   the stages built keeps producing.
 
   Responsible for: taking the old one down and handing the new one to
-  BuildBlueprintTask. Made by: the rebuild_depleted rule.
+  BuildBlueprintTask. Made by: the rebuild_depleted rule, and StageTask for
+  the blueprints its stage takes down.
    - blueprint: Blueprint; the placed blueprint to move
+   - for_good: boolean; (Optional) take it down only: nothing is built anew
 ]]
 RebuildBlueprintTask = Task:new()
 
@@ -53,7 +55,14 @@ function RebuildBlueprintTask:tick(args)
       break;
     end
   end
+  if(self.for_good) then
+    log("Took " .. self.blueprint.name .. " down", "INFO");
+    self.done = true;
+    return;
+  end
   log("Out of ore: took " .. self.blueprint.name .. " down, building it anew", "INFO");
   self.rebuilt = true;
-  args.machine:pushSingle(BuildBlueprintTask:new{blueprint=BlueprintLibrary.get(self.blueprint.name)});
+  args.machine:pushSingle(BuildBlueprintTask:new{blueprint=BlueprintLibrary.get(self.blueprint.name),
+    -- a drill column with no ore left to move to is no failure
+    optional=self.blueprint.partial and true or nil});
 end

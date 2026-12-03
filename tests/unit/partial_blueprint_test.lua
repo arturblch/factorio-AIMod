@@ -40,6 +40,18 @@ T.describe("A partial blueprint", function()
     T.truthy(kept >= 2 and kept < 7, "some of them: " .. kept)
   end)
 
+  T.it("puts no building on a belt of ours, which only a lane may hold", function()
+    player = Fakes.player{ surface = Lab.surface() }
+    local blueprint = column()
+    local drill = { type = "electric-mining-drill", position = { x = 0, y = 0 } }
+    local task = BuildBlueprintTask:new{ blueprint = blueprint }
+    T.truthy(task:footprintFree(player, drill, { x = 0.5, y = 0.5 }), "empty ground")
+    Lab.entity("transport-belt", { 2.5, 0.5 })
+    T.truthy(task:footprintFree(player, drill, { x = 0.5, y = 0.5 }), "beside it")
+    Lab.entity("transport-belt", { 1.5, 0.5 })
+    T.falsy(task:footprintFree(player, drill, { x = 0.5, y = 0.5 }), "under it")
+  end)
+
   T.it("gives no spot for fewer than min_drills", function()
     Lab.ore("coal", 0, 0)
     player = Fakes.player{ surface = Lab.surface() }

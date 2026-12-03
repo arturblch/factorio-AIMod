@@ -1,0 +1,172 @@
+{
+ "blueprint": {
+  "label": "Electric drills onto a column of underground belts, its end open for the line on",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "electric-mining-drill"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "underground-belt",
+    "position": {
+     "x": 3.5,
+     "y": 0.5
+    },
+    "direction": 8,
+    "type": "input"
+   },
+   {
+    "entity_number": 2,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 3.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 3,
+    "name": "electric-mining-drill",
+    "position": {
+     "x": 3.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 4,
+    "name": "electric-mining-drill",
+    "position": {
+     "x": 1.5,
+     "y": 6.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 5,
+    "name": "electric-mining-drill",
+    "position": {
+     "x": 5.5,
+     "y": 6.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 6,
+    "name": "underground-belt",
+    "position": {
+     "x": 3.5,
+     "y": 5.5
+    },
+    "direction": 8,
+    "type": "output"
+   },
+   {
+    "entity_number": 7,
+    "name": "underground-belt",
+    "position": {
+     "x": 3.5,
+     "y": 6.5
+    },
+    "direction": 8,
+    "type": "input"
+   },
+   {
+    "entity_number": 8,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 3.5,
+     "y": 7.5
+    }
+   },
+   {
+    "entity_number": 9,
+    "name": "electric-mining-drill",
+    "position": {
+     "x": 3.5,
+     "y": 9.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 10,
+    "name": "electric-mining-drill",
+    "position": {
+     "x": 1.5,
+     "y": 12.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 11,
+    "name": "electric-mining-drill",
+    "position": {
+     "x": 5.5,
+     "y": 12.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 12,
+    "name": "underground-belt",
+    "position": {
+     "x": 3.5,
+     "y": 11.5
+    },
+    "direction": 8,
+    "type": "output"
+   },
+   {
+    "entity_number": 13,
+    "name": "underground-belt",
+    "position": {
+     "x": 3.5,
+     "y": 12.5
+    },
+    "direction": 8,
+    "type": "input"
+   },
+   {
+    "entity_number": 14,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 3.5,
+     "y": 13.5
+    }
+   },
+   {
+    "entity_number": 15,
+    "name": "electric-mining-drill",
+    "position": {
+     "x": 3.5,
+     "y": 15.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 16,
+    "name": "underground-belt",
+    "position": {
+     "x": 3.5,
+     "y": 17.5
+    },
+    "direction": 8,
+    "type": "output"
+   },
+   {
+    "entity_number": 17,
+    "name": "transport-belt",
+    "position": {
+     "x": 3.5,
+     "y": 18.5
+    },
+    "direction": 8
+   }
+  ]
+ }
+}

@@ -95,6 +95,11 @@ local BLUEPRINTS = {
   -- "Best Possible Early Game Miners" (factorioprints.com -L5LF1_hgqswJ7ZKsJyk), turned to 2.x
   -- (blueprints/src/drill-column.json)
   ["drill-column"] = "0eNqdldGOmzAQRX/FmmcTxQaT4Pd+RVVVBKapJTNGtuluFPHvFdntZtWYXdaPCOncC3PGvsLJTjh6QxH0FWx7Qgsavlnsojcd672xNjBH0bGWdc5OAzH3i03Uoz97N1HPTmhj4Cw+Odb9xhADayMzMTCkHjiYiAPodzkcTOcogP5+hWDO1NolmtoBQQO+JheDIUPn4lYAZg6GenwGLeYfHJCiiQZfELeHy0+ahhN60IL/Q73rWCwdgcPogonG0RL4DLrcKQ4X0Pudmjn0xmP38vbIIV7GBWJonCLM/CFHvuWEobW2eCs+OovrUWKn5gSt5B//gFVe+VA9Qa++Shev9Pp/epWgq6/S1RpdyAS+zhioWh+om+LKRA8ZQXWGOcc8cw5pc5pcc5ot5oh9rjpCbnFHiFx5HvlJe4TMmKoQOf6IMidKZhgkqszDp0w7JFSuREJtsihnh8Uhawj3LY6+pTA6Hz8LOm76hvvaGgroI/pHpFxFJuW/7+6Tcz1Scbs/P9ipY3p+cr+hW7XaLbk4Umwspz4rl3tTLgfUctv/QR9ur1UtG1XJqmlqUR3kPP8FSLzhLQ==",
+  -- drill-column without its output: the belt's end is open, a line is laid from it to a furnace block
+  -- (blueprints/src/drill-column-ore.json)
+  ["drill-column-ore"] = "0eNqdlNFuozAQRX/Fmmcn6gAmwe/9ilVVEZhmRzJjZJtVo4h/r5J2u9UGdlM/WkjnXrjHnOHgJhoDSwJ7BtceyIGFR0ddCtypPrBzUXlJXrWq824aRPkXNUlP4Rj8JL06kEtRK05RkfTKjyTqxQeVfpJyLKS8gAZONID9EqeBOy8R7I8zRD5K6y4NpB0ILNBHgc3AwnLcXHvArIGlp1ewOD9pIEmcmN4R18PpWabhQAEs6t+oL1U3l6qgYfSRE3u5BL6CLbdGwwnsw9bMGnoO1L0/3WtIp/ECYRmnBLO+ySk+c+LQOrf5LD56R+tRuDXzAq3U//4Aq7zypvoCvfouHT/o9d/0aoFuvks3a3QsFvB1xqBmfVA/pZVFdxlBdYY5+zxzdsvmNLnmNPeYgw+56mBxjzuIufLc8hftwSJjVcQcf7DMiSoyDMIq8+dTLjuEJlciNHdZlHOHcZc1wp9bnEIrcfQh/S9of/sOTxp+UYjXk6mLxlRF1TQ1Vrtint8Ak1Nkuw==",
+  -- iron-smelter-early without its drill: the head of its belt takes the line (blueprints/src/furnace-block.json)
+  ["furnace-block"] = "0eNqd1dtq4zAQBuBXEXMtl1iWfHqO3i1lcZzpVqBIRlLaLcHvvsTZ3QYiUU0ujfE3//j34Qx7c8LFaxthPIOZ9mhghOcPNO/IQnQW2evJ22nGwFDHN/Qs6AMy98omy5xHtkcTOVvMFDEwbaNj8xuGGICDjniE8WYEBz07G2D8cYagf9nJXKba6Ygwwjat+jsNVg7aHvA3jPX6wgFt1FHj9dLt4POnPR336GGs+T8i+smGxflYXVIBh8UFHbWzlzEX6klx+ISxeVIrh4P2OF/P9iu/YwWZlSVsQ2ZVCSvJbFvCKjLblbAtT7d+p8rrjV0TRldqVHUe6WlB2pQxEIMkkXpHS9InkZoYJa18PfnaBvQR/T0gcq9SLVJkU0AqGvn1xH84d0Bbbd+de7a9YVOOKoi2y0WTKbEtECtBIrvCZavmm217QreqrIiB0G0ZKXbEblV6W1ETulUlRQhB6baMbKjd5raVhG67siIUodtCsiV222W27QjddkVF9JRuy8iB2m1m2+bm93CcjKnQ4By9nqvFGczXLDNc/RjXZjhB49pv0jWPcbl0ksb97yIXTz3obfleOLyjD9tp1YpBSSGHoa1lJ9b1D0gPx6g=",
 };
 
 return {
@@ -127,6 +132,12 @@ return {
     {name="CoalMineEarly", blueprint="coal-mine-early", resource="coal", product="coal"},
     -- a column of electric drills on coal, built with those that have a place (at least min_drills)
     {name="CoalColumn", blueprint="drill-column", resource="coal", product="coal", partial={min_drills=2}},
+    -- drills on the ore and furnaces off it, joined by the connect_belts rule: a belt's end sends an item
+    -- (`sends`), a belt's head takes it (`takes`)
+    {name="IronDrills", blueprint="drill-column-ore", resource="iron-ore", sends="iron-ore", partial={min_drills=2}},
+    {name="CopperDrills", blueprint="drill-column-ore", resource="copper-ore", sends="copper-ore", partial={min_drills=2}},
+    {name="IronFurnaces", blueprint="furnace-block", takes="iron-ore", product="iron-plate"},
+    {name="CopperFurnaces", blueprint="furnace-block", takes="copper-ore", product="copper-plate"},
     {name="BeltAssembler", blueprint="belt-assembler", product="transport-belt"},
     {name="InserterAssembler", blueprint="inserter-assembler", product="inserter"},
     {name="CircuitAssembler", blueprint="circuit-assembler", product="electronic-circuit"},

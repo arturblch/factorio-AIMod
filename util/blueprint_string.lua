@@ -217,6 +217,11 @@ end
    - product: string; (optional) checked to be among the outputs
    - partial: {min_drills=n}; (optional) the drills are built only where they
      fit, the rest of the blueprint whole (BuildBlueprintTask)
+   - sends: string; (optional) the item that leaves by the open end of its
+     belt, to be taken on by a line laid from there (data.port_out: the index
+     of that belt)
+   - takes: string; (optional) the item a line laid to the head of its belt
+     brings (data.port_in)
   A blueprint with buildings that run on electricity and no generator of its
   own takes power from ours (`powered = true`): its poles must reach them.
   The science packs its labs get are `packs` (a list of names).
@@ -365,6 +370,21 @@ function BlueprintString.parse(spec)
     end
   end
 
+  -- the ports: the belt that hands on to no belt, the belt no belt hands on to
+  local port_in, port_out;
+  local handed = {};
+  for i, part in ipairs(parts) do
+    for k, j in ipairs(part.next or {}) do handed[j] = true; end
+  end
+  for i, part in ipairs(parts) do
+    if(part.next) then
+      if(spec.sends and #part.next == 0) then port_out = i; end
+      if(spec.takes and not handed[i]) then port_in = port_in or i; end
+    end
+  end
+  if(spec.sends and not port_out) then errors[#errors + 1] = "no open end of a belt to send " .. spec.sends .. " from"; end
+  if(spec.takes and not port_in) then errors[#errors + 1] = "no head of a belt to take " .. spec.takes .. " at"; end
+
   -- follow the items until nothing changes
   local carries = {};  -- belt index -> {item = true}
   local receives = {}; -- building index -> {item = true}
@@ -463,6 +483,9 @@ function BlueprintString.parse(spec)
       add(receives, i, stocked[i]);
     end
   end
+  if(port_in) then
+    carries[port_in] = {[spec.takes] = true};
+  end
   local changed, rounds = true, 0;
   while(changed and rounds < 100) do
     changed, rounds = false, rounds + 1;
@@ -532,7 +555,7 @@ function BlueprintString.parse(spec)
     if(part.next) then
       if(not carries[i]) then
         warnings[#warnings + 1] = label(i) .. " carries nothing";
-      elseif(#part.next == 0) then
+      elseif(#part.next == 0 and i ~= port_out) then
         local someone = false;
         -- an inserter anywhere along the way takes from this line?
         for j, other in ipairs(parts) do
@@ -639,7 +662,7 @@ function BlueprintString.parse(spec)
     end
   end
   -- a lab with no machine making its packs is fed them by hand (the bot carries them)
-  if(not power and #outputs == 0 and #pack_list == 0 and not kinds["lab"]) then
+  if(not power and not spec.sends and #outputs == 0 and #pack_list == 0 and not kinds["lab"]) then
     errors[#errors + 1] = "nothing ends where the bot can take it (a furnace's result, a chest) or in a lab";
   end
   if(spec.product) then
@@ -653,6 +676,7 @@ function BlueprintString.parse(spec)
   end
   return {name=spec.name, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs,
           partial=spec.partial,
+          sends=spec.sends, takes=spec.takes, port_in=port_in, port_out=port_out,
           power=power or nil, powered=powered or nil, packs=#pack_list > 0 and pack_list or nil,
           label=blueprint.label}, nil, {errors=errors, warnings=warnings, flows=flows};
 end

@@ -12,8 +12,10 @@
 ]]
 BeltPath = {};
 
-local MAX_VISITED = 6000; -- tiles looked at before giving up
-local MARGIN = 12;        -- how far beyond the two ends the line may go
+-- How far beyond the two ends the line may go, and the tiles looked at before
+-- giving up: first near, then, with no way there (a long way round the rows of
+-- buildings between a drill column and its furnaces), wide.
+local SEARCHES = {{margin=12, visited=6000}, {margin=48, visited=40000}};
 
 local function directions()
   return {
@@ -50,18 +52,11 @@ local function passable(surface, tile, force)
   return true;
 end
 
---[[
-  The belts from tile `start` to tile `goal` ({x=, y=} corners), both included:
-  {{position={x=, y=} (centre), direction=}, ...}, each facing the next, the last
-  one as the one before it. Nil when there is no way. `force` is the force the
-  belts will be of (default "player").
-]]
-function BeltPath.find(surface, start, goal, force)
-  force = force or "player";
-  local x0 = math.min(start.x, goal.x) - MARGIN;
-  local x1 = math.max(start.x, goal.x) + MARGIN;
-  local y0 = math.min(start.y, goal.y) - MARGIN;
-  local y1 = math.max(start.y, goal.y) + MARGIN;
+local function search(surface, start, goal, force, limits)
+  local x0 = math.min(start.x, goal.x) - limits.margin;
+  local x1 = math.max(start.x, goal.x) + limits.margin;
+  local y0 = math.min(start.y, goal.y) - limits.margin;
+  local y1 = math.max(start.y, goal.y) + limits.margin;
   local function key(tile) return tile.x .. "," .. tile.y; end
   if(not passable(surface, start, force) or not passable(surface, goal, force)) then
     return nil;
@@ -70,7 +65,7 @@ function BeltPath.find(surface, start, goal, force)
   local queue, head, visited = {start}, 1, 0;
   local dirs = directions();
   local found = false;
-  while(head <= #queue and not found and visited < MAX_VISITED) do
+  while(head <= #queue and not found and visited < limits.visited) do
     local tile = queue[head];
     head = head + 1;
     visited = visited + 1;
@@ -104,6 +99,20 @@ function BeltPath.find(surface, start, goal, force)
   end
   local last_direction = #path > 0 and path[#path].direction or defines.direction.east;
   path[#path + 1] = {position={x=goal.x + 0.5, y=goal.y + 0.5}, direction=last_direction};
+  return path;
+end
+
+--[[
+  The belts from tile `start` to tile `goal` ({x=, y=} corners), both included:
+  {{position={x=, y=} (centre), direction=}, ...}, each facing the next, the last
+  one as the one before it. Nil when there is no way. `force` is the force the
+  belts will be of (default "player").
+]]
+function BeltPath.find(surface, start, goal, force)
+  local path;
+  for i, limits in ipairs(SEARCHES) do
+    path = path or search(surface, start, goal, force or "player", limits);
+  end
   return path;
 end
 

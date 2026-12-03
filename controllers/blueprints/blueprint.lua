@@ -212,6 +212,9 @@ function Blueprint:productionRate(product)
     end
   end
 
+  if(self.takes) then
+    mined[self.takes] = mined[self.takes] or 0; -- what its line brings
+  end
   local inputs = {};
   for item in pairs(mined) do
     inputs[#inputs + 1] = item;
@@ -252,6 +255,9 @@ function Blueprint:productionRate(product)
     end
   end
   if(capacity > 0) then
+    if(self.takes) then
+      return capacity; -- what its line brings is the sender's
+    end
     return math.min(capacity, feed);
   end
   if(fuel_output) then

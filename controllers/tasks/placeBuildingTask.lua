@@ -13,6 +13,9 @@ require 'controllers/tasks/moveToPointTask'
                       the placed entity with
    - position: {x=number,y=number}; the location to build the building
    - direction: defines.direction; The orientation for the building
+   - outside: {x0=, y0=, x1=, y1=}; (Optional) build from outside this area,
+                      left or right of it: the drills of a column close cells
+                      between them, and the character in one stays there
 ]]--
 PlaceBuildingTask = Task:new()
 local log = Logger.makeLogger("PlaceBuildingTask");
@@ -33,6 +36,54 @@ function PlaceBuildingTask:needs (args)
   return {[self.type] = 1};
 end
 
+-- Whether position `p` is in the area `outside` keeps the character out of.
+local function inside(outside, p)
+  return outside ~= nil and p.x > outside.x0 - 0.3 and p.x < outside.x1 + 0.3 and
+    p.y > outside.y0 - 0.3 and p.y < outside.y1 + 0.3;
+end
+
+-- Where to stand to build at `position` from beside `outside`: the side
+-- nearer to it first (the other is out of reach of the far drills), the other
+-- on every second walk. The walk there ends within SIDE_ACCURACY, so outside
+-- the area and, from the nearer side, within reach.
+local SIDE_ACCURACY = 0.5;
+function PlaceBuildingTask.sideSpot(position, outside, attempt)
+  local left, right = {x=outside.x0 - 1, y=position.y}, {x=outside.x1 + 1, y=position.y};
+  local near_left = position.x <= (outside.x0 + outside.x1) / 2;
+  if(near_left == (attempt % 2 == 1)) then
+    return left;
+  end
+  return right;
+end
+
+--[[
+  Where to stand to build at `position` on the `attempt`th walk there: just
+  above the building, else below, left, right - whichever side is land (an
+  offshore pump has water on one side) - and on later walks the next of
+  those, then a little further out: among packed buildings one side can have
+  no way to it. 2 tiles of clearance because MoveToPointTask stops anywhere
+  within ~1.4 tiles of its target.
+]]
+function PlaceBuildingTask.standSpot(surface, position, box, attempt)
+  local spots = {};
+  for i, out in ipairs({2, 3.5}) do
+    for j, side in ipairs({
+      {x=position.x, y=position.y + box.left_top.y - out},
+      {x=position.x, y=position.y + box.right_bottom.y + out},
+      {x=position.x + box.left_top.x - out, y=position.y},
+      {x=position.x + box.right_bottom.x + out, y=position.y},
+    }) do
+      if(not surface.get_tile(side.x, side.y).collides_with("water_tile")) then
+        spots[#spots + 1] = side;
+      end
+    end
+  end
+  if(#spots == 0) then
+    return {x=position.x, y=position.y + box.left_top.y - 2};
+  end
+  return spots[(attempt - 1) % #spots + 1];
+end
+
 function PlaceBuildingTask:tick (args)
   local player = args.player;
   local prototype = prototypes.entity[self.type];
@@ -43,31 +94,16 @@ function PlaceBuildingTask:tick (args)
   local standing_on_spot =
     p.x > self.position.x + box.left_top.x - margin and p.x < self.position.x + box.right_bottom.x + margin and
     p.y > self.position.y + box.left_top.y - margin and p.y < self.position.y + box.right_bottom.y + margin;
-  if(standing_on_spot or util.distance(p, self.position) > player_build_distance) then
+  if(standing_on_spot or inside(self.outside, p) or util.distance(p, self.position) > player_build_distance) then
     self.walk_attempts = (self.walk_attempts or 0) + 1;
     if(self.walk_attempts > MAX_WALK_ATTEMPTS) then
       log("Can't get to " .. self.position.x .. ", " .. self.position.y .. " to place " .. self.type .. ", giving up", "WARN");
       self.failed = true;
       return;
     end
-    -- stand just above the building (else below, left, right: whichever side
-    -- is land - an offshore pump has water on one side); 2 tiles of
-    -- clearance because MoveToPointTask stops anywhere within ~1.4 tiles of
-    -- its target
-    local sides = {
-      {x=self.position.x, y=self.position.y + box.left_top.y - 2},
-      {x=self.position.x, y=self.position.y + box.right_bottom.y + 2},
-      {x=self.position.x + box.left_top.x - 2, y=self.position.y},
-      {x=self.position.x + box.right_bottom.x + 2, y=self.position.y},
-    };
-    local stand = sides[1];
-    for i, side in ipairs(sides) do
-      if(not player.surface.get_tile(side.x, side.y).collides_with("water_tile")) then
-        stand = side;
-        break;
-      end
-    end
-    args.machine:pushSingle(MoveToPointTask:new{x=stand.x, y=stand.y})
+    local stand = self.outside and PlaceBuildingTask.sideSpot(self.position, self.outside, self.walk_attempts)
+      or PlaceBuildingTask.standSpot(player.surface, self.position, box, self.walk_attempts);
+    args.machine:pushSingle(MoveToPointTask:new{x=stand.x, y=stand.y, accuracy=self.outside and SIDE_ACCURACY or nil})
   else
     if(Inventories.total_craftable_count(player, self.type) == 0) then
       if(Inventories.count_with_queue(player, self.type) > 0) then
@@ -81,6 +117,21 @@ function PlaceBuildingTask:tick (args)
       log("No " .. self.type .. " in the inventory to place, giving up", "WARN");
       self.failed = true;
       return;
+    end
+    -- items lying there (coal spilled when a coal ring was taken down) block
+    -- the placing: pick them up first, as a player does
+    for i, item in pairs(player.surface.find_entities_filtered{type="item-entity", area={
+        {self.position.x + box.left_top.x, self.position.y + box.left_top.y},
+        {self.position.x + box.right_bottom.x, self.position.y + box.right_bottom.y}}}) do
+      local name = item.stack.name;
+      if(not player.mine_entity(item)) then
+        if(not self.made_room) then
+          self.made_room = true;
+          args.machine:pushSingle(MakeRoomTask:new{item=name});
+          return;
+        end
+        break; -- no room even so: the spot stays blocked
+      end
     end
     if(player.surface.can_place_entity{name=self.type, position=self.position, direction=self.direction, force=player.force}) then
       local inventories = Inventories.get_all_inventories(player);
@@ -116,7 +167,16 @@ function PlaceBuildingTask:tick (args)
       self.blocked_since = self.blocked_since or game.tick;
       if(not self.reported) then
         self.reported = true;
-        log("Unable to place " .. self.type .. " at " .. self.position.x .. ", " .. self.position.y, "WARN");
+        local there = {};
+        for i, entity in ipairs(player.surface.find_entities_filtered{area={
+            {self.position.x + box.left_top.x, self.position.y + box.left_top.y},
+            {self.position.x + box.right_bottom.x, self.position.y + box.right_bottom.y}}}) do
+          if(entity.type ~= "resource") then
+            there[#there + 1] = entity.name;
+          end
+        end
+        log("Unable to place " .. self.type .. " at " .. self.position.x .. ", " .. self.position.y ..
+          (#there > 0 and (": " .. table.concat(there, ", ")) or ""), "WARN");
         player.print("Unable to place building")
       end
       if(game.tick - self.blocked_since >= BLOCKED_TICKS) then

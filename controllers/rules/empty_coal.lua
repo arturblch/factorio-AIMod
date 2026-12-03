@@ -2,6 +2,7 @@ require 'util'
 require 'util/inventories'
 require 'controllers/rules/rule'
 require 'controllers/rules/refuel'
+require 'controllers/rules/stash_surplus'
 
 -- Takes the coal of the nearest coal blueprint whose output is half
 -- full. Applies while a blueprint of ours makes coal.
@@ -18,6 +19,10 @@ local function empty_fuel(player, blueprint)
       -- no further coal once the inventory is nearly full: it stays in the
       -- blueprint, and the bot goes on with the order
       local room = Inventories.spare_room(player, output.type, Pickup.FREE_SLOTS);
+      -- nor beyond what it carries: StashSurplus would only put it away again
+      if(not ((storage.rules_off or {})[player.index] or {}).stash_surplus) then
+        room = math.min(room, StashSurplus.carried(output.type) - Inventories.total_craftable_count(player, output.type));
+      end
       if(found.available >= half and room > 0) then
         local qty = Inventories.total_craftable_count(player, output.type) + math.min(found.available, room);
         return {CollectBlueprintOutputTask:new{blueprint=blueprint, type=output.type, qty=qty}};

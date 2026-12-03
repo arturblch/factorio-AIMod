@@ -3,13 +3,14 @@ require 'util/logger'
 require 'controllers/milestone'
 require 'controllers/condition'
 require 'util/estimate'
+require 'controllers/tasks/rebuild_blueprint_task'
 
 local log = Logger.makeLogger("StageTask");
 
 --[[
   StageTask: one stage of the plan (a numbered stage of STAGES.md, or one of
   the mod's own), carried out by building its blueprints (a build stage) or by
-  researching its technologies (a research stage, "R25"). It starts once its `needs` hold, whatever
+  researching its technologies (a research stage, "R25"). It starts once its `conditions` hold, whatever
   its action is (Condition). Done once every
   blueprint of the stage is started, and the building tasks it pushed are
   through, or the blueprint was given up on, and its research is done: then
@@ -30,9 +31,19 @@ local log = Logger.makeLogger("StageTask");
 
    - id: string; the stage ("R03"), or nil for one of the mod's own
    - build: the names of the stage's blueprints (blueprints/orders.lua), maybe none
+   - remove: names of blueprints whose placed ones are all taken down first
+             (the burner drills before the electric ones take their ground), or nil
+   - fill: names of blueprints built over and over, in turn, after `build`: as
+           many as there is room for (a drill column, then the furnaces it
+           feeds), a power row first when they would draw more than the engines
+           make. The stage is through once one of them finds no place. They are
+           added to `build` one at a time (`build` is the task's own copy)
    - research: the technologies a research stage researches (prerequisites
      come by themselves), or nil
-   - needs: a Condition, what has to hold before the stage starts, or nil
+   - conditions: a Condition, what has to hold before the stage starts, or nil
+                 (not `needs`: that is the Task method)
+   - optional_from: the index of `build` from which on finding no place is no
+     failure: those `fill` adds, or all of an `optional` stage; or nil
    - expected_end: the game tick the stage should be through by, worked out
      when it starts from what it builds and researches (StageTask:estimate);
      nil for a stage with no work of a known length. Not used yet
@@ -50,10 +61,87 @@ function StageTask:toString()
   return "StageTask - " .. (self.id or "own");
 end
 
+-- The power row built before a round of `fill` the engines can't carry.
+StageTask.POWER_ROW = "SteamPowerRow4";
+
+-- Whether the entry `name` of a `fill` found no place (BuildBlueprintTask,
+-- an optional one).
+local function full(player, name)
+  return ((storage.fill_full or {})[player.index] or {})[name] == true;
+end
+
+-- Whether what stands and one more of each blueprint of `names` would draw
+-- more than the engines standing make.
+function StageTask.short_of_power(player, names)
+  local supply, usage = 0, 0;
+  for i, entity in pairs(player.surface.find_entities_filtered{force=player.force}) do
+    local prototype = entity.prototype;
+    if(entity.type == "generator") then
+      supply = supply + prototype.get_max_power_output();
+    elseif(prototype.electric_energy_source_prototype) then
+      usage = usage + (prototype.get_max_energy_usage() or 0);
+    end
+  end
+  for i, name in ipairs(names) do
+    for j, building in ipairs(BlueprintLibrary.get(name).buildings) do
+      local prototype = prototypes.entity[building.type];
+      if(prototype.electric_energy_source_prototype and prototype.type ~= "generator") then
+        usage = usage + (prototype.get_max_energy_usage() or 0);
+      end
+    end
+  end
+  return usage > supply;
+end
+
+-- With the blueprints of `build` started, adds the next one of `fill`; with no
+-- room left, marks the stage filled.
+function StageTask:extend(player)
+  if(not self.fill or self.filled) then
+    return;
+  end
+  for i, name in ipairs(self.build) do
+    if(not (self.taken[i] or MilestoneGoalTask.given_up(player, name))) then
+      return;
+    end
+  end
+  for i, name in ipairs(self.fill) do
+    if(full(player, name)) then
+      self.filled = true;
+      return;
+    end
+  end
+  self.round = self.round or 0;
+  if(self.round % #self.fill == 0 and StageTask.short_of_power(player, self.fill)) then
+    if(full(player, StageTask.POWER_ROW)) then
+      self.filled = true;
+    else
+      self.build[#self.build + 1] = StageTask.POWER_ROW;
+    end
+    return;
+  end
+  self.build[#self.build + 1] = self.fill[self.round % #self.fill + 1];
+  self.round = self.round + 1;
+end
+
+-- The first placed blueprint of ours the stage takes down, or nil.
+function StageTask:to_remove(player)
+  for i, name in ipairs(self.remove or {}) do
+    for j, blueprint in ipairs(Rule.blueprints(player)) do
+      if(blueprint.name == name) then
+        return blueprint;
+      end
+    end
+  end
+  return nil;
+end
+
 -- Whether every blueprint is started (or given up on) and the research done.
 function StageTask:through (args)
   if(self.finished) then
     return true;
+  end
+  if((self.fill and not self.filled) or self:to_remove(args.player)) then
+    return false;
   end
   local taken = self.taken or {};
   for i, name in ipairs(self.build) do
@@ -129,7 +217,7 @@ end
 
 -- Whether the stage can start: its needs hold. `through` is {stage id = true}.
 function StageTask:ready(player, through)
-  return Condition.holds(player, self.needs, through);
+  return Condition.holds(player, self.conditions, through);
 end
 
 -- Seconds the stage's work of a known length takes: hand-crafting what it
@@ -158,7 +246,17 @@ function StageTask:tick (args)
       self.expected_end = self.started + math.floor(seconds * 60);
     end
   end
-  local tasks = MilestoneGoalTask.work(player, self.build, self.taken, self.research or {}, self.ahead);
+  local old = self:to_remove(player);
+  if(old) then
+    args.machine:pushSingle(RebuildBlueprintTask:new{blueprint=old, for_good=true});
+    return;
+  end
+  self:extend(player);
+  if(self.filled and self:through(args)) then
+    return; -- achieved() takes it from here
+  end
+  local tasks = MilestoneGoalTask.work(player, self.build, self.taken, self.research or {}, self.ahead,
+    self.optional_from);
   if(not tasks) then
     -- nothing to do that the rules allow (research switched off, say)
     self.finished = true;

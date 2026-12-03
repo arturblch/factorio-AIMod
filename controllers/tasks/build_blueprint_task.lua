@@ -20,6 +20,9 @@ require 'controllers/rules'
   couldn't be placed, the ones that were are picked up again and the blueprint
   is tried at another spot, MAX_ATTEMPTS times in all.
    - blueprint: Blueprint; the blueprint to build
+   - optional: boolean; (Optional) one of as many as fit (StageTask's `fill`):
+               giving up on it is not a failure, its name goes to
+               storage.fill_full instead
   A partial blueprint (blueprint.partial) is built whole but for its drills:
   those with no place (no ore, other ore, something in the way) are left out
   (self.skip, then building.skipped), and the spot is the one that takes most.
@@ -55,10 +58,17 @@ end
 function BuildBlueprintTask:fail(player, message)
   BlueprintPlan.clear(self.plan);
   self.plan = nil;
+  self.failed = true;
+  if(self.optional) then
+    log("No more " .. self.blueprint.name .. ": " .. message, "INFO");
+    storage.fill_full = storage.fill_full or {};
+    storage.fill_full[player.index] = storage.fill_full[player.index] or {};
+    storage.fill_full[player.index][self.blueprint.name] = true;
+    return;
+  end
   log(message, "WARN");
   player.print("AIMod: " .. message);
   record_failure(player, self.blueprint.name);
-  self.failed = true;
 end
 
 -- Dropped by JamTimeout: the ghosts go. Not recorded as given up: a later
@@ -290,6 +300,9 @@ function BuildBlueprintTask:canBuildAtPosition(player, position)
   end
   -- same corner as in tick(): position is the center of geometry tile (0, 0)
   local corner = {x=math.floor(position.x), y=math.floor(position.y)};
+  if(not self:portsFree(player.surface, player.force, corner)) then
+    return false;
+  end
   for i, building in pairs(self.blueprint.buildings) do
     if(prototypes.entity[building.type].type == "offshore-pump") then
       -- the game's own rules for where a pump may stand (manual: as a player
@@ -443,8 +456,19 @@ function BuildBlueprintTask:findPoweredLocation(player)
   for i, pole in pairs(player.surface.find_entities_filtered{force=player.force, type="electric-pole"}) do
     if(pole.electric_network_id) then poles[#poles + 1] = pole; end
   end
+  -- a blueprint that takes a line stands as near as it can to the end it is
+  -- to be fed from; the others nearest the player
+  local from = player.position;
+  if(self.blueprint.takes) then
+    for i, sender in ipairs((ConnectBelts.open(player))) do
+      if(sender.item == self.blueprint.takes) then
+        from = sender.entity.position;
+        break;
+      end
+    end
+  end
   table.sort(poles, function(a, b)
-    return util.distance(player.position, a.position) < util.distance(player.position, b.position);
+    return util.distance(from, a.position) < util.distance(from, b.position);
   end);
   local reused = self:findAtOurLab(player, poles, offset, prototype);
   if(reused) then
@@ -500,11 +524,41 @@ function BuildBlueprintTask:footprintFree(player, building, at)
       end
     end
   end
+  -- under the building nothing of ours (a belt laid between two others either);
+  -- round it, in the lane, only what the character walks over
+  for i, entity in pairs(surface.find_entities_filtered{area={{area.x0 + 0.1, area.y0 + 0.1},
+      {area.x1 + 0.9, area.y1 + 0.9}}, force=player.force}) do
+    if(entity.type ~= "character") then
+      return false;
+    end
+  end
   local margin = self.blueprint.powered and LANE or 0;
   local around = {{area.x0 - margin + 0.1, area.y0 - margin + 0.1}, {area.x1 + margin + 0.9, area.y1 + margin + 0.9}};
   for i, entity in pairs(surface.find_entities_filtered{area=around, force=player.force}) do
-    if(not (margin > 0 and WALKABLE[entity.type]) and entity.type ~= "character") then
+    if(margin > 0 and not WALKABLE[entity.type]) then
       return false;
+    end
+  end
+  return true;
+end
+
+-- Whether the tiles beside the blueprint's ports, where a line is to run
+-- from or to, are free land.
+function BuildBlueprintTask:portsFree(surface, force, corner)
+  for index, ahead in pairs({[self.blueprint.port_out or 0]=1, [self.blueprint.port_in or 0]=-1}) do
+    local building = self.blueprint.buildings[index];
+    if(building) then
+      local tile = ConnectBelts.beside({direction=building.direction or defines.direction.north,
+        position={x=corner.x + building.position.x, y=corner.y + building.position.y}}, ahead);
+      if(is_water(surface.get_tile(tile.x, tile.y))) then
+        return false;
+      end
+      for i, entity in pairs(surface.find_entities_filtered{area={{tile.x + 0.1, tile.y + 0.1}, {tile.x + 0.9, tile.y + 0.9}},
+          force=force}) do
+        if(not WALKABLE[entity.type] or entity.type == "transport-belt") then
+          return false;
+        end
+      end
     end
   end
   return true;
@@ -523,6 +577,9 @@ function BuildBlueprintTask:partialFit(player, position)
     elseif(not self:footprintFree(player, building, at)) then
       return nil;
     end
+  end
+  if(not self:portsFree(player.surface, player.force, corner)) then
+    return nil;
   end
   local skip, kept = {}, 0;
   for i, drill in ipairs(drills) do
@@ -732,6 +789,17 @@ function BuildBlueprintTask:tick (args)
   -- 2x2 building at {x=1, y=1} covers geometry tiles 0..1 x 0..1.
   local blueprint = self.blueprint:instantiate();
   local corner = {x=math.floor(self.location.x), y=math.floor(self.location.y)};
+  -- a partial one (a drill column) is built from beside it, see PlaceBuildingTask
+  local outside;
+  if(blueprint.partial) then
+    for i, building in ipairs(blueprint.buildings) do
+      local area = BlueprintString.footprint(prototypes.entity[building.type],
+        {x=corner.x + building.position.x, y=corner.y + building.position.y}, building.direction or defines.direction.north);
+      outside = outside or {x0=area.x0, y0=area.y0, x1=area.x1 + 1, y1=area.y1 + 1};
+      outside.x0, outside.y0 = math.min(outside.x0, area.x0), math.min(outside.y0, area.y0);
+      outside.x1, outside.y1 = math.max(outside.x1, area.x1 + 1), math.max(outside.y1, area.y1 + 1);
+    end
+  end
   local tasks = {};
   for i, building in pairs(blueprint.buildings) do
     local reused = self.reuse and self.reuse[i];
@@ -744,7 +812,8 @@ function BuildBlueprintTask:tick (args)
       tasks[#tasks + 1] = BuildBuildingTask:new{type=building.type,
                                                 building=building,
                                                 position=building_position,
-                                                direction=building.direction or defines.direction.north}
+                                                direction=building.direction or defines.direction.north,
+                                                outside=outside}
     end
   end
   -- light it up right away so it produces while the bot does other things

@@ -178,10 +178,20 @@ T.describe("MoveToPointTask", function()
     T.falsy(task.stuck, "gave up")
   end)
 
-  T.it("gives up when there is no route from a step aside either", function()
+  T.it("tries every way out when there is no route from a step aside either", function()
+    local player = Fakes.player()
+    local task = walk_to(10, 0, { path_requested = true, request_id = 7, escaped = true })
+    storage.path_results = { [7] = { try_again_later = false } }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.falsy(task.stuck, "gave up")
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.same(player.walking_state, { walking = true, direction = defines.direction.south }, "walks south first")
+  end)
+
+  T.it("gives up when there is no route after that either", function()
     local rock = { valid = true, name = "huge-rock", position = { x = 10, y = 0 } }
     local player = Fakes.player()
-    local task = walk_to(10, 0, { entity = rock, path_requested = true, request_id = 7, escaped = true })
+    local task = walk_to(10, 0, { entity = rock, path_requested = true, request_id = 7, escaped = true, wiggled = true })
     storage.path_results = { [7] = { try_again_later = false } }
     task:tick{ player = player, machine = GoalMachine:new() }
     T.truthy(task.stuck, "gave up")

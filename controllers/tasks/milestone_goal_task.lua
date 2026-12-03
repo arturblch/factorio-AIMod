@@ -67,7 +67,7 @@ function MilestoneGoalTask.stages(name, milestone)
     for j, stage in ipairs(section.stages) do
       result[#result + 1] = {id=stage.id, key=stage.id or (section.milestone .. "/" .. j),
         build=stage.build or {}, research=stage.research,
-        needs=stage.needs,
+        needs=stage.needs, fill=stage.fill, optional=stage.optional, remove=stage.remove,
         milestone=section.milestone};
     end
     if(section.milestone == milestone) then
@@ -229,7 +229,7 @@ end
 ]]
 -- (`ahead`: the names of the blueprints of later stages, which only the
 -- look-ahead for the packs sees.)
-function MilestoneGoalTask.step(player, order, taken, goals, ahead)
+function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_from)
   local powered, making = false, {};
   for i, blueprint in ipairs(blueprints(player)) do
     powered = powered or blueprint.power == true;
@@ -282,7 +282,7 @@ function MilestoneGoalTask.step(player, order, taken, goals, ahead)
     return nil;
   end
   local tasks = Rules.run("step", {player=player, order=order, taken=taken, usable=usable,
-    supplying=supplying, supply=supply});
+    supplying=supplying, supply=supply, optional_from=optional_from});
   if(tasks) then
     return tasks;
   end
@@ -294,24 +294,30 @@ end
 
 -- The upkeep due now, else the step of `order` (MilestoneGoalTask.step): the
 -- tasks, {} to wait, or nil once there is nothing left.
-function MilestoneGoalTask.work(player, order, taken, goals, ahead)
-  return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead);
+function MilestoneGoalTask.work(player, order, taken, goals, ahead, optional_from)
+  return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_from);
 end
 
 -- The stage task for stage `index` of `stages`, with what it and the stages
 -- before it build (what should stand once it is through) and what the stages
 -- after it build.
 local function stage_task(stages, index)
-  local before, ahead = {}, {};
+  local before, ahead, removed = {}, {}, {};
+  for i = 1, index do
+    for j, name in ipairs(stages[i].remove or {}) do removed[name] = true; end
+  end
   for i, stage in ipairs(stages) do
     for j, name in ipairs(stage.build) do
-      if(i <= index) then before[#before + 1] = name; end
+      if(i <= index and not removed[name]) then before[#before + 1] = name; end
       if(i > index) then ahead[#ahead + 1] = name; end
     end
   end
   local stage = stages[index];
-  return StageTask:new{id=stage.id, build=stage.build, research=stage.research,
-    needs=stage.needs, ahead=ahead,
+  local build = {};
+  for i, name in ipairs(stage.build) do build[i] = name; end
+  return StageTask:new{id=stage.id, build=build, research=stage.research,
+    fill=stage.fill, optional_from=stage.optional and 1 or (stage.fill and #build + 1) or nil,
+    conditions=stage.needs, ahead=ahead, remove=stage.remove,
     before=before};
 end
 

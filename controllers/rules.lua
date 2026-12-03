@@ -15,9 +15,11 @@
 require 'controllers/rules/rule'
 require 'controllers/rules/refuel'
 require 'controllers/rules/refuel_little_by_hand'
+require 'controllers/rules/stash_surplus'
 require 'controllers/rules/empty_coal'
 require 'controllers/rules/rebuild_depleted'
 require 'controllers/rules/wire_poles'
+require 'controllers/rules/connect_belts'
 require 'controllers/rules/research'
 require 'controllers/rules/research_after_blueprint'
 require 'controllers/rules/build_next'
@@ -38,7 +40,7 @@ Rules = {};
 
 Rules.LIST = {
   -- upkeep, first each time the order is on top
-  Refuel, RefuelLittleByHand, EmptyCoal, RebuildDepleted, WirePoles,
+  Refuel, RefuelLittleByHand, StashSurplus, EmptyCoal, RebuildDepleted, WirePoles, ConnectBelts,
   -- the step of the order, once no upkeep is due
   Research, ResearchAfterBlueprint, BuildNext, ResearchTopup, FeedAssemblers,
   -- building a blueprint

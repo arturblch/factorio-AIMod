@@ -3,7 +3,7 @@ require 'util'
 require('util/passable');
 require 'util/unreachable'
 
-local accuracy = 1;
+local ACCURACY = 1;
 local STUCK_TICKS = 180; -- 3 s without real progress means the way is blocked
 local STUCK_DISTANCE = 0.5;
 local LOST_TICKS = 600; -- 10 s of walking without getting closer: lost
@@ -17,6 +17,10 @@ local ESCAPE_TICKS = 60;
 -- got WIGGLE_DISTANCE away.
 local WIGGLE_TICKS = 30;
 local WIGGLE_DISTANCE = 1;
+-- Still no route from the step aside (a cell between the drills of a column,
+-- which steering got into past its pole and the pathfinder sees no way out
+-- of): the same, but this far, before it gives up.
+local WIGGLE_OUT_DISTANCE = 3;
 local WIGGLE = {"south", "west", "north", "east", "southwest", "northwest", "northeast", "southeast"};
 -- A route to an entity that only has to be within reach ends this much
 -- short of the reach around the spot next to it (that spot is up to ~3 tiles
@@ -68,6 +72,8 @@ end
    - reach: boolean; (Optional) stop as soon as `entity` is within reach.
             Needed for big entities such as huge rocks, whose center the
             character can never get close to.
+   - accuracy: number; (Optional) how near the target the walk ends (times
+            sqrt 2), ACCURACY without
   Walking is done by steering (feelers dodge trees and rocks). When that gets
   stuck (buildings, water, cliffs) the game's pathfinder is asked for a
   route, which is then followed waypoint by waypoint. If that gets stuck as
@@ -75,7 +81,7 @@ end
 ]]
 function MoveToPointTask:achieved (args)
   local player = args.player;
-  local maxDistance = (2 * (accuracy^2))^0.5
+  local maxDistance = (2 * ((self.accuracy or ACCURACY)^2))^0.5
   local reached = self.stuck or util.distance(player.position, {x=self.x, y=self.y}) < maxDistance
   if(self.reach and self.entity ~= nil) then
     reached = reached or (not self.entity.valid) or player.can_reach_entity(self.entity);
@@ -181,6 +187,9 @@ function MoveToPointTask:followPath(player)
       self:requestPath(player);
     elseif(not self.escaped and self:startEscape(player)) then
       return true;
+    elseif(not self.wiggled) then
+      self:startWiggle(player, WIGGLE_OUT_DISTANCE);
+      return true;
     else
       self:giveUp(player, "No route");
     end
@@ -225,13 +234,19 @@ function MoveToPointTask:escapeSpot(player)
   return nil;
 end
 
+function MoveToPointTask:startWiggle(player, distance)
+  local p = player.position;
+  self.wiggled = true;
+  self.wiggle = {from={x=p.x, y=p.y}, way=1, started=game.tick, distance=distance};
+  log(string.format("No route from (%.1f, %.1f), trying every way out", p.x, p.y), "INFO");
+end
+
 function MoveToPointTask:startEscape(player)
   local spot = self:escapeSpot(player);
   local p = player.position;
   self.escaped = true;
   if(not spot) then
-    self.wiggle = {from={x=p.x, y=p.y}, way=1, started=game.tick};
-    log(string.format("No route and no free spot around (%.1f, %.1f), trying every way out", p.x, p.y), "INFO");
+    self:startWiggle(player, WIGGLE_DISTANCE);
     return true;
   end
   self.escape = spot;
@@ -259,7 +274,7 @@ function MoveToPointTask:interrupt(args)
   Task.interrupt(self, args);
   self:destroyFeelers();
   self.path, self.path_requested, self.request_id, self.waypoint, self.following_done = nil, nil, nil, nil, nil;
-  self.escape, self.escape_until, self.escaped, self.wiggle = nil, nil, nil, nil;
+  self.escape, self.escape_until, self.escaped, self.wiggle, self.wiggled = nil, nil, nil, nil, nil;
   self.progress_position, self.progress_tick, self.best_distance, self.closer_tick = nil, nil, nil, nil;
   self.current_bearing = nil;
 end
@@ -331,7 +346,7 @@ function MoveToPointTask:tickWiggle(player)
   local wiggle = self.wiggle;
   local way = wiggle.way + math.floor((game.tick - wiggle.started) / WIGGLE_TICKS);
   self.progress_tick = game.tick; -- trying the ways out isn't being stuck
-  if(util.distance(player.position, wiggle.from) >= WIGGLE_DISTANCE or way > #WIGGLE) then
+  if(util.distance(player.position, wiggle.from) >= (wiggle.distance or WIGGLE_DISTANCE) or way > #WIGGLE) then
     self.wiggle = nil;
     player.walking_state = {walking = false, direction = defines.direction.north};
     self:requestPath(player);
