@@ -19,9 +19,8 @@
   The replay as far as the mod has the blueprints: its burner drills in its
   sequence (a stage's blueprints make the counts of the comment: the
   blueprints are bigger than the replay's waves) and as many red science
-  machines. Left out, for want of blueprints: its electric drills (one
-  smelter in place of its 15 drills), belts and circuits (from R14 on), most
-  of its labs and the boilers and engines after the first. The green science
+  machines, assemblers and boilers, electric drills one to a smelter or a coal chest in place of the
+  replay's fifteen. Left out, for want of blueprints: what needs belts between blueprints (from R40 on). The green science
   near the end is the mod's own, not the replay's.
 ]]
 return {
@@ -52,7 +51,20 @@ return {
     {milestone = "steel-processing", stages = {
       {id = "R22", research = {"logistics", "fast-inserter", "gun-turret", "military", "steel-processing"},
         needs = {labs = 1}},
-      {id = "R23", build = {"IronSmelterEarly"}, needs = {researched = {"electric-mining-drill"}}},   -- one drill and six furnaces in place of the replay's 15 drills
+      -- the electric drills of the replay (15 at a time) are one drill to a smelter here: two smelters hold the
+      -- 24 furnaces of R24, and so on
+      {id = "R23", build = {"IronSmelterEarly", "IronSmelterEarly"}, needs = {researched = {"electric-mining-drill"}}},   -- furnaces 24 (R24 with it)
+      {id = "R25", build = {"GearAssembler", "GearAssembler", "GearAssembler"}},
+      {id = "R26", build = {"BeltAssembler"}},
+      {id = "R27", build = {"CopperSmelterEarly"}, needs = {researched = {"electric-mining-drill"}}},                          -- furnaces 12 on copper (R28 with it)
+      {id = "R29", build = {"PipeAssembler"}},
+      {id = "R30", build = {"CircuitAssembler", "CircuitAssembler", "CircuitAssembler", "CircuitAssembler"}},   -- cable 4, circuits 4 (R31)
+      {id = "R32", build = {"SteamPowerRow4"}},                                    -- boilers and engines 4 (R33 with it)
+      {id = "R34", build = {"IronSmelterEarly"}, needs = {researched = {"electric-mining-drill"}}},   -- furnaces 12 (R35 with it); the iron patch of seed 4 holds three smelters
+      {id = "R36", build = {"GearAssembler", "GearAssembler", "GearAssembler", "GearAssembler"}},
+      {id = "R37", build = {"InserterAssembler", "InserterAssembler"}},
+      {id = "R38", build = {"BeltAssembler"}},
+      {id = "R39", build = {"CoalMineEarly"}, needs = {researched = {"electric-mining-drill"}}},        -- one of the replay's 14 coal drills (the coal patch of seed 1 holds one)
     }},
     {milestone = "logistic-science-pack", stages = {
       {id = "R41", research = {"logistic-science-pack"}, needs = {labs = 1, stages = {"R22"}}},

@@ -14,7 +14,8 @@ FeedAssemblers = Rule:new{name="feed_assemblers", kind="step",
   levels={low=5, amount=20}};
 
 -- the products worth feeding a machine for
-FeedAssemblers.WORTH = {["iron-gear-wheel"]=true};
+FeedAssemblers.WORTH = {["iron-gear-wheel"]=true, ["transport-belt"]=true, ["inserter"]=true,
+  ["electronic-circuit"]=true};
 
 function FeedAssemblers.when(player)
   for i, blueprint in ipairs(Rule.blueprints(player)) do

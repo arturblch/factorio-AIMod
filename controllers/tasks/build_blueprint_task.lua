@@ -186,6 +186,35 @@ local function is_water(tile)
   return not tile.valid or tile.collides_with("water_tile");
 end
 
+-- Buildings of ours the character can walk over or round: the bot leaves a
+-- lane only where something would wall it in.
+local WALKABLE = {["character"]=true, ["entity-ghost"]=true, ["transport-belt"]=true, ["underground-belt"]=true,
+  ["splitter"]=true};
+local LANE = 1;
+
+-- Whether the blueprint at `position` leaves `LANE` tiles round it free of
+-- our other buildings that stop a character, so that rows of electric blueprints
+-- don't wall the bot into a pocket (the furnaces of four early smelters did).
+-- Only a blueprint that runs on our power, and not one built on a lab of ours.
+function BuildBlueprintTask:keepsLanes(player, position)
+  if(not self.blueprint.powered or self.reusing) then
+    return true;
+  end
+  local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge;
+  for i, item in pairs(self.blueprint.geometry) do
+    local x, y = position.x + item.position.x + TILE_OFFSET, position.y + item.position.y + TILE_OFFSET;
+    min_x, max_x = math.min(min_x, x), math.max(max_x, x);
+    min_y, max_y = math.min(min_y, y), math.max(max_y, y);
+  end
+  local area = {{min_x - 0.5 - LANE, min_y - 0.5 - LANE}, {max_x + 0.5 + LANE, max_y + 0.5 + LANE}};
+  for i, entity in pairs(player.surface.find_entities_filtered{area=area, force=player.force}) do
+    if(not WALKABLE[entity.type]) then
+      return false;
+    end
+  end
+  return true;
+end
+
 function BuildBlueprintTask:canBuildAtPosition(player, position)
   --for each item in the geometry, verify
   --  a) it's dry land - or water where the blueprint needs water (in front of
@@ -237,6 +266,9 @@ function BuildBlueprintTask:canBuildAtPosition(player, position)
         return false;
       end
     end
+  end
+  if(not self:keepsLanes(player, position)) then
+    return false;
   end
   -- same corner as in tick(): position is the center of geometry tile (0, 0)
   local corner = {x=math.floor(position.x), y=math.floor(position.y)};

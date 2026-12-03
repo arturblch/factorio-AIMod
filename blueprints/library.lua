@@ -78,6 +78,16 @@ local BLUEPRINTS = {
   -- three labs in a row, an inserter passing packs from one to the next, two
   -- poles; the bot puts the packs in the first by hand (blueprints/src/lab-row.json)
   ["lab-row"] = "0eNqVkd1qwzAMRl/F6Foda5of4mfoG4wynFRkYo4cbHddCXn34ZSVQLuwXhlbnPNJ8giNPdHgWSLoEaxpyIKGvWmUd2et4ocnUtY0QbEokx5RsQTykXxQgwmBpVODaT+DMtZJhyqenRqcpQAIHKkHvQhB4NZJAP02QuBOjE25YnoCneJhQmA50jfo7XRAIIkcma7AfLm8y6lvyIPe4hJEGFzgyE6SMfEvBcJlPqcJ7+hsnS7W6d06Xa/T+Y3+3eW9YrdQIBzZU3ut5g+ExT+E1TPC8iYMvbF2Q5ba6LndpJ/9u9nXx/NWz9mqpe2A8EU+zNWizOoiz/K6Lrd5lU3TD/6E5Ws=",
+  -- the same for transport belts, then inserters (blueprints/src/belt-assembler.json, inserter-assembler.json)
+  ["belt-assembler"] = "0eNptj9FqwzAMRX/F3GenLFnSET/2N8YYTiY6MVsJtltagv99OEu7se1JXITOuVowuBPNgSXBLHB2IAeDA7mkbIzkB0fBKCu3xHJU3o7vLKS8/SgxBStxnkJSA7kUtbJqnhxBgxN5mB8KDR4niTDPCyIfxbpiFesJBndOVTjIGixvdIGp84sGSeLE9HW7huurnPxAAabWN8Z3y2prWdXQmKfIiScptgLcdRrXdWaNQCPP/xb4I2ruouitcxU5GlPgsdoe/uV53DwPuy6XH84U4rrt9k3ftU3b9/u6fWpy/gSQ24Qc",
+  ["inserter-assembler"] = "0eNplj+FKxDAQhF8lzO/0sLU9ad7AZxA50rici8m2JDm5o+TdpbVVOX8twzLzzcwY/IWmyJJhZng7kIfBsySKmaKyKVEYPEWjrOyK5ayCde8spIL9WCRvhqSVVdPoCRqcKcD8AWiwGyXBvMxIfBbrF6bYQDDYE1A0WN7oClOXVw2SzJnp27WK20kuYaAIU+vd/dus2ppVNTSmMXHmURbOEnjoNG7rLRqRHE936H+I5geRgvW+Ik8uR3bVNvKO8LgRHg5dWdp/Ukzrtzs2fdc2bd8f6/apKeULKFx+7w==",
+  -- a cable machine, an inserter into a machine making electronic circuits
+  -- (blueprints/src/circuit-assembler.json)
+  ["circuit-assembler"] = "0eNqVkdFuwyAMRX8F+ZlUS5p0Kq/9jGmaCLU6a2AQkGlVxb9PSZp2U7qHPSG4+Nxr+wK9HTBE4gzqAlb3aEHBgaIZKAudErreYlRCC6N7i8sT8Uk4bd6JUQrNgjhhzBgFcfZCL5pw+mP8ihZNjp7JCDOzkxRaBG8RJFBGB+pHFAlkPCdQLxdIdGJtx3SsHYKCO6u6sqBIID7iF6i6vEpAzpQJ5/rpcn7jwfUYQdVy4dw7qa5pqxokBJ8ok+fRcQRuOgnn6SwSIhoKY7HxIWCspplAkSub5mazTGaN3v5CHymimdW6eUDc/jN49zj4w+mtzNqbWXLa2mquIlNdN/ZHJ0+browL+MSYJrXbNfuubdr9fle3z00p317s0fg=",
+  -- an electric drill into a chest (blueprints/src/coal-mine-early.json)
+  ["coal-mine-early"] = "0eNp90NtqwzAMBuBXMbp2Cjl1i+/7FKMMxxGdQJGD7W4Lwe8+km6h7HQlhOD7JS3Q8xWnQJLALMC2RwYDJxt4Vs5bViMJGmVFIaNLgZwaAjErkuSVVe4FY9LKqskzggZKOIK5UzWQ8xLBPC0Q6SKW1yCxI4KBL7MYSUguxUZD1kAy4DuYMp81oCRKhDdia+ZnuY49BjCl/p/SMPlIibysqat4aDXMW80aBgrobtPHrH/o1a6/eT+gFNu1f6P1oc2/MPXOxNEyF/uqnz/7ptX32lnDK4a4Tdtj1bVN1XTdsWweqpw/AKkclCA=",
+  -- steam power in a row of four boilers and four engines (blueprints/src/steam-power-row4.json)
+  ["steam-power-row4"] = "0eNqV0tFugyAUBuBXIecam2pRJ6+xy6VZ0J62J0EwgOuaxndf1HRrMofdJYH/4+eEG9S6x86RCSBvoFWNGiS8BlQt6+wFHXP2IpkyzB6P/mwdsq5vO86OtnestqTReUaGqfEgZ4r5KYvmRAaZNQxVcwYOFLAF+XAdB2qs8SDfbuDpZJQeGxjVIkiYkGRGYOBA5oCfINNhzwFNoEA4J6fF9d30bY0OZMrvwlwNOHTWUyBrRn0ktpucwxVkOQz8Vz5bzZex+G41LmJxsd4+Fs/54vj+HsFuky85xZNOGWfKJxkRZ16efVWcqb6Z+0dOxo+84GT3GW/ygcOBHDbztlhg0+1PvVZpnaDGJjhqks7q2Oy3yzXT9H9escJl/6z3yO05fKDz025eZFUuMlFVRSrKbBi+AGKpYho=",
 };
 
 return {
@@ -101,6 +111,14 @@ return {
     -- assembling machines making what the bot would hand-craft, once automation
     -- is researched; its pole in reach of ours, the plates carried to them
     -- three labs for the packs the bot carries (the replay's R18)
+    {name="SteamPowerRow4", blueprint="steam-power-row4", resource="water"},
+    -- the early smelter on copper ore: the same blueprint as the iron one
+    {name="CopperSmelterEarly", blueprint="iron-smelter-early", resource="copper-ore", product="copper-plate"},
+    -- an electric drill on coal into a chest the bot empties
+    {name="CoalMineEarly", blueprint="coal-mine-early", resource="coal", product="coal"},
+    {name="BeltAssembler", blueprint="belt-assembler", product="transport-belt"},
+    {name="InserterAssembler", blueprint="inserter-assembler", product="inserter"},
+    {name="CircuitAssembler", blueprint="circuit-assembler", product="electronic-circuit"},
     {name="LabRow", blueprint="lab-row"},
     {name="GearAssembler", blueprint="gear-assembler", product="iron-gear-wheel"},
     {name="CableAssembler", blueprint="cable-assembler", product="copper-cable"},
