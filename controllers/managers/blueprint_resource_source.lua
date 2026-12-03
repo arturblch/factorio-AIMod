@@ -45,10 +45,12 @@ end
 -- here: the gather goes there for the rest rather than wait here (plan
 -- 4.11: plates left in the furnaces). With none anywhere else it waits as
 -- before, doing the work of the tasks below meanwhile (WaitForOutputTask).
+-- `ready_only`: take what is here and never wait, the rest is hand-crafted
+-- (the take_automated rule).
 function BlueprintResourceSource:gather(opts)
   local wanted = opts.qty - Inventories.total_craftable_count(opts.player, opts.type);
   local tasks;
-  if(self.blueprint:outputCount(opts.type) > 0 and ready_elsewhere(self, opts.player, opts.type)) then
+  if(opts.ready_only or (self.blueprint:outputCount(opts.type) > 0 and ready_elsewhere(self, opts.player, opts.type))) then
     tasks = self.blueprint:fuelTasks();
   else
     tasks = self.blueprint:generateTasksForOutput(opts.type, wanted, opts.qty);

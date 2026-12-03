@@ -218,6 +218,18 @@ T.describe("BuildBlueprintTask:tick", function()
     T.falsy(task:achieved{ player = player }, "achieved")
   end)
 
+  T.it("crafts the drill before the furnace, which the drill would use up", function()
+    iron_spot(10, 20)
+    player = Fakes.player{ surface = Lab.surface() }
+    local machine = GoalMachine:new()
+    BuildBlueprintTask:new{ blueprint = BurnerToFurnaceBlueprint }:tick{ player = player, machine = machine }
+    local recipes = {}
+    for i, task in ipairs(Fakes.goals(machine)) do recipes[i] = task.recipe end
+    T.same(recipes, { "burner-mining-drill", "stone-furnace" })
+    T.same(BuildBlueprintTask.craft_order{ ["stone-furnace"] = 1, ["burner-mining-drill"] = 1, ["wooden-chest"] = 1 },
+      { "burner-mining-drill", "wooden-chest", "stone-furnace" }, "the ingredient last, the rest by name")
+  end)
+
   T.it("crafts buildings in the background", function()
     iron_spot(10, 20)
     player = Fakes.player{ surface = Lab.surface(), items = { ["stone-furnace"] = 1 } }

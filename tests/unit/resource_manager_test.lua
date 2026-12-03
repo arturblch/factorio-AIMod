@@ -90,6 +90,7 @@ T.describe("ResourceManager", function()
       }
       return source
     end
+    Rules.switch_off(player, { "take_automated" })
     local few = gears(5)
     manager:register_source(few)
     T.eq(getmetatable(manager:best_resource_source(player, "iron-gear-wheel", false, 50)), CraftResourceSource,
@@ -97,6 +98,42 @@ T.describe("ResourceManager", function()
     local plenty = gears(60)
     manager:register_source(plenty)
     T.eq(manager:best_resource_source(player, "iron-gear-wheel", false, 50), plenty, "60 of 50: taken from the blueprint")
+  end)
+
+  T.it("with take_automated takes what a machine holds and crafts the rest", function()
+    local function gears(count)
+      local source = fake_blueprint_source("iron-gear-wheel", count > 0)
+      source.blueprint = {
+        outputCount = function(self, t) return count end,
+        entity = function(self, i) return { position = { x = 5, y = 0 } } end,
+      }
+      return source
+    end
+    manager:register_source(gears(TakeAutomated.levels.least - 1))
+    T.eq(getmetatable(manager:best_resource_source(player, "iron-gear-wheel", false, 15)), CraftResourceSource,
+      "too few for the walk")
+    local some = gears(10)
+    manager:register_source(some)
+    local source, partial = manager:best_resource_source(player, "iron-gear-wheel", false, 15)
+    T.eq(source, some, "10 of 15: the machine")
+    T.truthy(partial, "takes what is there, doesn't wait")
+    local all, whole = manager:best_resource_source(player, "iron-gear-wheel", false, 10)
+    T.eq(all, some, "all of it there")
+    T.falsy(whole, "as before")
+  end)
+
+  T.it("a gather that is to take what is there doesn't wait for more", function()
+    local blueprint = BurnerToFurnaceBlueprint:instantiate()
+    local source = BlueprintResourceSource:new{ blueprint = blueprint }
+    function blueprint:outputCount() return 10 end
+    function blueprint:fuelTasks() return {} end
+    function blueprint:outputCapacity() return 100 end
+    local machine = GoalMachine:new()
+    source:gather{ type = "iron-plate", qty = 15, player = player, machine = machine, ready_only = true }
+    T.same(Fakes.goal_classes(machine), { "CollectBlueprintOutputTask" })
+    machine = GoalMachine:new()
+    source:gather{ type = "iron-plate", qty = 15, player = player, machine = machine }
+    T.same(Fakes.goal_classes(machine), { "WaitForOutputTask", "CollectBlueprintOutputTask" }, "waits otherwise")
   end)
 
   T.it("smelts by hand what nothing else gives, though not for an optional gather", function()

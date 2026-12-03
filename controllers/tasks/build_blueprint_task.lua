@@ -506,6 +506,32 @@ function BuildBlueprintTask:findLocation(player)
   return nil;
 end
 
+-- The building types of `required` ({type = count}) in the order to craft
+-- them: those another of them is crafted from last. The game crafts a drill
+-- out of a furnace already in the inventory, so a furnace crafted for the
+-- blueprint before the drill went into the drill and was crafted again.
+-- Otherwise by name, so runs repeat.
+function BuildBlueprintTask.craft_order(required)
+  local types = {};
+  for type in pairs(required) do types[#types + 1] = type; end
+  local function ingredient(type)
+    for i, other in ipairs(types) do
+      local recipe = prototypes.recipe[other];
+      for j, item in ipairs(recipe and recipe.ingredients or {}) do
+        if(item.name == type) then return true; end
+      end
+    end
+    return false;
+  end
+  local last = {};
+  for i, type in ipairs(types) do last[type] = ingredient(type); end
+  table.sort(types, function(a, b)
+    if(last[a] ~= last[b]) then return last[b]; end
+    return a < b;
+  end);
+  return types;
+end
+
 function BuildBlueprintTask:tick (args)
   local player = args.player;
 
@@ -541,8 +567,9 @@ function BuildBlueprintTask:tick (args)
   end
   -- what is still in the hand-craft queue counts: it is crafted on the way
   -- to the spot, and PlaceBuildingTask waits for it if need be
-  local missing = false;
-  for type, count in pairs(required_buildings) do
+  local crafts = {};
+  for i, type in ipairs(BuildBlueprintTask.craft_order(required_buildings)) do
+    local count = required_buildings[type];
     local inv_count = Inventories.count_with_queue(player, type);
     local recipe = player.force.recipes[type];
     if(inv_count < count and recipe and not recipe.enabled) then
@@ -564,12 +591,12 @@ function BuildBlueprintTask:tick (args)
       -- qty counts crafts: a belt craft makes two
       local recipe = prototypes.recipe[type];
       local per_craft = recipe and Recipes.product_amount(recipe, type) or 1;
-      local crafts = math.ceil(required_count / math.max(per_craft, 1));
-      args.machine:pushSingle(CraftRecipeTask:new{recipe=type, qty=crafts, background=true});
-      missing = true;
+      crafts[#crafts + 1] = CraftRecipeTask:new{recipe=type, qty=math.ceil(required_count / math.max(per_craft, 1)),
+        background=true};
     end
   end
-  if(missing) then
+  if(#crafts > 0) then
+    args.machine:pushStart(crafts);
     return;
   end
 
