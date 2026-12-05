@@ -30,7 +30,9 @@
    - inputs: every burner the bot keeps fueled, i.e. that gets no fuel
      from the blueprint; of those that do, the first gets fuel to start with.
      And the ingredients of an assembling machine that no inserter brings
-     (slot "input"): the bot carries them. And a chest that nothing fills
+     (slot "input"): the bot carries them; those an inserter brings only
+     from the belt a line feeds (`takes`) have `line = true`: the bot
+     carries them while no line does (FeedAssemblers). And a chest that nothing fills
      but an inserter takes from (slot "chest"): the bot keeps it filled,
      and what it holds goes on from there like any other item. It holds
      what the assembling machines its inserters feed take and no building
@@ -219,9 +221,18 @@ end
      fit, the rest of the blueprint whole (BuildBlueprintTask)
    - sends: string; (optional) the item that leaves by the open end of its
      belt, to be taken on by a line laid from there (data.port_out: the index
-     of that belt)
+     of that belt, an end that carries it)
    - takes: string; (optional) the item a line laid to the head of its belt
-     brings (data.port_in)
+     brings (data.port_in: a head nothing of the blueprint puts anything on).
+     A blueprint may do both, with one item (a belt past an assembling
+     machine and on) or two (a furnace block: ore in, plates out).
+     Either may be a list of items, a belt each (a red science unit takes
+     iron plates and copper plates): `ports` lists them all, {index=, item=,
+     kind="in"|"out"}; a head goes to the item an inserter from its belt puts
+     into a building that uses it. port_in and port_out are the first.
+   - shared: string; (optional) an ore: the blueprint's furnaces are those of
+     another blueprint, whose drills drop that ore into them (red science at
+     the furnaces of a burner iron column); they count as getting it and fuel
   A blueprint with buildings that run on electricity and no generator of its
   own takes power from ours (`powered = true`): its poles must reach them.
   The science packs its labs get are `packs` (a list of names).
@@ -370,20 +381,19 @@ function BlueprintString.parse(spec)
     end
   end
 
-  -- the ports: the belt that hands on to no belt, the belt no belt hands on to
-  local port_in, port_out;
+  -- the heads (no belt hands on to them) and the ends (hand on to no belt) of
+  -- the belts: the ports are found among them once the items are followed
+  local heads, ends = {}, {};
   local handed = {};
   for i, part in ipairs(parts) do
     for k, j in ipairs(part.next or {}) do handed[j] = true; end
   end
   for i, part in ipairs(parts) do
     if(part.next) then
-      if(spec.sends and #part.next == 0) then port_out = i; end
-      if(spec.takes and not handed[i]) then port_in = port_in or i; end
+      if(#part.next == 0) then ends[#ends + 1] = i; end
+      if(not handed[i]) then heads[#heads + 1] = i; end
     end
   end
-  if(spec.sends and not port_out) then errors[#errors + 1] = "no open end of a belt to send " .. spec.sends .. " from"; end
-  if(spec.takes and not port_in) then errors[#errors + 1] = "no head of a belt to take " .. spec.takes .. " at"; end
 
   -- follow the items until nothing changes
   local carries = {};  -- belt index -> {item = true}
@@ -483,30 +493,124 @@ function BlueprintString.parse(spec)
       add(receives, i, stocked[i]);
     end
   end
-  if(port_in) then
-    carries[port_in] = {[spec.takes] = true};
+  -- (a blueprint standing against another's furnaces, `shared`: the ore that
+  -- one's drills drop into them, and their fuel)
+  local shared = spec.shared and mined_item(spec.shared);
+  for i, part in ipairs(parts) do
+    if(shared and part.kind == "furnace") then
+      add(receives, i, shared);
+      add(receives, i, FUEL);
+    end
   end
-  local changed, rounds = true, 0;
-  while(changed and rounds < 100) do
-    changed, rounds = false, rounds + 1;
-    for i, part in ipairs(parts) do
-      if(part.kind == "mining-drill" and part.drops_into and part.drops_into ~= i) then
-        changed = deliver(part.drops_into, ore) or changed;
-      elseif(part.kind == "inserter" and part.from and part.to and part.from ~= part.to) then
-        for item in pairs(available(part.from)) do
-          changed = deliver(part.to, item) or changed;
-          if(is_fuel(item)) then
-            changed = add(receives, i, item) or changed; -- a burner inserter fuels itself from what it carries
+  local function follow()
+    local changed, rounds = true, 0;
+    while(changed and rounds < 100) do
+      changed, rounds = false, rounds + 1;
+      for i, part in ipairs(parts) do
+        if(part.kind == "mining-drill" and part.drops_into and part.drops_into ~= i) then
+          changed = deliver(part.drops_into, ore) or changed;
+        elseif(part.kind == "inserter" and part.from and part.to and part.from ~= part.to) then
+          for item in pairs(available(part.from)) do
+            changed = deliver(part.to, item) or changed;
+            if(is_fuel(item)) then
+              changed = add(receives, i, item) or changed; -- a burner inserter fuels itself from what it carries
+            end
           end
-        end
-      elseif(part.next) then
-        for item in pairs(carries[i] or {}) do
-          for k, j in ipairs(part.next) do
-            changed = add(carries, j, item) or changed;
+        elseif(part.next) then
+          for item in pairs(carries[i] or {}) do
+            for k, j in ipairs(part.next) do
+              changed = add(carries, j, item) or changed;
+            end
           end
         end
       end
     end
+  end
+  follow();
+  -- a list of items, from a string or a list (`takes`, `sends`)
+  local function items_of(value)
+    if(type(value) == "table") then return value; end
+    return value and {value} or {};
+  end
+  -- whether building j uses `item`
+  local function consumes(j, item)
+    local part = parts[j];
+    if(part.kind == "assembling-machine") then
+      return (select(2, recipe_items(part.recipe)) or {})[item] ~= nil;
+    elseif(part.kind == "furnace") then
+      return smelted(part.prototype, item) ~= nil;
+    elseif(part.kind == "lab") then
+      return lab_takes(part.prototype, item);
+    end
+    return part.kind == "container";
+  end
+  -- whether an inserter takes from the belts on from head h into a building using `item`
+  local function line_wants(h, item)
+    local seen, todo = {[h] = true}, {h};
+    while(#todo > 0) do
+      local i = table.remove(todo);
+      for k, j in ipairs(parts[i].next or {}) do
+        if(not seen[j]) then seen[j] = true; todo[#todo + 1] = j; end
+      end
+    end
+    for j, other in ipairs(parts) do
+      if(other.kind == "inserter" and other.from and seen[other.from] and other.to and consumes(other.to, item)) then
+        return true;
+      end
+    end
+    return false;
+  end
+  -- the ports a line brings `takes` to: for each item a head that nothing here
+  -- puts anything on (a furnace block's ore belt, not the belt its furnaces put
+  -- their plates on) whose belt an inserter takes from into a building using it
+  local ports = {};
+  local taken_at = {};
+  for n, item in ipairs(items_of(spec.takes)) do
+    local head;
+    for k, i in ipairs(heads) do
+      if(not head and not carries[i] and not taken_at[i] and line_wants(i, item)) then head = i; end
+    end
+    if(head) then
+      taken_at[head] = item;
+      ports[#ports + 1] = {index=head, item=item, kind="in"};
+    else
+      errors[#errors + 1] = "no head of a belt to take " .. item .. " at";
+    end
+  end
+  -- what an assembling machine gets only by those lines: the bot carries it
+  -- while no line brings it (an input with `line = true`)
+  local own = {};
+  for i, part in ipairs(parts) do
+    if(part.kind == "assembling-machine") then
+      own[i] = {};
+      for item in pairs(receives[i] or {}) do own[i][item] = true; end
+    end
+  end
+  if(#ports > 0) then
+    for k, port in ipairs(ports) do
+      carries[port.index] = {[port.item] = true};
+    end
+    follow();
+  end
+  -- the ports it sends from: an end carrying the item (a furnace block's plate
+  -- belt, not its ore belt's end)
+  local sent_from = {};
+  for n, item in ipairs(items_of(spec.sends)) do
+    local tail;
+    for k, i in ipairs(ends) do
+      if(not tail and not sent_from[i] and (carries[i] or {})[item]) then tail = i; end
+    end
+    if(tail) then
+      sent_from[tail] = true;
+      ports[#ports + 1] = {index=tail, item=item, kind="out"};
+    else
+      errors[#errors + 1] = "no open end of a belt to send " .. item .. " from";
+    end
+  end
+  -- (the first of each kind, for a blueprint with one)
+  local port_in, port_out;
+  for k, port in ipairs(ports) do
+    if(port.kind == "in") then port_in = port_in or port.index; else port_out = port_out or port.index; end
   end
 
   -- outputs: where the bot takes the product; packs: what the labs get
@@ -555,7 +659,7 @@ function BlueprintString.parse(spec)
     if(part.next) then
       if(not carries[i]) then
         warnings[#warnings + 1] = label(i) .. " carries nothing";
-      elseif(#part.next == 0 and i ~= port_out) then
+      elseif(#part.next == 0 and not sent_from[i]) then
         local someone = false;
         -- an inserter anywhere along the way takes from this line?
         for j, other in ipairs(parts) do
@@ -603,12 +707,18 @@ function BlueprintString.parse(spec)
     if(part.kind == "assembling-machine") then
       -- what no inserter brings, the bot carries (in name order, so runs repeat)
       local wanted = {};
+      local by_line = {};
       for item in pairs(select(2, recipe_items(part.recipe)) or {}) do
-        if(not (receives[i] or {})[item]) then wanted[#wanted + 1] = item; end
+        if(not (receives[i] or {})[item]) then
+          wanted[#wanted + 1] = item;
+        elseif(not own[i][item]) then
+          wanted[#wanted + 1] = item;
+          by_line[item] = true;
+        end
       end
       table.sort(wanted);
       for j, item in ipairs(wanted) do
-        inputs[#inputs + 1] = {building=i, type=item, slot="input"};
+        inputs[#inputs + 1] = {building=i, type=item, slot="input", line=by_line[item]};
       end
     end
   end
@@ -676,7 +786,7 @@ function BlueprintString.parse(spec)
   end
   return {name=spec.name, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs,
           partial=spec.partial,
-          sends=spec.sends, takes=spec.takes, port_in=port_in, port_out=port_out,
+          sends=spec.sends, takes=spec.takes, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,
           power=power or nil, powered=powered or nil, packs=#pack_list > 0 and pack_list or nil,
           label=blueprint.label}, nil, {errors=errors, warnings=warnings, flows=flows};
 end

@@ -63,9 +63,10 @@ local BLUEPRINTS = {
   -- blueprints/src/iron-smelter-early.json
   ["iron-smelter-early"] = "0eNqd1tGO2jAQBdBfsebZqYjjOCTv/YpqVYUw3bXk2Mg27SKUf68ILYuK3fXwFKGE4zu5huQMO3PEg9c2wnAGM+7QwABfR29OTHtnWZjRRPQDGy1Dg1P0emJ7r41hzrKR7dBEzoJ+Zz+O3o4TBoY6vqFnQe+Rs4MZIwambXRsesMQA3DQEWcY7tbmoCdnAwzfzhD0qx3NJY4dZ4QBQnQWqz88LBy03eM7DPXCE1f/DVnN2mr7Wq1Z774llhcOaKOOGq8Lrh9O3+1x3qGHoeb/pzgcXNBRO3tZ9ZLjS8vhtB4XDnvtcbqe3V4C/qOLmx79aMPB+Vhd7mGebUrYhszKElaS2baEbcmsKmEVme1K2I6nd+KDKq83dkkY21KjqvNITwuiUka9ISZJKzUtyjaJCGKUtPKx9bUN6CP6R0Dkfku1SJGygGxp5MeW/+XcHm21/hk+suqOTTmqINomF02mxK5ArASJ3BYOWzWfTNsTum2LihAbQreFZE3stk1PKwSh27akCNFQui0jJbXb3LQtoduurAhF6LaQ7Ijddplpt4Ruu6Iiekq3RWSzoXabmba5ezzMozHV7U3q4Azma5YZTjzHqQzX0Dj1STr5HJdL19K4Wxe5eOpJb833wuEn+rCebpXoWylk36tadmJZfgMCVAKM",
   ["science-station"] = "0eNqdk91uwjAMhV8l8nWKltJQmtfY5YSmNHjMWppUSdiPUN99ovyIQQeUyyjxOf5O7A3Udo1tIJdAbcDqGi0oeDaEziCLSSfyTjHvkAVcMu2WLH15tgqIjsX9s0abd3IYGbnkmWbBfzH/xtJ7QGRW1xE4UMIG1IkdBzLeRVAvG4i0ctpuO3C6QVBg/YpiIpPtLbJWmw/oOJBb4jco0fGhKl2fvMm7BQd0iRLhzqY//Ly6dVNjACX4oTA22toMLZoUyGSttwgcWh9pi791+AY1nUgOP6CKiey29mdq+VFNx4hNbcmtsn0ymbiUE3s5OZEdh4CG2r54nXzTp37OfuE4PTqSixgShv+b3rksKaDZ3Yp8QLHgp1FeiMkTsYFqOTKBg5z4m8B/f3/hN7uD/+AxPed/GhAsHwSoHgSYjwAozwHmA4LVYxM9G/5P8XRHf+WoARPi+oRV1ydM5OMAy+srK+7ZICHGEd7YITG9gSjHIR7b6xkXHD4xxP5azvJKFnlRVTNRlHnX/QL4+fGy",
-  -- a gear assembler: an assembling machine making iron gear wheels, a pole;
-  -- the bot carries it the plates (blueprints/src/gear-assembler.json)
-  ["gear-assembler"] = "0eNptj9FKxDAQRX8l3OdksbVdaX7AjxCRtA7dwWRakqy6lP67pHZV1KfhMsw5dxb0/kxzZMmwC7zrycPinlxULiUKvadolZNrYhlVcMOJhVRwLyVynESN5eLtROSTVk7NkydocKYA+8OhwcMkCfZhQeJRnC9acYFgUUCmgMwGwqrB8kzvsNX6qEGSOTN9Hm/h8iTn0FOErfQV8t3T7D1NBY15Spx5kqIrwEOrcdnmqhFp4Pn/Bn9M9ZcpBee9IU9DjjyY/eVfottddHNo1/LEK8W0bdtj3bVN3XTdsWru6nX9AC27hBY=",
+  -- a gear assembler: an assembling machine making iron gear wheels, a pole, an inserter taking the
+  -- plates from a belt that runs past it and on (head and end open for lines: a furnace block's plates,
+  -- the next machine); the bot carries them while no line brings any (blueprints/src/gear-assembler.json)
+  ["gear-assembler"] = "0eNqdktFOwzAMRX/F8nM60a4drG98B0Io7cxmkTpV4gHT1H9H6TYoFDSJpyhycu6xkyM2bk99YFGsj+hsQw5rvBewMVLXOJYtdLbdsRB09iVtOXiBLdkAbzsiFw1Y6L0jA1aAJVJQCqCTw72zShGeg+/AQkNOQXdWIewlQm+jAitY2YAXNMhKHdYTMYPceolYPxwx8lasS65iO8IaU0CWbLLRBgeDLBt6xzofHg2SKCvT6fK4OTzJvmsoYJ2bC+Sr2ezcbJajwd5HVvaS4hJwURk8jOtgMFDL/e8Gs6TiMyl21rmMHLUauM3S3OZBy3PQzaIaEu3S6nm2f184mW04UHuqluanynIC1GAl9j5olt5kji0nHt+wdzNs+Q9sfh1b/QNbXMeu0td4pRDHerUq1lVZlOv1Ki9vi2H4APOEB1o=",
   -- the same for copper cable (blueprints/src/cable-assembler.json)
   ["cable-assembler"] = "0eNptj8FqwzAQRH9FzFkOtWunWNd8RilFVpd0qSQLSQkJRv9e5DhtaXtahmXmzSyY7IlCZJ+hFlg9kYXCQU+WhE6J3GQpKqH9XbE/CqfNO3sSTn9UaeYQKApTTVJoEWZLkOBMDuoHQILN7BPU84LER69tZXrtCAq3kGYNQZFg/0YXqLa8SJDPnJluzlVcX/3JTRShWnlP+C7YbAWbFhJhTpx59pVVA3eDxHW9RSKS4fAP/g+m+8Ikp61tyJLJkU2zjf1FedwoD7uh1AVnimn9DvtuHPquH8d92z91pXwCM7OAvQ==",
   -- the same for pipes (blueprints/src/pipe-assembler.json)
@@ -78,12 +79,13 @@ local BLUEPRINTS = {
   -- three labs in a row, an inserter passing packs from one to the next, two
   -- poles; the bot puts the packs in the first by hand (blueprints/src/lab-row.json)
   ["lab-row"] = "0eNqVkd1qwzAMRl/F6Foda5of4mfoG4wynFRkYo4cbHddCXn34ZSVQLuwXhlbnPNJ8giNPdHgWSLoEaxpyIKGvWmUd2et4ocnUtY0QbEokx5RsQTykXxQgwmBpVODaT+DMtZJhyqenRqcpQAIHKkHvQhB4NZJAP02QuBOjE25YnoCneJhQmA50jfo7XRAIIkcma7AfLm8y6lvyIPe4hJEGFzgyE6SMfEvBcJlPqcJ7+hsnS7W6d06Xa/T+Y3+3eW9YrdQIBzZU3ut5g+ExT+E1TPC8iYMvbF2Q5ba6LndpJ/9u9nXx/NWz9mqpe2A8EU+zNWizOoiz/K6Lrd5lU3TD/6E5Ws=",
-  -- the same for transport belts, then inserters (blueprints/src/belt-assembler.json, inserter-assembler.json)
-  ["belt-assembler"] = "0eNptj9FqwzAMRX/F3GenLFnSET/2N8YYTiY6MVsJtltagv99OEu7se1JXITOuVowuBPNgSXBLHB2IAeDA7mkbIzkB0fBKCu3xHJU3o7vLKS8/SgxBStxnkJSA7kUtbJqnhxBgxN5mB8KDR4niTDPCyIfxbpiFesJBndOVTjIGixvdIGp84sGSeLE9HW7huurnPxAAabWN8Z3y2prWdXQmKfIiScptgLcdRrXdWaNQCPP/xb4I2ruouitcxU5GlPgsdoe/uV53DwPuy6XH84U4rrt9k3ftU3b9/u6fWpy/gSQ24Qc",
-  ["inserter-assembler"] = "0eNplj+FKxDAQhF8lzO/0sLU9ad7AZxA50rici8m2JDm5o+TdpbVVOX8twzLzzcwY/IWmyJJhZng7kIfBsySKmaKyKVEYPEWjrOyK5ayCde8spIL9WCRvhqSVVdPoCRqcKcD8AWiwGyXBvMxIfBbrF6bYQDDYE1A0WN7oClOXVw2SzJnp27WK20kuYaAIU+vd/dus2ppVNTSmMXHmURbOEnjoNG7rLRqRHE936H+I5geRgvW+Ik8uR3bVNvKO8LgRHg5dWdp/Ukzrtzs2fdc2bd8f6/apKeULKFx+7w==",
-  -- a cable machine, an inserter into a machine making electronic circuits
-  -- (blueprints/src/circuit-assembler.json)
-  ["circuit-assembler"] = "0eNqVkdFuwyAMRX8F+ZlUS5p0Kq/9jGmaCLU6a2AQkGlVxb9PSZp2U7qHPSG4+Nxr+wK9HTBE4gzqAlb3aEHBgaIZKAudErreYlRCC6N7i8sT8Uk4bd6JUQrNgjhhzBgFcfZCL5pw+mP8ihZNjp7JCDOzkxRaBG8RJFBGB+pHFAlkPCdQLxdIdGJtx3SsHYKCO6u6sqBIID7iF6i6vEpAzpQJ5/rpcn7jwfUYQdVy4dw7qa5pqxokBJ8ok+fRcQRuOgnn6SwSIhoKY7HxIWCspplAkSub5mazTGaN3v5CHymimdW6eUDc/jN49zj4w+mtzNqbWXLa2mquIlNdN/ZHJ0+browL+MSYJrXbNfuubdr9fle3z00p317s0fg=",
+  -- the same for transport belts, then inserters, the gears (and circuits) carried by the bot
+  -- (blueprints/src/belt-assembler.json, inserter-assembler.json)
+  ["belt-assembler"] = "0eNqdktFuwjAMRX/F8nOK1tKy0bd9xzRNafHAWuJWiZmGUP99CgXG6CYkniIr8bnHVvbYuC31gUWx3qOzDTms8VnAxki+cSxr8LbdsBB4+5FKDVZi3wWFhpxGAxb6zpEBK8ASKSgF0PEth06gd1YpwnvoPNhDE+jGKoStROhtVGAFKyvoBA2yksf6wssgt51ErF/2GHkt1iVVsZ6wxrNMlrg4GGRZ0RfW+fBqkERZmcbeQ7F7k61vKGCdmxPjZ9TsOGqWo8G+i6zcSUpLwFllcHc4B4OBWu7/FJgEFeeg6K1zGTlqNXCbpa1Nc+bHnIdZNSTasfe02f8bRrEVB2rH29Jcq8wvgFfiE2x54fEL+zTBlndg89vY6g5scRu7SD/jk0I83FeLYlmVRblcLvLysRiGbyrIB1g=",
+  ["inserter-assembler"] = "0eNqdkt1OwzAMhV/F8nU60a4drHc8B0Io7cxmkThV4iGmqe+Osj/GKjSJq8hx/J1zkuyxc1saIotiu0dnO3LY4rOATYl851jW4G2/YSHw9iOXLImiUkwGLAzBkQErl13Q06kYBAZnlRK8x+DBQkdOQTdWIW4lwWCTAitYWUEQNMhKHtsrRwa5D5Kwfdlj4rVYl02K9YQtngVxNMiyoi9sy/HVIImyMh2nDsXuTba+o4htac7TP/GKU7yiRINDSKwcJOtk4KwxuDuso8FIPQ830hOJ6iKRvHWuIEe9Ru6LfFNThflJ4WHWjJl2G+7PgaOlFUfqj93a3FqZXwE1WklDiFrkV5hi6ysfv7BPE2z9D2x5H9v8A1vdxy7yn/ikmA79ZlEtm7qql8tFWT9W4/gNjPAAZg==",
+  -- a cable machine fed copper plates from a belt past it (as the gear assembler), an inserter into a
+  -- machine making electronic circuits, whose iron plates the bot carries (blueprints/src/circuit-assembler.json)
+  ["circuit-assembler"] = "0eNqdk81OwzAQhF9ltWcHkdAUmiuPgRBy3AVWOGvLdoGqyrsjN/1JSRCCkxWv5pvZSbLD1m7IB5aEzQ6tbslig/cczIYT6Bipay2FBjQY3Vo6XrG8QKfNKwvBM63BOO8pgLc6UYR2C1qAJVJIFOA5uA40tGQTpFedIGwkgtcxQTaRNThRFwqW5ECfHDr9lg3JkknBCRswQ8KoIH048M5SRIWcqMNmtJNCNk4iNg87jPwi2uY1RXeEDZ5xxQGHvUKWNX1iU/aPCkkSJ6ZBv3/YPsmmaylgU6oj51xJcQhclKjQu8iJnWTHDLyqFW73Z68wkGGfxUNxxb5c7NXEpjrZHMuZom8u0GsOZIZpWc0Qb/4YvJ4PPtvexGxxMoudtrYYVGyK/Mp+3uT6qu4z7S/a4nokVt+D1CPcz02eGDNVTpDLETIFLdG7kIr8lc+Ay4twI/DdhHv7H275O/fuP9zqd+4q/yrvFOJ+Xi+rVb2oFqvVslzcVn3/BUILd48=",
   -- an electric drill into a chest (blueprints/src/coal-mine-early.json)
   ["coal-mine-early"] = "0eNp90NtqwzAMBuBXMbp2Cjl1i+/7FKMMxxGdQJGD7W4Lwe8+km6h7HQlhOD7JS3Q8xWnQJLALMC2RwYDJxt4Vs5bViMJGmVFIaNLgZwaAjErkuSVVe4FY9LKqskzggZKOIK5UzWQ8xLBPC0Q6SKW1yCxI4KBL7MYSUguxUZD1kAy4DuYMp81oCRKhDdia+ZnuY49BjCl/p/SMPlIibysqat4aDXMW80aBgrobtPHrH/o1a6/eT+gFNu1f6P1oc2/MPXOxNEyF/uqnz/7ptX32lnDK4a4Tdtj1bVN1XTdsWweqpw/AKkclCA=",
   -- steam power in a row of four boilers and four engines (blueprints/src/steam-power-row4.json)
@@ -99,8 +101,20 @@ local BLUEPRINTS = {
   -- gaps of one row, as the replay's first electric drills (R23, 10:37); no underground belts, so it needs
   -- no logistics (blueprints/src/drill-column-belt.json)
   ["drill-column-belt"] = "0eNqd1t1q2zAUwPFXOZyrDZQS+SOOfb+nKGPY8Yl7QJaMpHQtwe8+7G5rIQkc+dLI/GQJ/rKu2JkLTZ5txOaKpu3IYIM/DJ2i5xP0no0JQBxfyEPgnsCdoYWOTFQwOUMB2EJ8IRjaKSyDzhJ491sBxwBke3ATWTg7v75l2BI4C9+sg4vtyQ/eXWy/gqGB7sKmbztD0NHZeQLjBg6RT+E7KuRIIzZfPlkhn5wN2DxfMfBgW7OswrYjYYP0dxG7kS3bYbeuBWeFbHt6w0bPPxWSjRyZPoj14f2XvYwdeWy0+kdF39owOR93y3eiwskFjuzsMt0bNvlTqfAdm/1TOSvs2dPpY/Q4qxs2S2a1hM2T2UzCFslsLmHLZLaQsIdktpSwVTJ7kLDHZLaSsHUye5Swep/s1iI3vTMtCk1vKE2Umk5vTYti0+m1aVFuOr03LQpOpxenRcnpz+buH+Q3vn50Whb3+ONWvhDx9Va+kvDZfvPm7EW+3uznIj9L9ctH/yyd3fPzrX4p84utfi3zy62+Fm7QZ7ZhbI3Z/Z9mudPd8sWXC849rtrGVQ+44zZuPbKWW90r+bAOl4esLousqOuDLqpsnv8Ah+Scdw==",
-  -- iron-smelter-early without its drill: the head of its belt takes the line (blueprints/src/furnace-block.json)
-  ["furnace-block"] = "0eNqd1dtq4zAQBuBXEXMtl1iWfHqO3i1lcZzpVqBIRlLaLcHvvsTZ3QYiUU0ujfE3//j34Qx7c8LFaxthPIOZ9mhghOcPNO/IQnQW2evJ22nGwFDHN/Qs6AMy98omy5xHtkcTOVvMFDEwbaNj8xuGGICDjniE8WYEBz07G2D8cYagf9nJXKba6Ygwwjat+jsNVg7aHvA3jPX6wgFt1FHj9dLt4POnPR336GGs+T8i+smGxflYXVIBh8UFHbWzlzEX6klx+ISxeVIrh4P2OF/P9iu/YwWZlSVsQ2ZVCSvJbFvCKjLblbAtT7d+p8rrjV0TRldqVHUe6WlB2pQxEIMkkXpHS9InkZoYJa18PfnaBvQR/T0gcq9SLVJkU0AqGvn1xH84d0Bbbd+de7a9YVOOKoi2y0WTKbEtECtBIrvCZavmm217QreqrIiB0G0ZKXbEblV6W1ETulUlRQhB6baMbKjd5raVhG67siIUodtCsiV222W27QjddkVF9JRuy8iB2m1m2+bm93CcjKnQ4By9nqvFGczXLDNc/RjXZjhB49pv0jWPcbl0ksb97yIXTz3obfleOLyjD9tp1YpBSSGHoa1lJ9b1D0gPx6g=",
+  -- iron-smelter-early without its drill: the head of its belt takes the line; the west furnaces put their
+  -- plates into chests (the bot's), the east ones onto a belt whose end sends them on to the assemblers, as
+  -- the replay's smelter rows feed its machines (blueprints/src/furnace-block.json)
+  ["furnace-block"] = "0eNqd19+O4iAUBvBXIeeaTiyF/nuOvdtsJljPrCQIDaDuxPTdJ63rjol0A72sxV8/+Xq03mCvzzg6ZQL0N9Byjxp6+HFFfUHigzVIPs7OyAE9QRWO6IhXByT2g0hDrEOyRx16Eo5IrugDsQY9Gc9hfkU5MmoZ0BNlgiXDEX3wdFmL8rHWzqfkwpBwlIFolBf0RC4E8fYcjgTNASiogCfonyJTUIM1HvqfN/Dqt5F6/hRGnhB6WNIXf9PDREGZA/6Bvpx+UUATVFB4f+ty8Pluzqc9OuhL+iCCk8aP1oVijgcURutVUNbMl5mpN0HhE/rqTUwUDsrhcD/bTvSFZdksT2GrbFaksDybrVNYkc02KWxN462/qPy+sVPEaFKNolxH2rwgdczoMoNEkXKXl6SNImVmlLjyfecr49EFdK8AWxulksXIKoEUeSRPIHdrJI+JIkEsWBb5faNfrT2gKZYv1QhbPbExqMnoRKRtYJvRSSLZZXQiUjaQ7XI6SSPL3E5EvBOWMydN0gaynDlJJHPmpEnawKw5SSOz56RZ6eTpV+EktS5Q4xCcGorRalyvh69w7TauXuG6PE78P12128atpKvKPO5fF2vx2EbvkS/xyaNefaqjL5GqDS5PcPkGVyS4YoNbJ7j1BrdJcJsNbpvgtvOfgAs6vywQNesEZ7zr6pI3bJq+ALA+S8c=",
+  -- a red science unit: iron plates from a belt past its west side into a gear machine, the gears by an
+  -- inserter into a red science machine, copper plates into it from a belt past its east side, the packs
+  -- into a lab; both belts run on to the next unit, which stands right under it (the replay's machines
+  -- feed each other and its labs; the bot carries what no line brings yet)
+  -- (blueprints/src/red-science-line.json)
+  -- red science at the furnaces of a burner iron column, as the replay has it at 12 min (the furnaces
+  -- are the column's; west of it and east of it)
+  ["red-science-column"] = "0eNqVlGGPmzAMhv9K5C/bpGQ6KLSDn3Ffp2kKqa+1FhyUhLtVFf99CrSsp3Kn8gkF+33s1zicobE9dp44Qn0Gqxu0UMMz7kUwhGxQ6CjiEcUbhihees/aYBDuRWjR9J7RC/KOhXG2b1l8TalzlvY4aqfgl/CtFp3VEYNoToI4oI9Jz9EJLQ6ovWi1ORKjHGXpTbiG/U1L77I6bf7MWVY3IIEitlDfWJNAxnGA+ucZAh1Y2+SWdYtQg+6ja3Ukx+pSQCUmDBKI9/gX6mz4JQE5UiScIOPh9Jv7tkEPdSavsKmBzgVKwFQl6b+XEk7jcxjknTqf1deZ3CM2NwgJe/JopmixANzMQB0Cto0lPqjL0FR2Dy/fwT0a6j4fzF3F4gELuzUWypUWqmULaTdV2iP1dkS0S61vH2g9y9b0vltDzB8h/piJodXWKrRooiejOmfx42V5Wt63ah1t9zkte1qHm51/xPt/mUJ0jOryO1kgbaZvskjJV1I2Q7rkr+jDGCq3eVUWeVFV26zY5cPwD/u6tp0=",
+  ["red-science-column-e"] = "0eNqVlGGPmzAMhv9K5C/bpORUOOCu+Rn7Ok2TSX1ttOCgJGxXVfz3CWhZb6VT+UhsP35fx+EEteuoDZYT6BM4rMmBhq+0E9FYYkMCk0gHEoQxibcuMBqKwr8JFHUXmIKwwbMw3nUNi89D6pyFgcbaKfgpftGidZgoivooLEcKaajn5AWKPWEQDZqDZZJj2XASL+FwJelDVovm55zlsAYJNlED+sqaBGs8R9DfThDtntENbhkbAg3YJd9gsp7VuYEamNBLsLyjd9BZ/10CcbLJ0gQZP44/uGtqCqAzeYFdXIGE1kc7UIdW76Dzp1LCEXT2VPYSdjaQmaJZ3ssbYr6CmD9EfJ6JGCM1tbO8V+dJquyWXnzQG8jYdpQTPKvhZtTvA5GDhU7FA9qrVdMoV2p/XdZ+/6ZvOlYPeMg2q0y8zMhpS/+lXS/IQvnrXB4bdE6RI5OCNar1ju4vx2aZtl1Hq/5PyzbrcPPk7vH+PqiYPJM6/1IWSNPIFiH5OshzPzzzXxTiGCmrfFsWebHdVlnxkvf9Hzvtttc=",
+  ["red-science-line"] = "0eNqd1tuO2yAQANBfQfNsV8HxJXb/oq9VVWEyTUbFgAB3dxX53ys7l90qthb6ZNnAmQExI1+gVyNaRzpAdwElelTQwTc8Mi8JtUQ2agodI2c0s0oE9OyXMwMTrEcVmBU+MAqevaAPzNMRGelgmGAnFI4NQp5JY8bCGZcv/j7sPoR4zJLGWnT3OMtMCuvxUNziXW0r5O+HrUT/lfUmnJc1nrlRM6MhAwo4QPdhzxmQNNpD9/0Cnk5aqPkYtBgQOhBjMIMIZHR+yzSfw8CUAekjvkLHpx8ZoA4UCK/I8vL2U49Djw46nt2x4IT21riQzzlBBtZ4mu054Ct0uy9VBm/Lc8rgSA7ldfQwZU9skczyGHafzBYxbJnM7mPYKpktY9g6ma1i2CaZrWPYw4Ml7dEFdM8g37oDvFgR24covMehV6RP+a1Cc/6s7//RHUqySzrO6Hyu+PzljKhgJRLfRSRfJSXPeWL2zXr226X/HLKI2EW7tYtyTYyvQ57UNniZDkc1Dl6lw1Gtg9fpcFTz4E06HNU++CEdjmogvE2Ho1pIEVOGzdbh7tbE9ypUot/G5n2vLX+vKD8IpXJUKIMjmVujcLu/7Ta4fRpXfcKVaVz7CVf9X3bzZZz/Pv6g88toVRdtVRZl29a8bIpp+gsBIUAz",
 };
 
 return {
@@ -134,21 +148,28 @@ return {
     -- a column of electric drills on coal, built with those that have a place (at least min_drills)
     {name="CoalColumn", blueprint="drill-column", resource="coal", product="coal", partial={min_drills=2}},
     -- drills on the ore and furnaces off it, joined by the connect_belts rule: a belt's end sends an item
-    -- (`sends`), a belt's head takes it (`takes`)
+    -- (`sends`), a belt's head takes it (`takes`); a furnace block sends plates on to the assemblers that take
+    -- them, each of those sends on what it doesn't take to the next
     {name="IronDrills", blueprint="drill-column-belt", resource="iron-ore", sends="iron-ore", partial={min_drills=2}},
     {name="CopperDrills", blueprint="drill-column-belt", resource="copper-ore", sends="copper-ore", partial={min_drills=2}},
-    {name="IronFurnaces", blueprint="furnace-block", takes="iron-ore", product="iron-plate"},
-    {name="CopperFurnaces", blueprint="furnace-block", takes="copper-ore", product="copper-plate"},
-    {name="BeltAssembler", blueprint="belt-assembler", product="transport-belt"},
-    {name="InserterAssembler", blueprint="inserter-assembler", product="inserter"},
-    {name="CircuitAssembler", blueprint="circuit-assembler", product="electronic-circuit"},
+    {name="IronFurnaces", blueprint="furnace-block", takes="iron-ore", sends="iron-plate", product="iron-plate"},
+    {name="CopperFurnaces", blueprint="furnace-block", takes="copper-ore", sends="copper-plate", product="copper-plate"},
+    {name="BeltAssembler", blueprint="belt-assembler", takes="iron-plate", sends="iron-plate", product="transport-belt"},
+    {name="InserterAssembler", blueprint="inserter-assembler", takes="iron-plate", sends="iron-plate", product="inserter"},
+    {name="CircuitAssembler", blueprint="circuit-assembler", takes="copper-plate", sends="copper-plate", product="electronic-circuit"},
     {name="LabRow", blueprint="lab-row"},
-    {name="GearAssembler", blueprint="gear-assembler", product="iron-gear-wheel"},
+    {name="GearAssembler", blueprint="gear-assembler", takes="iron-plate", sends="iron-plate", product="iron-gear-wheel"},
     {name="CableAssembler", blueprint="cable-assembler", product="copper-cable"},
     {name="PipeAssembler", blueprint="pipe-assembler", product="pipe"},
     -- red science packs from an assembling machine (once automation is
     -- researched), its pole in reach of ours; its lab can be the power blueprint's
     {name="RedScience", blueprint="red-science"},
+    -- red science fed by lines from the furnace blocks, its gears made beside it
+    -- red science at the west or east furnaces of an IronColumn4 standing: the furnaces are the column's
+    -- (shared), the gears made beside the machine, copper carried by the bot
+    {name="RedScienceAtColumn", blueprint={"red-science-column", "red-science-column-e"}, shared="iron-ore"},
+    {name="RedScienceLine", blueprint="red-science-line", takes={"iron-plate", "copper-plate"},
+      sends={"iron-plate", "copper-plate"}},
     -- a second machine of red packs for the same lab
     {name="RedScience2", blueprint="red-science-south"},
     -- green science packs into a lab of ours (once logistic science is

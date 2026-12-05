@@ -34,6 +34,20 @@ T.describe("Feeding assembling machines", function()
     T.eq(FeedAssemblers:run({ player = player }), nil)
   end)
 
+  T.it("feeds what a belt brings only while no line feeds the belt", function()
+    local one = source("iron-gear-wheel", 0)
+    one.blueprint.takes, one.blueprint.inputs[1].line = "iron-plate", true
+    storage.resource_managers[player.index].sources = { one }
+    local fed = ConnectBelts.fed
+    ConnectBelts.fed = function() return false end
+    local before = FeedAssemblers:run({ player = player })
+    ConnectBelts.fed = function() return true end
+    local after = FeedAssemblers:run({ player = player })
+    ConnectBelts.fed = fed
+    T.eq(#before, 1, "no line yet")
+    T.eq(after, nil, "the line brings them")
+  end)
+
   T.it("applies only while a gear assembler stands", function()
     T.falsy(FeedAssemblers.when(player), "none")
     storage.resource_managers[player.index].sources = { source("iron-gear-wheel", 0) }

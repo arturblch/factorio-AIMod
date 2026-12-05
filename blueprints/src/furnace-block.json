@@ -1,6 +1,6 @@
 {
  "blueprint": {
-  "label": "Twelve stone furnaces either side of an ore belt, plates into chests",
+  "label": "Twelve stone furnaces either side of an ore belt: the west ones put their plates into chests, the east ones onto a belt that leaves at the south end",
   "item": "blueprint",
   "icons": [
    {
@@ -124,14 +124,6 @@
    },
    {
     "entity_number": 14,
-    "name": "wooden-chest",
-    "position": {
-     "x": 6.5,
-     "y": 3.5
-    }
-   },
-   {
-    "entity_number": 15,
     "name": "inserter",
     "position": {
      "x": 0.5,
@@ -140,7 +132,7 @@
     "direction": 4
    },
    {
-    "entity_number": 16,
+    "entity_number": 15,
     "name": "inserter",
     "position": {
      "x": -2.5,
@@ -149,7 +141,7 @@
     "direction": 4
    },
    {
-    "entity_number": 17,
+    "entity_number": 16,
     "name": "wooden-chest",
     "position": {
      "x": -3.5,
@@ -157,10 +149,19 @@
     }
    },
    {
-    "entity_number": 18,
+    "entity_number": 17,
     "name": "inserter",
     "position": {
      "x": 2.5,
+     "y": 5.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 18,
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
      "y": 5.5
     },
     "direction": 12
@@ -169,30 +170,13 @@
     "entity_number": 19,
     "name": "inserter",
     "position": {
-     "x": 5.5,
-     "y": 5.5
-    },
-    "direction": 12
-   },
-   {
-    "entity_number": 20,
-    "name": "wooden-chest",
-    "position": {
-     "x": 6.5,
-     "y": 5.5
-    }
-   },
-   {
-    "entity_number": 21,
-    "name": "inserter",
-    "position": {
      "x": 0.5,
      "y": 5.5
     },
     "direction": 4
    },
    {
-    "entity_number": 22,
+    "entity_number": 20,
     "name": "inserter",
     "position": {
      "x": -2.5,
@@ -201,7 +185,7 @@
     "direction": 4
    },
    {
-    "entity_number": 23,
+    "entity_number": 21,
     "name": "wooden-chest",
     "position": {
      "x": -3.5,
@@ -209,7 +193,7 @@
     }
    },
    {
-    "entity_number": 24,
+    "entity_number": 22,
     "name": "inserter",
     "position": {
      "x": 2.5,
@@ -218,7 +202,7 @@
     "direction": 12
    },
    {
-    "entity_number": 25,
+    "entity_number": 23,
     "name": "inserter",
     "position": {
      "x": 5.5,
@@ -227,15 +211,7 @@
     "direction": 12
    },
    {
-    "entity_number": 26,
-    "name": "wooden-chest",
-    "position": {
-     "x": 6.5,
-     "y": 7.5
-    }
-   },
-   {
-    "entity_number": 27,
+    "entity_number": 24,
     "name": "inserter",
     "position": {
      "x": 0.5,
@@ -244,7 +220,7 @@
     "direction": 4
    },
    {
-    "entity_number": 28,
+    "entity_number": 25,
     "name": "inserter",
     "position": {
      "x": -2.5,
@@ -253,60 +229,114 @@
     "direction": 4
    },
    {
-    "entity_number": 29,
+    "entity_number": 26,
     "name": "wooden-chest",
     "position": {
      "x": -3.5,
      "y": 7.5
+    }
+   },
+   {
+    "entity_number": 27,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 4.5
+    }
+   },
+   {
+    "entity_number": 28,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 6.5
+    }
+   },
+   {
+    "entity_number": 29,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 4.5
     }
    },
    {
     "entity_number": 30,
     "name": "small-electric-pole",
     "position": {
-     "x": 2.5,
-     "y": 4.5
+     "x": 5.5,
+     "y": 6.5
     }
    },
    {
     "entity_number": 31,
     "name": "small-electric-pole",
     "position": {
-     "x": 2.5,
-     "y": 6.5
+     "x": -3.5,
+     "y": 4.5
     }
    },
    {
     "entity_number": 32,
     "name": "small-electric-pole",
     "position": {
-     "x": 6.5,
-     "y": 4.5
-    }
-   },
-   {
-    "entity_number": 33,
-    "name": "small-electric-pole",
-    "position": {
-     "x": 6.5,
-     "y": 6.5
-    }
-   },
-   {
-    "entity_number": 34,
-    "name": "small-electric-pole",
-    "position": {
-     "x": -3.5,
-     "y": 4.5
-    }
-   },
-   {
-    "entity_number": 35,
-    "name": "small-electric-pole",
-    "position": {
      "x": -3.5,
      "y": 6.5
     }
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 3.5
+    },
+    "direction": 8,
+    "entity_number": 33
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 4.5
+    },
+    "direction": 8,
+    "entity_number": 34
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 5.5
+    },
+    "direction": 8,
+    "entity_number": 35
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 6.5
+    },
+    "direction": 8,
+    "entity_number": 36
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 7.5
+    },
+    "direction": 8,
+    "entity_number": 37
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 8.5
+    },
+    "direction": 8,
+    "entity_number": 38
    }
   ]
  }

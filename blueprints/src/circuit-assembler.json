@@ -1,6 +1,6 @@
 {
  "blueprint": {
-  "label": "Circuit assembler: a cable assembling machine, an inserter into a machine making electronic circuits, a pole",
+  "label": "Circuit assembler: a cable assembling machine fed copper plates by an inserter from a belt that runs past it and on, an inserter into a machine making electronic circuits, two poles",
   "item": "blueprint",
   "icons": [
    {
@@ -45,6 +45,50 @@
      "x": 3.5,
      "y": 0.5
     }
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": -0.5,
+     "y": 0.5
+    },
+    "entity_number": 5
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -0.5,
+     "y": 1.5
+    },
+    "direction": 12,
+    "entity_number": 6
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -1.5,
+     "y": 0.5
+    },
+    "direction": 8,
+    "entity_number": 7
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -1.5,
+     "y": 1.5
+    },
+    "direction": 8,
+    "entity_number": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -1.5,
+     "y": 2.5
+    },
+    "direction": 8,
+    "entity_number": 9
    }
   ]
  }

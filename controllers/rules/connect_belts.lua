@@ -13,11 +13,13 @@ local log = Logger.makeLogger("ConnectBelts");
   (LayBeltTask) where none runs from the one to the other. Whether one does is
   asked of the belts themselves (belt_neighbours), so a line that is broken is
   laid again. One column feeds one block: the nearest free two are joined.
+  A furnace block sends its plates on the same way to an assembler that takes
+  them, and that one what it leaves to the next: a chain from the furnaces.
   A pair with no way, or still apart after MAX_TRIES lines, is left be
   (storage.belt_tries).
 ]]
 ConnectBelts = Rule:new{name="connect_belts", kind="upkeep",
-  does="lays a belt from a drill column to a furnace block that no belt joins"};
+  does="lays a belt from a drill column to a furnace block, or from a furnace block to an assembler, that no belt joins"};
 
 ConnectBelts.RECHECK = 60;
 local MAX_TRIES = 3;
@@ -44,26 +46,84 @@ function ConnectBelts.reaches(from, to)
   return false;
 end
 
--- The ends of ours that no line joins: {entity=, item=, name=} each, those
--- that send and those that take, in the order their blueprints were built.
-function ConnectBelts.open(player)
+-- Every end of ours: {entity=, item=, name=, blueprint=} each, those that
+-- send and those that take (a blueprint may have several, `ports`), in the
+-- order their blueprints were built.
+local function ends(player)
   local senders, takers = {}, {};
   for i, blueprint in ipairs(Rule.blueprints(player)) do
-    local out = blueprint.sends and blueprint:entity(blueprint.port_out);
-    local into = blueprint.takes and blueprint:entity(blueprint.port_in);
-    if(out) then senders[#senders + 1] = {entity=out, item=blueprint.sends, name=blueprint.name}; end
-    if(into) then takers[#takers + 1] = {entity=into, item=blueprint.takes, name=blueprint.name}; end
-  end
-  for i = #senders, 1, -1 do
-    for j, taker in ipairs(takers) do
-      if(taker.item == senders[i].item and ConnectBelts.reaches(senders[i].entity, taker.entity)) then
-        table.remove(takers, j);
-        table.remove(senders, i);
-        break;
+    for j, port in ipairs(blueprint.ports or {}) do
+      local entity = blueprint:entity(port.index);
+      if(entity) then
+        local list = port.kind == "out" and senders or takers;
+        list[#list + 1] = {entity=entity, item=port.item, name=blueprint.name, blueprint=blueprint};
       end
     end
   end
   return senders, takers;
+end
+
+-- Whether a line of another blueprint reaches the head of `taker`.
+local function fed(senders, taker)
+  for i, sender in ipairs(senders) do
+    if(sender.blueprint ~= taker.blueprint and sender.item == taker.item and
+        ConnectBelts.reaches(sender.entity, taker.entity)) then
+      return true;
+    end
+  end
+  return false;
+end
+
+-- The tiles beside the ends of ours, where their lines run or are to run:
+-- {["x,y"] = {item=, sends=}}. Nothing else is built on them.
+function ConnectBelts.port_tiles(player)
+  local senders, takers = ends(player);
+  local tiles = {};
+  for k, list in ipairs({senders, takers}) do
+    for i, port in ipairs(list) do
+      local tile = ConnectBelts.beside(port.entity, k == 1 and 1 or -1);
+      tiles[tile.x .. "," .. tile.y] = {item=port.item, sends=k == 1};
+    end
+  end
+  return tiles;
+end
+
+-- Whether the head of `blueprint` taking `item` (any it takes, when nil) gets
+-- it by a line.
+function ConnectBelts.fed(player, blueprint, item)
+  local senders, takers = ends(player);
+  for i, taker in ipairs(takers) do
+    if(taker.blueprint == blueprint and (item == nil or taker.item == item)) then return fed(senders, taker); end
+  end
+  return false;
+end
+
+-- The ends of ours that no line joins, those that send and those that take.
+-- A sender joins nothing until it has its item: one that passes on what it
+-- takes (an assembler's plate belt) only once its own head is fed, so lines
+-- go out from the furnaces and never make a ring of machines with nothing
+-- coming in. With `waiting`, also those still waiting for their item (where
+-- the next machine of a chain may stand: BuildBlueprintTask:findInLine).
+function ConnectBelts.open(player, waiting)
+  local senders, takers = ends(player);
+  local open_takers, open_senders = {}, {};
+  for j, taker in ipairs(takers) do
+    taker.fed = fed(senders, taker);
+    if(not taker.fed) then open_takers[#open_takers + 1] = taker; end
+  end
+  for i, sender in ipairs(senders) do
+    local live = true;
+    for j, taker in ipairs(takers) do
+      if(taker.blueprint == sender.blueprint and taker.item == sender.item) then live = taker.fed; end
+    end
+    local joined = false;
+    for j, taker in ipairs(takers) do
+      joined = joined or (taker.blueprint ~= sender.blueprint and taker.item == sender.item and
+        ConnectBelts.reaches(sender.entity, taker.entity));
+    end
+    if((live or waiting) and not joined) then open_senders[#open_senders + 1] = sender; end
+  end
+  return open_senders, open_takers;
 end
 
 local function pair_key(sender, taker)
@@ -77,7 +137,8 @@ function ConnectBelts.pair(player)
   local best_a, best_b, best_distance;
   for i, sender in ipairs(senders) do
     for j, taker in ipairs(takers) do
-      if(sender.item == taker.item and (tries[pair_key(sender, taker)] or 0) < MAX_TRIES) then
+      if(sender.item == taker.item and sender.blueprint ~= taker.blueprint and
+          (tries[pair_key(sender, taker)] or 0) < MAX_TRIES) then
         local distance = util.distance(sender.entity.position, taker.entity.position);
         if(not best_distance or distance < best_distance) then
           best_a, best_b, best_distance = sender, taker, distance;

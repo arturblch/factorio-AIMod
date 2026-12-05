@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIMod: выбор задачи</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: technical reference for the person who writes the bot
+   IDEA a Swiss railway timetable: the order of departures is the priority, one train on the track at a time
+   PICTURE a large Ishikawa fishbone, head = "the task that ticks now", eight bones of causes
+   COLOUR white / near-black ground, black ink, signal red for upkeep and interruption, one grey for the rest
+   TYPE Archivo wide 800 for titles, Archivo for text, system mono for code names
+   LAYOUT title and conclusion across the top, the fishbone full width beneath; then sections in one left edge */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f0f0f0);--grey:light-dark(#666,#a2a2a2);--line:light-dark(#d6d6d6,#363636);--soft:light-dark(#f4f4f4,#191919);--red:light-dark(#e4002b,#ff4f6c);--redsoft:light-dark(#fde7eb,#3b1219)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 Archivo,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(26px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{border-top:10px solid var(--ink)}
+h1,h2,h3{font-stretch:112%;font-weight:800;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);max-width:22ch}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px;padding-top:18px;border-top:3px solid var(--ink)}
+h3{font-size:19px;margin:26px 0 8px}
+p{max-width:72ch;margin:0 0 12px}
+.lead{font-size:18px;margin-top:16px;max-width:80ch}
+code{font:14px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:20px;font-size:15px}
+.nav a{color:var(--ink);text-decoration:none;border-bottom:2px solid var(--red);padding-bottom:1px}
+.nav a:hover,.nav a:focus-visible{color:var(--red);outline:none}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+figure{margin:22px 0 0}
+figcaption{color:var(--grey);font-size:14.5px;margin-top:8px;max-width:90ch}
+svg text{font-family:Archivo,"Segoe UI",sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.fish{display:block;width:100%;min-width:1180px;height:auto}
+.flow{display:block;width:100%;min-width:1120px;height:auto}
+.states{display:block;width:100%;min-width:760px;height:auto}
+.ln{stroke:var(--ink);fill:none}
+.lr{stroke:var(--red);fill:none}
+.lg{stroke:var(--grey);fill:none}
+.t{fill:var(--ink);font-size:14px}
+.tg{fill:var(--grey);font-size:13px}
+.tb{fill:var(--ink);font-size:16px;font-weight:800;font-stretch:112%}
+.tr{fill:var(--red);font-size:16px;font-weight:800;font-stretch:112%}
+.tw{fill:#fff;stroke:none;font-size:17px;font-weight:800;font-stretch:112%}
+.box{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.boxr{fill:var(--redsoft);stroke:var(--red);stroke-width:2}
+.boxg{fill:var(--soft);stroke:var(--grey);stroke-width:1.5}
+.head{fill:var(--red)}
+.mk{fill:var(--ink)}
+.mkr{fill:var(--red)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 40px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.tree,.tree ul,.tree ol{list-style:none;margin:0;padding:0}
+.tree ul,.tree ol{margin:4px 0 6px .35em;padding-left:1.05em;border-left:2px solid var(--line)}
+.tree li{margin:4px 0;position:relative}
+.tree ul>li::before,.tree ol>li::before{content:"";position:absolute;left:-1.05em;top:.78em;width:.75em;border-top:2px solid var(--line)}
+.k{display:inline-block;font-size:12.5px;font-weight:700;padding:0 6px;border-radius:3px;margin-right:6px;vertical-align:1px;white-space:nowrap}
+.k.if{background:var(--ink);color:var(--bg)}
+.k.else{border:1.5px solid var(--ink)}
+.k.up{background:var(--red);color:#fff}
+.k.st{background:var(--grey);color:var(--bg)}
+.k.end{border:1.5px solid var(--red);color:var(--red)}
+.stack{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 28px;margin-top:10px}
+.plate{border:2px solid var(--ink);border-top-width:0;padding:9px 12px;background:var(--bg)}
+.plate:first-of-type{border-top-width:2px}
+.plate b{font-stretch:112%}
+.plate small{display:block;color:var(--grey);font-size:13.5px}
+.plate.order{background:var(--ink);color:var(--bg)}
+.plate.order small{color:light-dark(#bdbdbd,#555)}
+.plate.stage{background:var(--soft)}
+.plate.ins{border-color:var(--red);background:var(--redsoft);border-style:dashed;border-top-width:2px;margin-bottom:8px}
+.note{font-size:14.5px;padding:9px 0 9px 12px;border-left:3px solid var(--line);margin-bottom:8px}
+.note.r{border-color:var(--red)}
+@media(max-width:700px){.stack{grid-template-columns:minmax(0,1fr)}.stack .notes{margin-top:14px}}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{text-align:left;font-weight:700;border-bottom:2px solid var(--ink);padding:6px 8px;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--grey)}
+tr.grp td{background:var(--soft);font-weight:700;font-stretch:112%}
+.ladder{counter-reset:s;list-style:none;padding:0;margin:8px 0}
+.ladder li{counter-increment:s;display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.ladder li::before{content:counter(s);font-weight:800;font-stretch:112%;font-size:22px;line-height:1;color:var(--red)}
+.cls{font:14px/1.5 ui-monospace,Consolas,monospace}
+.cls ul{border-left:2px solid var(--line)}
+.small{font-size:14px;color:var(--grey)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.st thead{display:none}.st tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.st td{border:0;padding:2px 0}.st td::before{content:attr(data-l) ": ";color:var(--grey);font-size:12.5px}.st td.n{text-align:left}}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>Как AIMod решает, какая задача сейчас главная</h1>
+<p class="lead">Приоритет в боте задаёт порядок, а не оценка. В каждый тик работает одна задача: верхняя в стеке <code>GoalMachine</code>. Прежде чем она тикнет, два сторожа стека могут его переделать: <code>JamTimeout</code> снимает зависший шаг, <code>Preempt</code> кладёт срочный upkeep поверх всего. Когда наверху задача порядка (<code>MilestoneGoalTask</code> или <code>StageTask</code>), она выбирает следующий шаг: сначала upkeep-правила по списку, потом step-правила, и задачи даёт первое ответившее правило. Майлстоун определяет, какие стадии вообще есть в цепочке и какие исследования остаются после них, но во время игры ничего не взвешивает.</p>
+<nav class="nav" aria-label="Разделы">
+<a href="#fish">Исикава</a><a href="#tick">Один тик</a><a href="#stack">Стек</a><a href="#order">Выбор стадии</a><a href="#stage">StageTask</a><a href="#work">upkeep → step</a><a href="#rules">Все правила</a><a href="#milestones">Майлстоуны</a><a href="#items">Предметы</a><a href="#classes">Классы</a><a href="#notes">Тонкости</a>
+</nav>
+<figure id="fish">
+<div class="scroll"><svg class="fish" id="fishSvg" viewBox="0 0 1460 740" role="img" aria-label="Диаграмма Исикавы: восемь групп причин, от которых зависит, какая задача тикает в этот тик"></svg></div>
+<figcaption>Диаграмма Исикавы. Голова: задача, которая тикает в этот тик. Сверху то, что задаёт рамку (стек, его сторожа, план, майлстоуны), снизу то, что кладёт задачи на стек (правила upkeep и step, источники предметов, механика внутри задач). Красным отмечено то, что может перебить текущую работу.</figcaption>
+</figure>
+</div>
+</header>
+
+<section class="band" id="tick">
+<div class="wrap">
+<h2>Один тик: в каком порядке всё спрашивается</h2>
+<p>Событие <code>on_tick</code> для каждого игрока с персонажем вызывает <code>AIMod.tick_bot</code> (<code>control.lua</code>). Порядок вызовов в нём и есть порядок старшинства: сначала проверки над стеком, потом сам стек.</p>
+<figure>
+<div class="scroll"><svg class="flow" id="flowSvg" viewBox="0 0 1410 330" role="img" aria-label="Поток одного тика: JamTimeout, затем Preempt, затем Pickup, затем Precraft, затем GoalMachine:tick, где верхняя задача либо снимается, либо тикает"></svg></div>
+<figcaption>Если верхняя задача уже достигнута (<code>achieved</code>), её снимают, и в этот тик больше ничего не происходит. Иначе вызывается её <code>tick</code>, и она может положить подзадачи поверх себя: тогда со следующего тика тикают они.</figcaption>
+</figure>
+<div class="grid2" style="margin-top:22px">
+<ul class="tree">
+<li><b>AIMod.tick_bot(player, machine)</b>
+<ul>
+<li><span class="k if">если</span><code>machine:achieved()</code> (стек пуст): ничего</li>
+<li><b>JamTimeout.tick</b>: сравнивает верх стека с прошлым тиком
+<ul><li>тот же верх 10 мин (<code>levels.minutes</code>), и это не задача порядка → <code>abort</code> всех задач над задачей порядка, они снимаются</li>
+<li>задача порядка наверху (<code>decides_upkeep</code>) пробкой не считается: она ждёт needs или лаборатории и делает upkeep</li></ul></li>
+<li><b>Preempt.tick</b>: раз в 60 тиков
+<ul><li><span class="k else">нет</span>если наверху задача порядка: она сама спрашивает upkeep</li>
+<li><span class="k else">нет</span>если на стеке уже есть задача с пометкой <code>upkeep</code> или прерванная (<code>interrupted</code>)</li>
+<li>иначе <code>Rules.urgent</code>: первое upkeep-правило с <code>urgent(player)</code> → его задачи наверх, у прежнего верха <code>interrupt()</code></li></ul></li>
+<li><b>Pickup.tick</b>: раз в 10 тиков забирает выходы наших блюпринтов в радиусе досягаемости, без ходьбы (правило <code>pickup</code>)</li>
+<li><b>Precraft.tick</b>: раз в 60 тиков, если очередь ручного крафта пуста и свободно ≥ 14 слотов
+<ul><li>смотрит на стек: <code>BuildBlueprintTask</code>, который ещё строится, и <code>StageTask</code> под ним</li>
+<li>ставит в очередь игры одну партию зданий для этого блюпринта и двух следующих (не дальше первого, который ещё нельзя скрафтить)</li>
+<li>задачу на стек не кладёт: стек не меняется, меняется только очередь крафта</li></ul></li>
+<li><b>GoalMachine:tick</b>: снять флаг <code>interrupted</code> у верха; <code>achieved</code> → снять, иначе <code>tick</code></li>
+</ul></li>
+</ul>
+<div>
+<h3 style="margin-top:0">Что это значит для приоритета</h3>
+<p>Старшинство сверху вниз: сброс зависшего шага, затем срочный upkeep, затем подбор по пути и крафт впрок, затем обычная работа стека.</p>
+<p>Precraft — единственный, кто работает не через стек. Персонаж крафтит на ходу, поэтому пустая очередь крафта — простой: правило заполняет её зданиями, которые понадобятся следующими. Очередь игры работает строго по порядку (FIFO), поэтому партия ограничена 10 секундами крафта: крафт, который положит задача, не будет долго ждать за ней.</p>
+<p>Обычная работа устроена как LIFO: последняя положенная задача главнее всех, и родитель не тикает, пока над ним кто-то есть. Поэтому «приоритет» внутри шага решает тот, кто кладёт подзадачи, и в каком порядке: <code>pushStart({a, b})</code> значит сначала <code>a</code>, потом <code>b</code>.</p>
+<p>Когда подзадачи сняты, родитель тикает снова и перепланирует от текущего состояния мира. Поэтому <code>tick</code> каждой задачи должен выдерживать повторный вызов.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="stack" style="background:var(--soft)">
+<div class="wrap">
+<h2>Стек в разгаре стадии</h2>
+<p>Пример снимка стека во время R23 (печи под электробуры). Каждая строка: задача и кто её положил. Пример составлен по коду, это не выписка из лога.</p>
+<div class="stack">
+<div>
+<div class="plate ins"><b>FuelBuildingTask ×N, GatherResourceTask coal</b><small>кладёт Preempt, если горелка &lt; 3 угля; помечены upkeep</small></div>
+<div class="plate"><b>MoveToPointTask</b> к камню, верх стека<small>GroundResourceSource.gather</small></div>
+<div class="plate"><b>MineResourceTask</b> stone<small>GroundResourceSource.gather (вместе с MoveToPoint, через pushStart)</small></div>
+<div class="plate"><b>GatherResourceTask</b> stone до 30<small>CraftRecipeTask: сырьё для крафта; needs = {stone = 30}</small></div>
+<div class="plate"><b>CraftRecipeTask</b> stone-furnace<small>BuildBlueprintTask: крафт зданий блюпринта (craft_order)</small></div>
+<div class="plate"><b>BuildBlueprintTask</b> IronFurnaces<small>правило BuildNext (step)</small></div>
+<div class="plate stage"><b>StageTask R23</b><small>MilestoneGoalTask.pick → start; decides_upkeep</small></div>
+<div class="plate order"><b>MilestoneGoalTask</b> replay → oil-gathering<small>AIMod.setup_bot или сценарий; никогда не achieved</small></div>
+</div>
+<div class="notes">
+<div class="note r"><b>Preempt.</b> Кладёт срочный upkeep над MoveToPointTask; та получает <code>interrupt()</code>: останавливает ходьбу и забывает маршрут. Задачам ниже нужен камень (<code>GoalMachine:needs</code>), Refuel получает это как <code>context.reserved</code> и уголь, нужный им, не тратит.</div>
+<div class="note r"><b>JamTimeout.</b> Если MoveToPointTask (или любая задача выше StageTask) стоит наверху 10 минут, всё выше StageTask снимается через <code>abort</code>. BuildBlueprintTask убирает свои призраки, запись блюпринта считается начатой, и стадия идёт дальше.</div>
+<div class="note"><b>needs().</b> По стеку сверху вниз берётся максимум по каждому предмету. Это читают MakeRoomTask (что не выкладывать), WaitForOutputTask (что принести, пока ждёт), StashSurplus (что не прятать) и Precraft (что не тратить).</div>
+<div class="note"><b>Precraft.</b> Пока бот идёт к камню, правило может поставить в очередь буры для IronFurnaces и следующих двух блюпринтов (R23 и дальше по <code>ahead</code>). Не трогает то, что нужно стеку: <code>needs</code> плюс по одному на каждый BuildBuildingTask, иначе бур съел бы печь, которую сейчас ставят. BuildBlueprintTask считает инвентарь вместе с очередью (<code>count_with_queue</code>), поэтому дважды одно и то же не крафтится.</div>
+<div class="note"><b>Задача порядка наверху.</b> Когда всё над StageTask снято, она снова спрашивает <code>MilestoneGoalTask.work</code>: upkeep или следующий шаг. Preempt в это время молчит: upkeep и так спросят первым.</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="order">
+<div class="wrap">
+<h2>MilestoneGoalTask: какую стадию запустить</h2>
+<p>Задача порядка тикает, только когда со стека снята её StageTask (или подзадачи upkeep). Каждый раз она заново раскладывает стадии плана по состояниям и выбирает одну.</p>
+<div class="grid2">
+<ul class="tree">
+<li><b>MilestoneGoalTask:tick</b>
+<ul>
+<li><b>Стадии</b> = <code>stages(order, milestone)</code>: секции <code>orders.lua</code> по цепочке до секции майлстоуна цели включительно</li>
+<li><b>Обновить состояния</b> (ключ: id стадии или <code>&lt;milestone&gt;/&lt;место&gt;</code>)
+<ul>
+<li><code>running</code>, но StageTask снята:
+<ul><li><span class="k if">если</span><code>yielded</code> → <code>suspended</code></li>
+<li><span class="k if">если</span>своё исследование не готово → <code>background</code></li>
+<li><span class="k else">иначе</span><code>done</code></li></ul></li>
+<li><code>background</code>: исследование готово → <code>done</code>; лабораториям не хватает паков → снова «не начата»</li>
+</ul></li>
+<li><b>through</b> = id стадий в <code>done</code> (для needs вида <code>stages = {...}</code>)</li>
+<li><b>pick</b> (три прохода, ниже) → нашлась → <code>start</code>: положить StageTask (новую или отложенную), конец</li>
+<li><span class="k if">если</span>стадии остались, но ни одна не может начаться → только <code>upkeep</code></li>
+<li><span class="k else">иначе</span>все стадии пройдены → <code>work(player, {}, {}, research_until(milestone))</code>
+<ul><li>задачи → положить; <code>{}</code> → ждать</li>
+<li><code>nil</code> → <code>AIMod.goals_done</code>: «Completed the build order»</li></ul></li>
+</ul></li>
+</ul>
+<div>
+<h3 style="margin-top:0">pick: три прохода по плану</h3>
+<ol class="ladder">
+<li><div><b>Стадия со временем, которое пришло.</b> Есть <code>at</code>, не начата, <code>game.tick ≥ at·3600</code>, needs держатся. Сейчас <code>at</code> есть только у R06 (каменные буры, 5,8 мин).</div></li>
+<li><div><b>Отложенная стадия со временем.</b> Есть <code>at</code>, состояние <code>suspended</code>, needs держатся: она уже раз обогнала остальных и продолжает обгонять.</div></li>
+<li><div><b>Первая по плану</b> не начатая или отложенная, у которой needs держатся. Стадия с невыполненными needs пропускается, и может начаться следующая за ней.</div></li>
+</ol>
+<p class="small"><code>background</code> и <code>done</code> не выбираются. needs проверяет <code>Condition.holds</code>: здания (<code>Milestone.standing</code>), <code>researched</code>, <code>items</code>, <code>stages</code>.</p>
+</div>
+</div>
+<figure>
+<div class="scroll"><svg class="states" id="stateSvg" viewBox="0 0 1040 330" role="img" aria-label="Состояния стадии: не начата, running, suspended, background, done и переходы между ними"></svg></div>
+<figcaption>Жизнь стадии в <code>MilestoneGoalTask.state</code>. Running значит, что её StageTask лежит на стеке. В background исследование идёт в лабораториях, а следующая стадия уже работает.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band" id="stage" style="background:var(--soft)">
+<div class="wrap">
+<h2>StageTask: шаг внутри стадии</h2>
+<div class="grid2">
+<ul class="tree">
+<li><b>StageTask:achieved</b> = <code>through</code>
+<ul><li><code>finished</code> → да</li>
+<li>есть <code>fill</code> и ещё не <code>filled</code>, или есть что снести (<code>remove</code>) → нет</li>
+<li>каждый блюпринт <code>build</code> начат или брошен (<code>given_up</code>), и <code>next_research(research)</code> пуст → да</li>
+<li>при первом «да» (не background и не yielded) → <code>check</code>: стоит / должно стоять (<code>Milestone.counts</code>), время против <code>expected_end</code>; нехватка → <code>storage.ore_depleted</code>, на следующем upkeep смотрит <code>rebuild_depleted</code></li></ul></li>
+<li><b>StageTask:tick</b>
+<ul>
+<li><span class="k if">если</span><code>due()</code>: пришло время стадии из <code>yields_to</code> → <code>yielded</code>, <code>finished</code>, снимается</li>
+<li>первый тик: <code>started</code>, <code>expected_end</code> (<code>Estimate</code>: ручной крафт и исследование)</li>
+<li><span class="k if">если</span><code>to_remove</code>: стоит блюпринт из <code>remove</code> → <code>RebuildBlueprintTask{for_good}</code></li>
+<li><code>extend</code>: все записи начаты → добавить следующую из <code>fill</code> (перед кругом, если двигатели не тянут, <code>SteamPowerRow4</code>); одна из них не нашла места → <code>filled</code></li>
+<li><code>work(build, taken, research, ahead, optional_from)</code>
+<ul><li><code>nil</code> → <code>finished</code> (делать нечего, например research выключен)</li>
+<li><code>{}</code>, и лаборатории получили все паки → <code>finished</code> + <code>background</code></li>
+<li>задачи → <code>pushStart</code>; в первый раз лог «Stage … from … min»</li></ul></li>
+</ul></li>
+</ul>
+<div>
+<h3 style="margin-top:0">Чем стадия ограничивает правила</h3>
+<p>StageTask вызывает тот же <code>MilestoneGoalTask.work</code>, что и задача порядка, но передаёт только своё:</p>
+<ul class="tree">
+<li><code>order</code> = свои <code>build</code>: BuildNext строит только блюпринты этой стадии</li>
+<li><code>goals</code> = свои <code>research</code> или <code>{}</code>: у стадии без исследования правило Research не находит что исследовать</li>
+<li><code>ahead</code> = блюпринты последующих стадий: видны только опережающей проверке паков (<code>research_after_blueprint</code>)</li>
+<li><code>optional_from</code>: с этого индекса «нет места» уходит в <code>storage.fill_full</code>, а не в провалы</li>
+</ul>
+<p>Upkeep-правила стадия не ограничивает: топливо, ящик-склад, перенос истощённых блюпринтов, столбы и ленты делаются между любыми двумя шагами любой стадии.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="work">
+<div class="wrap">
+<h2>work = upkeep, иначе step</h2>
+<p><code>MilestoneGoalTask.work</code> сначала спрашивает upkeep-правила, потом step-правила. <code>Rules.run(kind)</code> идёт по <code>Rules.LIST</code> и возвращает задачи первого включённого правила, вернувшего не <code>nil</code>. Включено значит: не выключено через <code>-Off</code> (<code>storage.rules_off</code>) и <code>when(player)</code> истинно.</p>
+<div class="grid2">
+<div>
+<h3>upkeep (задачи помечаются <code>upkeep</code>)</h3>
+<ol class="ladder">
+<li><div><b>refuel</b>: горелка ниже 5 → круг: уголь из наших блюпринтов, недостающее добыть, затем от горелки к ближайшей, каждой до 20. Своего угля нет → уровни <code>refuel_little_by_hand</code> (2/3/5).</div></li>
+<li><div><b>stash_surplus</b>: свободных слотов ≤ 12 и есть сверх несомого (10 стаков угля, 4 прочего, плюс needs стека) → <code>MakeRoomTask{slots=13}</code>.</div></li>
+<li><div><b>empty_coal</b>: ближайший угольный блюпринт, где на выходе ≥ полстака → <code>CollectBlueprintOutputTask</code>, не сверх несомого.</div></li>
+<li><div><b>rebuild_depleted</b>: после <code>on_resource_depleted</code> + 60 тиков: блюпринт, у бура которого кончилась руда → <code>RebuildBlueprintTask</code>.</div></li>
+<li><div><b>wire_poles</b>: две наши электросети порознь → <code>ConnectPowerTask</code> (ближайшая пара).</div></li>
+<li><div><b>connect_belts</b>: отправитель (<code>sends</code>) и приёмник (<code>takes</code>) одного предмета не соединены → <code>LayBeltTask</code>.</div></li>
+</ol>
+</div>
+<div>
+<h3>step (одна штука за раз)</h3>
+<p class="small" style="margin-bottom:6px">Перед правилами считается контекст:</p>
+<ul class="tree" style="margin-bottom:10px">
+<li><code>powered</code>: стоит наш блюпринт с <code>power = true</code></li>
+<li><code>usable(name)</code>: блюпринт не брошен, и (силовой или все здания крафтятся и рецепты машин открыты)</li>
+<li><code>research, after</code> = первые две технологии из <code>roadmap(goals)</code>, не брошенные</li>
+<li><code>supplying</code> = есть research, есть power и нет <b>coming</b>: не начатого usable-блюпринта (в стадии или впереди), который делает пак этого исследования, а пока такой пак не делает ни один наш блюпринт</li>
+</ul>
+<ol class="ladder">
+<li><div><b>research</b>: supplying и в лабораториях или научной машине меньше 5 паков → <code>ResearchTask</code>.</div></li>
+<li><div><b>build_next</b>: первая не начатая usable-запись → <code>BuildBlueprintTask</code>, запись в <code>taken</code>.</div></li>
+<li><div><b>research_topup</b>: supplying → <code>ResearchTask{feeding}</code>, доливает каждую машину ниже 10 паков.</div></li>
+<li><div><b>feed_assemblers</b>: машина, делающая шестерни, ленты, схемы или манипуляторы, с ингредиентом ниже 5 → <code>FeedMachineTask</code> до 20.</div></li>
+</ol>
+<p class="small">Если никто не ответил: остались записи или исследование → <code>{}</code> (ждать), иначе <code>nil</code> (шаг исчерпан).</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="rules" style="background:var(--soft)">
+<div class="wrap">
+<h2>Все 23 правила в порядке Rules.LIST</h2>
+<p>Порядок в списке и есть приоритет внутри одного вида. Правила вида switch никто не спрашивает по списку: их читают там, где живёт поведение (колонка «где»).</p>
+<div class="scroll">
+<table class="st">
+<thead><tr><th>№</th><th>Правило</th><th>Вид, где</th><th>Включено, когда (<code>when</code>)</th><th>Срочно (<code>urgent</code>)</th><th>Что даёт</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="6">upkeep: первые при каждом ходе задачи порядка</td></tr>
+<tr><td class="n" data-l="№">1</td><td data-l="Правило"><code>refuel</code></td><td data-l="Вид">upkeep</td><td data-l="Когда">стоит наш бургер</td><td data-l="Срочно">горелка &lt; 3 угля</td><td data-l="Даёт">GatherResourceTask угля, FuelBuildingTask по кругу</td></tr>
+<tr><td class="n" data-l="№">2</td><td data-l="Правило"><code>refuel_little_by_hand</code></td><td data-l="Вид">switch, Refuel:run</td><td data-l="Когда">своего угля не хватает на круг</td><td data-l="Срочно"></td><td data-l="Даёт">уровни 2/3/5 вместо 5/10/20</td></tr>
+<tr><td class="n" data-l="№">3</td><td data-l="Правило"><code>stash_surplus</code></td><td data-l="Вид">upkeep</td><td data-l="Когда">≤ 12 свободных слотов и есть лишнее</td><td data-l="Срочно">≤ 3 слотов</td><td data-l="Даёт">MakeRoomTask{slots=13}</td></tr>
+<tr><td class="n" data-l="№">4</td><td data-l="Правило"><code>empty_coal</code></td><td data-l="Вид">upkeep</td><td data-l="Когда">наш блюпринт делает уголь</td><td data-l="Срочно"></td><td data-l="Даёт">CollectBlueprintOutputTask</td></tr>
+<tr><td class="n" data-l="№">5</td><td data-l="Правило"><code>rebuild_depleted</code></td><td data-l="Вид">upkeep</td><td data-l="Когда">ore_depleted + 60 тиков</td><td data-l="Срочно"></td><td data-l="Даёт">RebuildBlueprintTask</td></tr>
+<tr><td class="n" data-l="№">6</td><td data-l="Правило"><code>wire_poles</code></td><td data-l="Вид">upkeep</td><td data-l="Когда">две сети порознь (кэш 30 тиков)</td><td data-l="Срочно"></td><td data-l="Даёт">ConnectPowerTask</td></tr>
+<tr><td class="n" data-l="№">7</td><td data-l="Правило"><code>connect_belts</code></td><td data-l="Вид">upkeep</td><td data-l="Когда">несоединённая пара (кэш 60 тиков)</td><td data-l="Срочно"></td><td data-l="Даёт">LayBeltTask</td></tr>
+<tr class="grp"><td colspan="6">step: когда upkeep молчит</td></tr>
+<tr><td class="n" data-l="№">8</td><td data-l="Правило"><code>research</code></td><td data-l="Вид">step</td><td data-l="Когда">всегда; выключено = никаких исследований за паки</td><td data-l="Срочно"></td><td data-l="Даёт">ResearchTask (порог 5 паков)</td></tr>
+<tr><td class="n" data-l="№">9</td><td data-l="Правило"><code>research_after_blueprint</code></td><td data-l="Вид">switch, step</td><td data-l="Когда">всегда</td><td data-l="Срочно"></td><td data-l="Даёт">снимает supplying, пока впереди блюпринт пака</td></tr>
+<tr><td class="n" data-l="№">10</td><td data-l="Правило"><code>build_next</code></td><td data-l="Вид">step</td><td data-l="Когда">всегда</td><td data-l="Срочно"></td><td data-l="Даёт">BuildBlueprintTask</td></tr>
+<tr><td class="n" data-l="№">11</td><td data-l="Правило"><code>research_topup</code></td><td data-l="Вид">step</td><td data-l="Когда">всегда</td><td data-l="Срочно"></td><td data-l="Даёт">ResearchTask{feeding} (порог 10)</td></tr>
+<tr><td class="n" data-l="№">12</td><td data-l="Правило"><code>feed_assemblers</code></td><td data-l="Вид">step</td><td data-l="Когда">стоит машина шестерён, лент, схем, манипуляторов</td><td data-l="Срочно"></td><td data-l="Даёт">FeedMachineTask</td></tr>
+<tr class="grp"><td colspan="6">switch: постройка блюпринта</td></tr>
+<tr><td class="n" data-l="№">13</td><td data-l="Правило"><code>start_fuel</code></td><td data-l="Вид">BuildBlueprintTask:tick</td><td data-l="Когда">всегда</td><td data-l="Срочно"></td><td data-l="Даёт">топливо сразу, как блюпринт встал</td></tr>
+<tr><td class="n" data-l="№">14</td><td data-l="Правило"><code>build_beside_own</code></td><td data-l="Вид">searchOrigin</td><td data-l="Когда">всегда</td><td data-l="Срочно"></td><td data-l="Даёт">место рядом с нашим на той же руде</td></tr>
+<tr><td class="n" data-l="№">15</td><td data-l="Правило"><code>reserve_ahead</code></td><td data-l="Вид">findLocation</td><td data-l="Когда">ставится силовой блюпринт</td><td data-l="Срочно"></td><td data-l="Даёт">берег для двух следующих силовых</td></tr>
+<tr class="grp"><td colspan="6">switch: получение предметов</td></tr>
+<tr><td class="n" data-l="№">16</td><td data-l="Правило"><code>pickup</code></td><td data-l="Вид">Pickup.sweep</td><td data-l="Когда">раз в 10 тиков</td><td data-l="Срочно"></td><td data-l="Даёт">выходы в досягаемости, по пути</td></tr>
+<tr><td class="n" data-l="№">17</td><td data-l="Правило"><code>wait_fetch</code></td><td data-l="Вид">WaitForOutputTask:sideWork</td><td data-l="Когда">ждём блюпринт</td><td data-l="Срочно"></td><td data-l="Даёт">несёт с карты то, что нужно задачам ниже</td></tr>
+<tr><td class="n" data-l="№">18</td><td data-l="Правило"><code>wait_mine</code></td><td data-l="Вид">sideWork</td><td data-l="Когда">ждём блюпринт</td><td data-l="Срочно"></td><td data-l="Даёт">добывает ожидаемое руками</td></tr>
+<tr><td class="n" data-l="№">19</td><td data-l="Правило"><code>hand_smelt</code></td><td data-l="Вид">sideWork, ResourceManager</td><td data-l="Когда">ждать долго или больше неоткуда</td><td data-l="Срочно"></td><td data-l="Даёт">HandSmeltTask</td></tr>
+<tr><td class="n" data-l="№">20</td><td data-l="Правило"><code>take_automated</code></td><td data-l="Вид">best_resource_source</td><td data-l="Когда">в машине ≥ 5</td><td data-l="Срочно"></td><td data-l="Даёт">взять, что есть; остальное крафт</td></tr>
+<tr><td class="n" data-l="№">21</td><td data-l="Правило"><code>precraft</code></td><td data-l="Вид">tick_bot, раз в 60 тиков</td><td data-l="Когда">очередь крафта пуста, ≥ 14 свободных слотов, на стеке StageTask или строящийся блюпринт</td><td data-l="Срочно"></td><td data-l="Даёт">begin_crafting: здания следующих 1+2 блюпринтов, одна партия до 10 с, без задачи на стеке</td></tr>
+<tr class="grp"><td colspan="6">стек: AIMod.tick_bot</td></tr>
+<tr><td class="n" data-l="№">22</td><td data-l="Правило"><code>preempt</code></td><td data-l="Вид">tick_bot, раз в 60 тиков</td><td data-l="Когда">наверху не задача порядка, на стеке нет upkeep</td><td data-l="Срочно"></td><td data-l="Даёт">задачи срочного upkeep поверх всего</td></tr>
+<tr><td class="n" data-l="№">23</td><td data-l="Правило"><code>jam_timeout</code></td><td data-l="Вид">tick_bot</td><td data-l="Когда">один верх 10 мин</td><td data-l="Срочно"></td><td data-l="Даёт">abort всего над задачей порядка</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="milestones">
+<div class="wrap">
+<h2>Как майлстоуны влияют на выбор</h2>
+<p>Майлстоун не вес и не оценка. Он влияет в четырёх местах: обрезает цепочку, даёт исследования после стадий, даёт счёт зданий для needs и для проверки стадии, а в тестах решает, прошёл ли прогон.</p>
+<div class="grid2">
+<ul class="tree">
+<li><b>Цель</b>: <code>MilestoneGoalTask.milestone</code> (по умолчанию <code>AIMod.DEFAULT_MILESTONE = oil-gathering</code>, в сценарии свой)
+<ul>
+<li><code>stages(order, milestone)</code>: секции до секции цели включительно; за концом цепочки берутся все → <b>какие стадии вообще есть</b></li>
+<li><code>research_until(milestone)</code>: исследования всех майлстоунов <code>Milestone.list()</code> до цели → <b>что исследовать, когда стадии пройдены</b></li>
+</ul></li>
+<li><b>Секция в orders.lua</b> = майлстоун и стадии, ведущие к нему
+<ul><li>порядок стадий — порядок списка через все секции; граница секции порядок сама не меняет</li>
+<li>исследовательская стадия (R10, R13, R22, R41) ведёт исследование майлстоуна и уходит в background</li></ul></li>
+<li><b>need</b> майлстоуна (<code>blueprints/milestones.lua</code>, генерируется)
+<ul><li><code>Milestone.KEYS</code> и <code>standing</code> — единицы, которыми needs стадий считают здания (<code>labs = 1</code>, <code>iron = 7</code>)</li>
+<li><code>Milestone.counts</code> блюпринтов стадии → <code>StageTask:check</code>; нехватка → <code>rebuild_depleted</code></li>
+<li>ворота в юнит-тесте (<code>stages_test.lua</code>): у майлстоуна есть порядок, только если ничего не не хватает. Это влияет на то, что записано в <code>orders.lua</code>, а не на игру</li></ul></li>
+</ul>
+<ul class="tree">
+<li><b>Чего майлстоуны не делают</b>
+<ul><li>не взвешивают задачи и не меняют порядок правил</li>
+<li>время достижения (<code>storage.milestone_ticks</code>) только показывается в <code>SplitsGui</code></li>
+<li>индикаторы (<code>Milestone:indicators</code>: исследование, здания против need) для игрока и лога</li></ul></li>
+<li><b>Где майлстоун решает</b>
+<ul><li>сценарий (<code>tests/scenarios.lua</code>): исследована цель → прогон пройден; вышел лимит времени или 20 мин простоя → провал</li>
+<li><code>-After &lt;мин&gt;</code>: после цели играть дальше, чтобы увидеть стадии после неё</li></ul></li>
+<li><b>Время реплея</b> (<code>at</code> у стадии) — единственное место, где минута плана влияет на очередь: стадия обгоняет остальных, когда пришло её время (pick, проходы 1 и 2)</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band" id="items" style="background:var(--soft)">
+<div class="wrap">
+<h2>Откуда брать предмет</h2>
+<p><code>GatherResourceTask{type, qty}</code> значит «иметь хотя бы qty в инвентаре». Источник выбирает <code>ResourceManager:best_resource_source</code>: первый подошедший.</p>
+<div class="grid2">
+<div>
+<h3 style="margin-top:0">best_resource_source</h3>
+<ol class="ladder">
+<li><div><b>Наш блюпринт с готовым предметом</b>: ближайший, где есть нужное количество, иначе где больше всего. Если предмет крафтится руками, а в блюпринте меньше нужного: с <code>take_automated</code> и ≥ 5 взять, что есть (остальное крафт), иначе этот источник пропускается.</div></li>
+<li><div><b>Ближайший объект на карте</b>, роняющий предмет: руда, камень, дерево; руда под нашим зданием не считается.</div></li>
+<li><div><b>Ручной крафт</b> (<code>CraftRecipeTask</code>): раскрывает промежуточные, собирает только сырьё; нет места → <code>MakeRoomTask</code>.</div></li>
+<li><div><b>Любой наш блюпринт, который это делает</b>: заправить и ждать (<code>FuelBuildingTask</code>, <code>WaitForOutputTask</code>, <code>CollectBlueprintOutputTask</code>). Для <code>optional</code> здесь конец.</div></li>
+<li><div><b>Исследование-триггер</b> (<code>ResearchTriggerTask</code>), открывающее рецепт.</div></li>
+<li><div><b>Ручная плавка</b> (правило <code>hand_smelt</code>).</div></li>
+</ol>
+<p class="small">Ничего не нашлось: предупреждение и повтор через 300 тиков; optional-задача сдаётся.</p>
+</div>
+<div>
+<h3 style="margin-top:0">Пока ждём блюпринт: sideWork</h3>
+<p><code>WaitForOutputTask</code> не стоит без дела. Он смотрит needs задач под собой (<code>entryBelow</code>) и кладёт одну побочную задачу:</p>
+<ol class="ladder">
+<li><div><b>wait_fetch</b>: предмет, нужный задачам ниже, есть на карте → optional <code>GatherResourceTask</code> (по алфавиту, чтобы прогоны совпадали).</div></li>
+<li><div><b>wait_mine</b>: свой ожидаемый предмет есть на карте → добыть руками порцию.</div></li>
+<li><div><b>hand_smelt</b>: один раз, если ждать ещё долго и плавка возможна → <code>HandSmeltTask</code>.</div></li>
+</ol>
+<p class="small">Блюпринт, у которого готовое есть и в другом месте, отдаёт только то, что держит, и не ждёт: остальное заберут там.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="classes">
+<div class="wrap">
+<h2>Классы и кто кого создаёт</h2>
+<div class="grid2">
+<ul class="tree cls">
+<li>control.lua: AIMod.setup_bot / tick_bot
+<ul><li>GoalMachine (стек; needs, entryBelow)
+<ul><li>MilestoneGoalTask (order, milestone, state, tasks)
+<ul><li>StageTask (build, research, fill, remove, conditions, ahead, before, taken, yields_to)
+<ul><li>через upkeep: GatherResourceTask, FuelBuildingTask, MakeRoomTask, CollectBlueprintOutputTask, RebuildBlueprintTask, ConnectPowerTask → LayPolesTask, LayBeltTask</li>
+<li>через step: ResearchTask, BuildBlueprintTask, FeedMachineTask</li>
+<li>remove: RebuildBlueprintTask{for_good}</li></ul></li></ul></li></ul></li>
+<li>JamTimeout, Preempt, Pickup, Precraft (над стеком; Precraft → очередь крафта игры)</li>
+<li>ResourceManager (sources)</li></ul></li>
+</ul>
+<ul class="tree cls">
+<li>BuildBlueprintTask
+<ul><li>CraftRecipeTask → GatherResourceTask, MakeRoomTask</li>
+<li>ResearchTriggerTask</li>
+<li>BuildBuildingTask → ClearAreaTask, PlaceBuildingTask</li></ul></li>
+<li>GatherResourceTask → ResourceManager
+<ul><li>BlueprintResourceSource → FuelBuildingTask, WaitForOutputTask, CollectBlueprintOutputTask</li>
+<li>GroundResourceSource → MoveToPointTask, MineResourceTask</li>
+<li>TreeResourceSource → MineEntityTask</li>
+<li>ChestResourceSource → TakeFromChestTask</li>
+<li>CraftResourceSource → CraftRecipeTask</li>
+<li>ResearchResourceSource → ResearchTriggerTask</li>
+<li>HandSmeltResourceSource → HandSmeltTask</li></ul></li>
+<li>ResearchTask → GatherResourceTask, ResearchTriggerTask</li>
+<li>Данные: Condition, Milestone, Rules + Rule, BlueprintLibrary, Estimate, SplitsGui</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band" id="notes" style="background:var(--soft)">
+<div class="wrap">
+<h2>Тонкости, которые меняют приоритет</h2>
+<div class="grid2">
+<ul class="tree">
+<li><b>Снятие со стека — отдельный тик.</b> В тик, когда верх <code>achieved</code>, больше ничего не тикает; родитель продолжит со следующего.</li>
+<li><b>Первое правило с задачами выигрывает.</b> Порядок в <code>Rules.LIST</code> — единственный приоритет между правилами одного вида; весов нет.</li>
+<li><b>Upkeep только между шагами.</b> Обычный upkeep спрашивают, когда наверху задача порядка. Внутри долгого шага (идти, копать, идти) его может вставить только Preempt, и только для правил с <code>urgent</code>: <code>refuel</code> и <code>stash_surplus</code>.</li>
+<li><b>Очередь крафта общая.</b> Precraft и задачи стека пишут в одну FIFO-очередь игры. Крафт задачи встаёт за партией впрок, поэтому партия короткая (≤ 10 с), а при непустой очереди Precraft молчит.</li>
+<li><b>Прерывание не вкладывается.</b> Пока на стеке есть задача upkeep или прерванная, Preempt не кладёт новый круг.</li>
+<li><b>Отказ навсегда и временно.</b> Брошенный блюпринт (<code>failed_goals</code>) больше не пробуется, «нет места» выбрасывает все следующие записи этого имени; JamTimeout ничего навсегда не бросает.</li>
+</ul>
+<ul class="tree">
+<li><b>Стадия может обогнать предыдущую.</b> Проход 3 в pick берёт первую стадию с выполненными needs, а не первую по списку.</li>
+<li><b>Исследование уступает блюпринту пака.</b> Пока впереди строится машина, делающая пак, Research не кормит лаборатории руками: паки придут из машин, а не из очереди крафта.</li>
+<li><b>Background отпускает очередь.</b> Исследовательская стадия держит стек только до загрузки паков; дальше идут следующие стадии, а лабораторная стадия вернётся, если пакам не хватит.</li>
+<li><b>Ожидание не пустое.</b> Если ни одна стадия не может начаться, задача порядка делает только upkeep; step-правила (кормление машин, доливка науки) в этот момент не спрашиваются.</li>
+<li><b>Состояние в storage.</b> <code>state</code> по ключам стадий, отложенные StageTask в <code>tasks</code>: после загрузки сейва очередь продолжается с того же места.</li>
+</ul>
+</div>
+<p class="small" style="margin-top:18px">Составлено по рабочей копии ветки <code>cover-to-r39</code> 2026-12-05: <code>control.lua</code>, <code>controllers/goalMachine.lua</code>, <code>rules.lua</code>, <code>rules/*.lua</code> (с <code>precraft.lua</code>), <code>tasks/milestone_goal_task.lua</code>, <code>tasks/stage_task.lua</code>, <code>managers/resource_manager.lua</code>, <code>tasks/wait_for_output_task.lua</code>.</p>
+</div>
+</section>
+
+<script>
+{
+const NS='http://www.w3.org/2000/svg';
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+/* Ishikawa */
+const fish=document.getElementById('fishSvg');
+const SPY=380,HX=1262;
+const top=[
+ {t:'Стек GoalMachine',x:400,i:['тикает только верх стека','achieved → снять, тик окончен','pushStart({a,b}): сначала a','родитель перепланирует заново','needs(): что хотят задачи ниже']},
+ {t:'Над стеком (tick_bot)',x:680,r:1,i:['JamTimeout: верх 10 мин → abort','Preempt: раз в 60 тиков','срочный upkeep поверх всего','не поверх upkeep / прерванной','Pickup: выходы по пути','Precraft: здания впрок в очередь']},
+ {t:'План: orders.lua',x:960,i:['стадии в порядке списка','needs: Condition','at: стадия по времени (R06)','running / suspended / background','fill, remove, optional']},
+ {t:'Майлстоуны',x:1240,i:['цель обрезает цепочку стадий','research_until после стадий','standing → needs стадий','counts → StageTask:check','сплиты: только показ']}
+];
+const bot=[
+ {t:'Upkeep-правила',x:400,r:1,i:['refuel (+ little_by_hand)','stash_surplus','empty_coal','rebuild_depleted','wire_poles','connect_belts']},
+ {t:'Step-правила',x:680,i:['research, если supplying','research_after_blueprint','build_next: первая запись','research_topup','feed_assemblers']},
+ {t:'Источники предметов',x:960,i:['блюпринт с готовым','карта: руда, камень, дерево','ручной крафт','блюпринт: заправить и ждать','триггер, ручная плавка']},
+ {t:'Механика внутри задач',x:1240,i:['MakeRoomTask: полный инвентарь','MoveToPointTask, выход из тупика','WaitForOutputTask: sideWork','craft_order зданий','given_up, fill_full']}
+];
+let h='<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="mk"/></marker></defs>';
+h+=`<line x1="20" y1="${SPY}" x2="${HX}" y2="${SPY}" class="ln" stroke-width="5"/>`;
+h+=`<path d="M${HX} ${SPY-62}h178v124h-178z" class="head"/>`;
+h+=`<text x="${HX+89}" y="${SPY-18}" text-anchor="middle" class="tw">Задача,</text><text x="${HX+89}" y="${SPY+4}" text-anchor="middle" class="tw">которая тикает</text><text x="${HX+89}" y="${SPY+26}" text-anchor="middle" class="tw">в этот тик</text>`;
+const bone=(b,dir)=>{
+ const L=170,V=290,ex=b.x,ey=SPY,sx=ex-L,sy=SPY-dir*V;
+ const cls=b.r?'lr':'ln';
+ h+=`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" class="${cls}" stroke-width="3"/>`;
+ const ty=dir>0?sy-14:sy+26;
+ h+=`<text x="${sx}" y="${ty}" text-anchor="middle" class="${b.r?'tr':'tb'}">${esc(b.t)}</text>`;
+ const n=b.i.length;
+ (dir>0?b.i:b.i.slice().reverse()).forEach((s,k)=>{
+  const f=(k+1)/(n+1),px=sx+L*f,py=sy+(ey-sy)*f;
+  h+=`<line x1="${px-26}" y1="${py}" x2="${px}" y2="${py}" class="${b.r?'lr':'lg'}" stroke-width="1.5"/>`;
+  h+=`<text x="${px-32}" y="${py+5}" text-anchor="end" class="t">${esc(s)}</text>`;
+ });
+};
+top.forEach(b=>bone(b,1));bot.forEach(b=>bone(b,-1));
+fish.innerHTML=h;
+
+/* tick flow */
+const flow=document.getElementById('flowSvg');
+let g='<defs><marker id="af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="mk"/></marker><marker id="afr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="mkr"/></marker></defs>';
+const nodes=[
+ {x:20,t:'on_tick',s:'игрок с персонажем',c:'boxg'},
+ {x:205,t:'JamTimeout.tick',s:'верх 10 мин → сброс',c:'boxr'},
+ {x:390,t:'Preempt.tick',s:'раз в 60 тиков',c:'boxr'},
+ {x:575,t:'Pickup.tick',s:'раз в 10 тиков',c:'boxg'},
+ {x:760,t:'Precraft.tick',s:'очередь крафта впрок',c:'boxg'},
+ {x:945,t:'GoalMachine:tick',s:'один верх стека',c:'box'}
+];
+const W=165,Y=60,HH=62;
+nodes.forEach((n,i)=>{
+ g+=`<rect x="${n.x}" y="${Y}" width="${W}" height="${HH}" rx="6" class="${n.c}"/>`;
+ g+=`<text x="${n.x+W/2}" y="${Y+27}" text-anchor="middle" class="tb">${esc(n.t)}</text>`;
+ g+=`<text x="${n.x+W/2}" y="${Y+48}" text-anchor="middle" class="tg">${esc(n.s)}</text>`;
+ if(i<nodes.length-1)g+=`<line x1="${n.x+W}" y1="${Y+HH/2}" x2="${nodes[i+1].x-4}" y2="${Y+HH/2}" class="ln" stroke-width="2" marker-end="url(#af)"/>`;
+});
+const dx=1230,dy=Y+HH/2;
+g+=`<line x1="${945+W}" y1="${dy}" x2="${dx-62}" y2="${dy}" class="ln" stroke-width="2" marker-end="url(#af)"/>`;
+g+=`<path d="M${dx} ${dy-46}L${dx+60} ${dy}L${dx} ${dy+46}L${dx-60} ${dy}z" class="box"/>`;
+g+=`<text x="${dx}" y="${dy-2}" text-anchor="middle" class="t">верх</text><text x="${dx}" y="${dy+15}" text-anchor="middle" class="t">achieved?</text>`;
+g+=`<line x1="${dx}" y1="${dy+46}" x2="${dx}" y2="226" class="ln" stroke-width="2" marker-end="url(#af)"/>`;
+g+=`<text x="${dx+10}" y="${dy+78}" class="tb">да</text>`;
+g+=`<rect x="${dx-110}" y="230" width="220" height="56" rx="6" class="box"/><text x="${dx}" y="254" text-anchor="middle" class="tb">снять со стека</text><text x="${dx}" y="274" text-anchor="middle" class="tg">в этот тик больше ничего</text>`;
+g+=`<line x1="${dx+60}" y1="${dy}" x2="${dx+140}" y2="${dy}" class="ln" stroke-width="2"/><line x1="${dx+140}" y1="${dy}" x2="${dx+140}" y2="226" class="ln" stroke-width="2"/>`;
+g+=`<text x="${dx+70}" y="${dy-10}" class="tb">нет</text>`;
+g+=`<rect x="830" y="230" width="250" height="56" rx="6" class="box"/><text x="955" y="254" text-anchor="middle" class="tb">верх:tick()</text><text x="955" y="274" text-anchor="middle" class="tg">может положить подзадачи</text>`;
+g+=`<path d="M${dx+140} 226V310H955V290" class="ln" stroke-width="2" marker-end="url(#af)"/>`;
+g+=`<path d="M205 134V140H555V134" class="lr" stroke-width="2"/>`;
+g+=`<text x="380" y="162" text-anchor="middle" class="tg">задача порядка наверху: оба молчат</text>`;
+g+=`<path d="M760 134V140H925V134" class="lg" stroke-width="2"/>`;
+g+=`<text x="842" y="162" text-anchor="middle" class="tg">не меняет стек</text>`;
+g+=`<line x1="20" y1="30" x2="240" y2="30" class="lg" stroke-width="1.5" marker-end="url(#af)"/><text x="252" y="35" class="tg">старшинство слева направо</text>`;
+flow.innerHTML=g;
+
+/* stage states */
+const st=document.getElementById('stateSvg');
+let q='<defs><marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="mk"/></marker><marker id="asr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="mkr"/></marker></defs>';
+const S={ns:{x:30,y:150,t:'не начата',s:'waiting / ready'},run:{x:350,y:150,t:'running',s:'StageTask на стеке'},sus:{x:350,y:20,t:'suspended',s:'отложена, taken цел'},bg:{x:650,y:250,t:'background',s:'лаборатории работают'},done:{x:840,y:150,t:'done',s:'в through'}};
+const BW=170,BH=56;
+Object.values(S).forEach(n=>{
+ const c=n.t==='running'?'boxr':(n.t==='done'?'box':'boxg');
+ q+=`<rect x="${n.x}" y="${n.y}" width="${BW}" height="${BH}" rx="8" class="${c}"/>`;
+ q+=`<text x="${n.x+BW/2}" y="${n.y+24}" text-anchor="middle" class="tb">${esc(n.t)}</text><text x="${n.x+BW/2}" y="${n.y+44}" text-anchor="middle" class="tg">${esc(n.s)}</text>`;
+});
+const ar=(d,lab,lx,ly,anchor,red)=>{q+=`<path d="${d}" class="${red?'lr':'ln'}" stroke-width="2" marker-end="url(#${red?'asr':'as'})"/>`;q+=`<text x="${lx}" y="${ly}" text-anchor="${anchor||'middle'}" class="t">${esc(lab)}</text>`;};
+ar(`M${30+BW} 178H346`,'pick: needs держатся',275,168);
+ar(`M410 150V80`,'пришло время стадии с at',400,120,'end',1);
+ar(`M460 76V146`,'pick снова',470,120,'start');
+ar(`M${350+BW} 170H836`,'всё построено и исследовано',680,160);
+ar(`M${350+BW} 196L646 266`,'паки загружены',575,252,'end');
+ar(`M${650+BW} 262L888 210`,'исследование готово',870,252,'start');
+ar(`M650 290H115V210`,'лабораториям нужны ещё паки',380,314,'middle',1);
+st.innerHTML=q;
+}
+</script>
+</body>
+</html>

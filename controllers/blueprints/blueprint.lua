@@ -212,8 +212,10 @@ function Blueprint:productionRate(product)
     end
   end
 
-  if(self.takes) then
-    mined[self.takes] = mined[self.takes] or 0; -- what its line brings
+  for i, port in ipairs(self.ports or {}) do
+    if(port.kind == "in") then
+      mined[port.item] = mined[port.item] or 0; -- what its line brings
+    end
   end
   local inputs = {};
   for item in pairs(mined) do

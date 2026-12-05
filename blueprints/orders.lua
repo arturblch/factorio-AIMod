@@ -48,7 +48,9 @@ return {
       {id = "R14", build = {"GearAssembler", "GearAssembler"}},                    -- gears 2
       {id = "R15", build = {"CableAssembler"}},                                    -- cable 1
       {id = "R16", build = {"PipeAssembler"}},                                     -- pipes 1
-      {id = "R17", build = {"RedScience", "RedScience2", "RedScience"}},           -- 3 red machines
+      -- red science at the west or east furnaces of a burner iron column, as the replay at 12 min: gears made
+      -- beside each machine from the column's plates, copper carried by the bot
+      {id = "R17", build = {"RedScienceAtColumn", "RedScienceAtColumn", "RedScienceAtColumn"}},   -- 3 red machines, 3 labs
       {id = "R18", build = {"LabRow"}},                                            -- labs 3
       {id = "R19", build = {"SteamPowerRow"}},                                     -- boilers and engines 4 (R20 with it)
     }},
