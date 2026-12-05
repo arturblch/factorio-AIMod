@@ -52,6 +52,10 @@ local log = Logger.makeLogger("StageTask");
    - before: the names of the blueprints of it and the stages before it: what
      should stand once it is through (StageTask:expected)
    - taken: {index = true} the blueprints started
+   - yields_to: stages after it with a start time, {{id=, at= (game minute),
+     needs=}}: once one is due it sets itself aside (`yielded`) between two of
+     its steps, and MilestoneGoalTask pushes it again later
+   - through_stages: {stage id = true} the stages done, for those `needs`
 ]]
 StageTask = Task:new();
 -- asks the upkeep rules itself each time it is on top (Preempt, JamTimeout)
@@ -157,7 +161,7 @@ function StageTask:achieved (args)
   if(not self:through(args)) then
     return false;
   end
-  if(not (self.checked or self.background)) then
+  if(not (self.checked or self.background or self.yielded)) then
     self.checked = true;
     self:check(args.player);
   end
@@ -236,8 +240,24 @@ function StageTask:estimate(player)
   return seconds;
 end
 
+-- The first stage of `yields_to` due now, or nil.
+function StageTask:due(player)
+  for i, stage in ipairs(self.yields_to or {}) do
+    if(game.tick >= stage.at * 3600 and Condition.holds(player, stage.needs, self.through_stages)) then
+      return stage;
+    end
+  end
+  return nil;
+end
+
 function StageTask:tick (args)
   local player = args.player;
+  local due = self:due(player);
+  if(due) then
+    log("Stage " .. (self.id or "own") .. " set aside at " .. string.format("%.1f", game.tick / 3600) .. " min for " .. (due.id or "own"), "INFO");
+    self.finished, self.yielded = true, true; -- achieved() takes it off the stack
+    return;
+  end
   self.taken = self.taken or {};
   if(not self.started) then
     self.started = game.tick;

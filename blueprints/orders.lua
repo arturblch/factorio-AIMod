@@ -6,14 +6,17 @@
   `needs` is a Condition (controllers/condition.lua): the stage starts once it
   holds, whatever its action is; of the stages left, the first whose needs hold
   goes next.
+  `at` (game minutes, the replay's start of the stage) puts a stage ahead of the
+  rest once that time has come: the stage running is set aside between two of
+  its steps and goes on afterwards.
   A stage is a stage of STAGES.md (`id`, "R03"), or one of the mod's own (no
   `id`). MilestoneGoalTask plays them one StageTask each, up to the milestone
   of its scenario (MilestoneGoalTask.stages, .queue). Only a research stage
   researches (R10, R13); where a section has none, what its milestone still
   needs is researched once the stages are through (MilestoneGoalTask.research_until).
   "replay", the default, follows the speedrun replay of STAGES.md (the waves
-  of factorio_solver's replay Gantt chart). The mod takes only the order, not
-  the times. The first blueprint is the one the starting drill and furnace
+  of factorio_solver's replay Gantt chart). The mod takes the order, and of
+  the times only the `at` of a stage that has one. The first blueprint is the one the starting drill and furnace
   make. Nothing here says how to keep the base running: that is the rules'.
 
   The replay as far as the mod has the blueprints: its burner drills in its
@@ -32,7 +35,8 @@ return {
         "IronColumn4", "IronColumn4", "IronColumn4"}},                              -- iron 16, coal 4
       {id = "R03", build = {"CoalRing4", "CoalRing4", "CoalRing4", "CoalRing4", "CoalRing4"}},   -- coal 24
       {id = "R04", build = {"CopperColumn4", "CopperColumn4"}},                    -- copper 8
-      {id = "R06", build = {"StoneToChest", "StoneToChest", "StoneToChest", "StoneToChest"}},   -- stone 4
+      -- `at`: the replay's start (5:48), in game minutes: a stage still running then is set aside for it
+      {id = "R06", at = 5.8, build = {"StoneToChest", "StoneToChest", "StoneToChest", "StoneToChest"}},   -- stone 4
       -- the mod's lab stands with SteamPower (the replay's R07-R09 and R11): the research starts then, and
       -- the stages after it go on while the labs work (a research stage is in the background once fed)
       {id = "R07", build = {"SteamPower"}},
@@ -51,15 +55,16 @@ return {
     {milestone = "steel-processing", stages = {
       {id = "R22", research = {"logistics", "fast-inserter", "gun-turret", "military", "steel-processing"},
         needs = {labs = 1}},
-      -- the replay's electric drills stand on the ore in columns, its furnaces off it: connect_belts joins them
-      {id = "R23", build = {"IronDrills", "IronFurnaces", "IronDrills", "IronFurnaces"}, needs = {researched = {"electric-mining-drill", "logistics"}}},   -- up to 14 drills of 15, furnaces 24 (R24 with it)
+      -- the replay's electric drills stand on the ore in columns, its furnaces off it: connect_belts joins them;
+      -- the columns have no underground belts, so they go up right after electric-mining-drill, as in the replay (10:37)
+      {id = "R23", build = {"IronDrills", "IronFurnaces", "IronDrills", "IronFurnaces"}, needs = {researched = {"electric-mining-drill"}}},   -- up to 18 drills of 15, furnaces 24 (R24 with it)
       {id = "R25", build = {"GearAssembler", "GearAssembler", "GearAssembler"}},
       {id = "R26", build = {"BeltAssembler"}},
-      {id = "R27", build = {"CopperDrills", "CopperFurnaces"}, needs = {researched = {"electric-mining-drill", "logistics"}}},   -- up to 7 drills of 8, furnaces 12 (R28 with it)
+      {id = "R27", build = {"CopperDrills", "CopperFurnaces"}, needs = {researched = {"electric-mining-drill"}}},   -- up to 9 drills of 8, furnaces 12 (R28 with it)
       {id = "R29", build = {"PipeAssembler"}},
       {id = "R30", build = {"CircuitAssembler", "CircuitAssembler", "CircuitAssembler", "CircuitAssembler"}},   -- cable 4, circuits 4 (R31)
       {id = "R32", build = {"SteamPowerRow4"}},                                    -- boilers and engines 4 (R33 with it)
-      {id = "R34", build = {"IronDrills", "IronFurnaces", "IronDrills", "IronFurnaces"}, needs = {researched = {"electric-mining-drill", "logistics"}}},   -- up to 14 drills of 15, furnaces 24 (R35 with it)
+      {id = "R34", build = {"IronDrills", "IronFurnaces", "IronDrills", "IronFurnaces"}, needs = {researched = {"electric-mining-drill"}}},   -- up to 18 drills of 15, furnaces 24 (R35 with it)
       {id = "R36", build = {"GearAssembler", "GearAssembler", "GearAssembler", "GearAssembler"}},
       {id = "R37", build = {"InserterAssembler", "InserterAssembler"}},
       {id = "R38", build = {"BeltAssembler"}},
@@ -70,7 +75,7 @@ return {
       -- boilers and engines 4 of the replay's 20 engines (R43 with it); optional: on seed 4 only two such rows find water
       {id = "R42", build = {"SteamPowerRow4"}, optional = true},
       -- as many drill columns as the ore takes, a furnace block each (the replay: 30 drills, R45: 48 furnaces)
-      {id = "R44", fill = {"IronDrills", "IronFurnaces"}, needs = {researched = {"electric-mining-drill", "logistics"}}},
+      {id = "R44", fill = {"IronDrills", "IronFurnaces"}, needs = {researched = {"electric-mining-drill"}}},
       {id = "R46", build = {"GearAssembler", "GearAssembler"}},
       {id = "R47", build = {"PipeAssembler", "PipeAssembler", "PipeAssembler"}},
       -- the replay takes its 24 burner coal drills down here (24:48) and puts 38 electric ones on their ground:
@@ -79,7 +84,7 @@ return {
         needs = {researched = {"electric-mining-drill", "logistics"}}},
       -- the 8 burner copper drills go first, as in the replay (27:05), then as many electric ones as fit (44 there)
       {id = "R49", remove = {"CopperColumn4"}, fill = {"CopperDrills", "CopperFurnaces"},
-        needs = {researched = {"electric-mining-drill", "logistics"}}},
+        needs = {researched = {"electric-mining-drill"}}},
     }},
     {milestone = "oil-gathering", stages = {
       {build = {"SteamPower", "GreenScience", "ScienceStation"}},                 -- the mod's own; the second steam plant carries the electric mine

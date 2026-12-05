@@ -7,7 +7,8 @@
   has built by then (blueprints/milestones.lua, `need`) stands.
 
   Milestones are the solver's data and the game's research state: nothing of
-  them is kept in `storage`.
+  them is kept in `storage` but the tick each was reached, which the splits
+  panel shows (controllers/splits_gui.lua) and nothing decides by.
 
    - tech: the technology that makes it reached
    - research: the technologies researched for it since the milestone before

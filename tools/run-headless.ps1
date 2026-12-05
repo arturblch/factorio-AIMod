@@ -57,7 +57,9 @@ param(
   # with their pollution after ~15 minutes)
   [switch]$Peaceful,
   # comma separated rules (controllers/rules.lua) to leave out of the run
-  [string]$Off
+  [string]$Off,
+  # record the run as tests/recorder.lua has it, to record-<seed>.jsonl in the work folder
+  [switch]$Record
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
@@ -109,6 +111,7 @@ ConvertTo-Json -Depth 3 @{ mods = $modList } | Set-Content -Encoding Ascii (Join
 $testPrefix = '^\s*[\d.]+ Script @__AIMod__/tests/(scenario_test|belt_run)\.lua:\d+: \[test\] '
 $errorPattern = '^\s*[\d.]+ Error|non-recoverable|Error while running'
 $botLogPath = Join-Path (Join-Path $data "script-output") "output.log"
+$recordPath = Join-Path (Join-Path $data "script-output") "aimod-record.jsonl"
 $failed = 0
 
 # On GitHub Actions: failures become annotations, results go to the job summary.
@@ -166,6 +169,7 @@ $runs = New-Object System.Collections.Generic.List[object]
 foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   $runLog = Join-Path $WorkDir "run-$s.log"
   if (Test-Path $botLogPath) { [System.IO.File]::Delete($botLogPath) } # see the 8.3 note above
+  if ([System.IO.File]::Exists($recordPath)) { [System.IO.File]::Delete($recordPath) }
 
   # The scenario ends the run itself, at its time limit at the latest; the
   # game's tick limit is only a backstop (a day of game time).
@@ -176,9 +180,11 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   if ($Plan) { $flags += "plan:$Plan" }
   if ($After) { $flags += "after:$After" }
   if ($Peaceful) { $flags += "peaceful" }
+  if ($Record) { $flags += "record" }
   if ($Off) { $flags += "off:" + (($Off -split ',' | ForEach-Object { $_.Trim() }) -join '+') }
   $all += @("--test-arg", ($flags -join ","))
   $p = Start-Process -FilePath $Factorio -ArgumentList $all -NoNewWindow -Wait -PassThru -RedirectStandardOutput $runLog
+  if ($Record -and [System.IO.File]::Exists($recordPath)) { [System.IO.File]::Copy($recordPath, (Join-Path $WorkDir "record-$s.jsonl"), $true) }
   $lines = @(Get-Content $runLog -Encoding UTF8)
   $test = @($lines | Where-Object { $_ -match $testPrefix } | ForEach-Object { $_ -replace $testPrefix, '' })
   $errors = @($lines | Where-Object { $_ -match $errorPattern })

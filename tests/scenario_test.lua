@@ -201,6 +201,8 @@ local function test_flag(name)
   return (script.test_arg or ""):find(name, 1, true) ~= nil
 end
 
+local Recorder = require('tests/recorder')
+
 local first_tick_after_load = true -- plain local: resets on every load
 local mod_on_tick = script.get_event_handler(defines.events.on_tick)
 
@@ -266,6 +268,7 @@ end
 local function conclude(player, machine, tick, reason)
   local t = storage.test
   t.completed = true
+  Recorder.finish(player)
   -- the last research ends the run on its own tick
   if player.character then watch_milestones(player, t, tick, true) end
   snapshot(tick, player, machine)
@@ -325,6 +328,7 @@ script.on_event(defines.events.on_tick, function(event)
   end
 
   local name = machine.goals and goal_name(machine.goals.current) or "<done>"
+  Recorder.tick(event.tick, player, name)
   if name ~= t.last_goal then
     t.transitions = t.transitions + 1
     if t.transitions <= MAX_TRANSITION_LINES then

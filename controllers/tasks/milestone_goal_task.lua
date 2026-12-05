@@ -16,6 +16,8 @@ require 'controllers/milestone'
 require 'controllers/tasks/stage_task'
 require 'controllers/condition'
 
+local log = Logger.makeLogger("MilestoneGoalTask");
+
 --[[
   MilestoneGoalTask: the bot's goal, to reach one milestone of the solver's
   (controllers/milestone.lua). Never done while the game goes on: what it has
@@ -38,13 +40,17 @@ require 'controllers/condition'
 
    - order: string; a plan, a key of blueprints/orders.lua
    - milestone: string; the technology to reach (default AIMod.DEFAULT_MILESTONE)
-   - state: {stage key = "running" | "background" | "done"}; a stage with no
-     entry has not started. Keyed by the stage (its id, or for one of the mod's
+   - state: {stage key = "running" | "suspended" | "background" | "done"}; a
+     stage with no entry has not started. A stage with a start time (`at`) goes
+     ahead of the rest once that time has come and its needs hold: the stage
+     running sets itself aside between two of its steps (suspended) and goes on
+     from where it was when its turn comes again. Keyed by the stage (its id, or for one of the mod's
      own its milestone and place in the section), not by its place in the
      order, so a saved game still knows its stages once orders.lua changes. A research stage is in the background once the
      labs have all the packs and only the research is left: the next stage
      goes on meanwhile, and the stage is done when the research is. What is running is the StageTask on the stack; the rest of a
      stage's state (ready, waiting) is worked out from its needs, see board
+   - tasks: {stage key = StageTask} of the stages running or suspended
 ]]
 MilestoneGoalTask = Task:new()
 -- asks the upkeep rules itself each time it is on top (Preempt, JamTimeout)
@@ -67,7 +73,7 @@ function MilestoneGoalTask.stages(name, milestone)
     for j, stage in ipairs(section.stages) do
       result[#result + 1] = {id=stage.id, key=stage.id or (section.milestone .. "/" .. j),
         build=stage.build or {}, research=stage.research,
-        needs=stage.needs, fill=stage.fill, optional=stage.optional, remove=stage.remove,
+        needs=stage.needs, at=stage.at, fill=stage.fill, optional=stage.optional, remove=stage.remove,
         milestone=section.milestone};
     end
     if(section.milestone == milestone) then
@@ -299,16 +305,18 @@ function MilestoneGoalTask.work(player, order, taken, goals, ahead, optional_fro
 end
 
 -- The stage task for stage `index` of `stages`, with what it and the stages
--- before it build (what should stand once it is through) and what the stages
+-- before it that have run build (what should stand once it is through; those
+-- it went ahead of and that haven't started are not in it) and what the stages
 -- after it build.
-local function stage_task(stages, index)
+local function stage_task(stages, index, state)
   local before, ahead, removed = {}, {}, {};
   for i = 1, index do
     for j, name in ipairs(stages[i].remove or {}) do removed[name] = true; end
   end
   for i, stage in ipairs(stages) do
     for j, name in ipairs(stage.build) do
-      if(i <= index and not removed[name]) then before[#before + 1] = name; end
+      local ran = i == index or state[stage.key] == "done" or state[stage.key] == "background";
+      if(i <= index and ran and not removed[name]) then before[#before + 1] = name; end
       if(i > index) then ahead[#ahead + 1] = name; end
     end
   end
@@ -358,6 +366,60 @@ function MilestoneGoalTask:board(player, stages, through)
     list(ready) .. " | waiting " .. list(waiting);
 end
 
+-- The stages after `index` that the one there is to be set aside for: those
+-- with a start time not started yet, as {{id=, at=, needs=}}.
+local function timed_after(stages, index, state)
+  local result = {};
+  for i = index + 1, #stages do
+    local stage = stages[i];
+    if(stage.at and not state[stage.key]) then
+      result[#result + 1] = {id=stage.id, at=stage.at, needs=stage.needs};
+    end
+  end
+  return result;
+end
+
+-- The place in `stages` of the stage to run now, or nil: the first not started
+-- whose start time has come, else the first set aside that has a start time
+-- (it went ahead of the others and still does), else the first not started or
+-- suspended; of any, only one whose needs hold.
+function MilestoneGoalTask.pick(player, stages, state, through)
+  for i, stage in ipairs(stages) do
+    if(stage.at and not state[stage.key] and game.tick >= stage.at * 3600
+        and Condition.holds(player, stage.needs, through)) then
+      return i;
+    end
+  end
+  for i, stage in ipairs(stages) do
+    if(stage.at and state[stage.key] == "suspended" and Condition.holds(player, stage.needs, through)) then
+      return i;
+    end
+  end
+  for i, stage in ipairs(stages) do
+    if((not state[stage.key] or state[stage.key] == "suspended") and Condition.holds(player, stage.needs, through)) then
+      return i;
+    end
+  end
+  return nil;
+end
+
+-- Pushes the stage at `index`: its task, the one set aside if it was suspended.
+function MilestoneGoalTask:start(args, stages, index, through)
+  local stage = stages[index];
+  local task = self.state[stage.key] == "suspended" and self.tasks[stage.key];
+  if(task) then
+    task.finished, task.yielded = nil, nil;
+    log("Stage " .. (stage.id or "own") .. " resumed at " .. string.format("%.1f", game.tick / 3600) .. " min", "INFO");
+  else
+    task = stage_task(stages, index, self.state);
+  end
+  self.state[stage.key] = "running";
+  task.yields_to = timed_after(stages, index, self.state);
+  task.through_stages = through;
+  self.tasks[stage.key] = task;
+  args.machine:pushSingle(task);
+end
+
 -- `state` keyed by the stages' keys. A game saved before the state was keyed
 -- so holds it by the place of the stage in the order, taken as that of
 -- `stages` (right as long as orders.lua is the same).
@@ -379,12 +441,19 @@ function MilestoneGoalTask:tick (args)
   -- ticked again only once the stage task pushed last is through
   local stages = MilestoneGoalTask.stages(self.order, milestone);
   self.state = MilestoneGoalTask.keyed(self.state or {}, stages);
+  self.tasks = self.tasks or {};
   local state = self.state;
   -- a stage of the order only: a key of a stage no longer in orders.lua is left be
   for i, stage in ipairs(stages) do
     local research = stage.research;
-    if(state[stage.key] == "running") then -- its stage task is through
-      state[stage.key] = (research and MilestoneGoalTask.next_research(player, research)) and "background" or "done";
+    if(state[stage.key] == "running") then -- its stage task is off the stack
+      local task = self.tasks[stage.key];
+      if(task and task.yielded) then
+        state[stage.key] = "suspended";
+      else
+        self.tasks[stage.key] = nil;
+        state[stage.key] = (research and MilestoneGoalTask.next_research(player, research)) and "background" or "done";
+      end
     end
     if(state[stage.key] == "background") then
       if(not MilestoneGoalTask.next_research(player, research)) then
@@ -399,16 +468,13 @@ function MilestoneGoalTask:tick (args)
   for i, stage in ipairs(stages) do
     if(state[stage.key] == "done" and stage.id) then through[stage.id] = true; end
   end
+  local index = MilestoneGoalTask.pick(player, stages, state, through);
+  if(index) then
+    self:start(args, stages, index, through);
+    return;
+  end
   for i, stage in ipairs(stages) do
-    if(not state[stage.key]) then
-      waiting = true;
-      if(Condition.holds(player, stage.needs, through)) then
-        state[stage.key] = "running";
-        args.machine:pushSingle(stage_task(stages, i));
-        return;
-      end
-    end
-    waiting = waiting or state[stage.key] == "background";
+    waiting = waiting or state[stage.key] ~= "done";
   end
   if(waiting) then
     -- stages are left but none can start yet: the upkeep meanwhile

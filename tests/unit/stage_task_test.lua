@@ -225,3 +225,61 @@ T.describe("MilestoneGoalTask with stages", function()
     T.same({ counts.iron, counts.furnaces }, { 16, 16 }, "iron 16 after R01")
   end)
 end)
+
+T.describe("A stage with a start time", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.failed_goals = nil
+  end)
+
+  -- `at` minutes of the second stage of an order of two
+  local function run(at, test)
+    MilestoneGoalTask.ORDERS.timed = { { milestone = "automation", stages = {
+      { id = "A", build = { "BurnerToFurnace", "CoalRing4" } },
+      { id = "B", at = at, build = { "StoneToChest" } },
+    } } }
+    local ok, err = pcall(test, Fakes.player{ surface = Lab.surface() }, GoalMachine:new(),
+      MilestoneGoalTask:new{ order = "timed", milestone = "automation" })
+    MilestoneGoalTask.ORDERS.timed = nil
+    if not ok then error(err, 0) end
+  end
+
+  T.it("sets the running stage aside once due, and goes on with it afterwards", function()
+    run(0, function(player, machine, task)
+      -- A is running already, one of its blueprints started
+      local first = StageTask:new{ id = "A", build = { "BurnerToFurnace", "CoalRing4" }, taken = { true },
+        yields_to = { { id = "B", at = 0 } } }
+      task.state, task.tasks = { A = "running" }, { A = first }
+      machine:pushSingle(first)
+      first:tick{ player = player, machine = machine }
+      T.truthy(first:achieved{ player = player }, "off the stack")
+      T.falsy(first.checked, "not through: nothing to check")
+      machine.goals = machine.goals.next
+      task:tick{ player = player, machine = machine }
+      T.eq(machine.goals.current.id, "B", "the timed stage")
+      T.eq(task.state.A, "suspended")
+      T.same(machine.goals.current.before, { "StoneToChest" }, "A hasn't run through: not expected to stand")
+      machine.goals = machine.goals.next -- B through
+      task:tick{ player = player, machine = machine }
+      T.eq(machine.goals.current, first, "the same task")
+      T.same(first.taken, { true }, "what it had started")
+      T.falsy(first.yielded or first.finished, "to be worked on")
+      T.same(first.yields_to, {}, "nothing left to be set aside for")
+    end)
+  end)
+
+  T.it("resumes a timed stage set aside before an earlier one without a time", function()
+    local stages = { { key = "A" }, { key = "B", at = 0 }, { key = "C", at = 0 } }
+    local state = { A = "suspended", B = "suspended", C = "done" }
+    T.eq(MilestoneGoalTask.pick(Fakes.player{ surface = Lab.surface() }, stages, state, {}), 2)
+  end)
+
+  T.it("keeps its place in the order until then", function()
+    run(1000000, function(player, machine, task)
+      task:tick{ player = player, machine = machine }
+      T.eq(machine.goals.current.id, "A")
+      T.eq(machine.goals.current:due(player), nil, "not yet")
+    end)
+  end)
+end)

@@ -13,10 +13,15 @@
   The bot's log: <folder>\data\script-output\output.log.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\run-gui.ps1
+  powershell -ExecutionPolicy Bypass -File tools\run-gui.ps1 -Peaceful -Speed 5
 #>
 param(
-  [string]$Steam = "C:\Program Files (x86)\Steam\steam.exe"
+  [string]$Steam = "C:\Program Files (x86)\Steam\steam.exe",
+  # peaceful mode: biters attack only when attacked
+  [switch]$Peaceful,
+  # game speed from the start (1 = normal; above ~8 the CPU is the limit);
+  # in game: /c game.speed = 1
+  [double]$Speed = 1
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
@@ -32,6 +37,15 @@ $notMod = @(".git", ".github", ".claude", ".vscode", "tools", "tests")
 Get-ChildItem -LiteralPath $repo -Force |
   Where-Object { $notMod -notcontains $_.Name -and $_.Extension -ne ".zip" } |
   ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modCopy -Recurse -Force }
+# set on the map's start, in the copy's scenario
+$init = @()
+# as run-headless.ps1 -Peaceful: biters attack only when attacked
+if ($Peaceful) { $init += "    for _, surface in pairs(game.surfaces) do surface.peaceful_mode = true end" }
+if ($Speed -ne 1) { $init += "    game.speed = " + $Speed.ToString([System.Globalization.CultureInfo]::InvariantCulture) }
+if ($init.Count -gt 0) {
+  Add-Content -Encoding Ascii -LiteralPath (Join-Path $modCopy "scenarios\AIPlay\control.lua") (
+    @("", "handler.add_lib({", "  on_init = function()") + $init + @("  end", "})"))
+}
 
 $cfg = Join-Path $work "config.ini"
 @"

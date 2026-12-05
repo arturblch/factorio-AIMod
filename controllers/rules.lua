@@ -33,6 +33,7 @@ require 'controllers/rules/wait_fetch'
 require 'controllers/rules/wait_mine'
 require 'controllers/rules/hand_smelt'
 require 'controllers/rules/take_automated'
+require 'controllers/rules/precraft'
 require 'controllers/rules/preempt'
 require 'controllers/rules/jam_timeout'
 
@@ -46,7 +47,7 @@ Rules.LIST = {
   -- building a blueprint
   StartFuel, BuildBesideOwn, ReserveAhead,
   -- getting items
-  PickupRule, WaitFetch, WaitMine, HandSmelt, TakeAutomated,
+  PickupRule, WaitFetch, WaitMine, HandSmelt, TakeAutomated, Precraft,
   -- the stack: upkeep that can't wait, a step that is stuck
   Preempt, JamTimeout,
 };

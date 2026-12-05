@@ -27,6 +27,7 @@ require 'controllers/managers/research_resource_source'
 require 'controllers/blueprints/library'
 require 'controllers/managers/resource_manager'
 require 'controllers/milestone'
+require 'controllers/splits_gui'
 require 'controllers/goalMachine'
 
 -- Every class whose instances end up in `storage` must be registered, otherwise
@@ -128,6 +129,7 @@ function AIMod.tick_bot(player, machine)
     JamTimeout.tick(player, machine);
     Preempt.tick(player, machine);
     Pickup.tick(player);
+    Precraft.tick(player, machine);
     machine:tick{ player=player }
   end
 end
@@ -143,6 +145,18 @@ end);
 -- left without ore. Only noted here: the rule decides between the steps.
 script.on_event(defines.events.on_resource_depleted, function(event)
   storage.ore_depleted = storage.ore_depleted or event.tick;
+end)
+
+-- The splits panel: the tick a milestone is reached kept, the panel brought
+-- up to date once a second.
+script.on_event(defines.events.on_research_finished, function(event)
+  SplitsGui.research_finished(event.research.name, event.tick);
+end)
+
+script.on_nth_tick(60, function(event)
+  for i, player in pairs(game.connected_players) do
+    SplitsGui.update(player);
+  end
 end)
 
 -- Answers to MoveToPointTask's pathfinder requests; the task picks its own up.
