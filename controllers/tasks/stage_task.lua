@@ -10,7 +10,7 @@ local log = Logger.makeLogger("StageTask");
 --[[
   StageTask: one stage of the plan (a numbered stage of STAGES.md, or one of
   the mod's own), carried out by building its blueprints (a build stage) or by
-  researching its technologies (a research stage, "R25"). It starts once its `conditions` hold, whatever
+  researching its technologies (a research stage, "R22"). It starts once its `conditions` hold, whatever
   its action is (Condition). Done once every
   blueprint of the stage is started, and the building tasks it pushed are
   through, or the blueprint was given up on, and its research is done: then
@@ -30,14 +30,18 @@ local log = Logger.makeLogger("StageTask");
   rules' tasks.
 
    - id: string; the stage ("R03"), or nil for one of the mod's own
+   - key: the stage's key (MilestoneGoalTask.stages): its id, or "<milestone>/<place>"
    - build: the names of the stage's blueprints (blueprints/orders.lua), maybe none
+   - slots: the planned cell of each entry of `build` (Floorplan: "<key>#<n>", a fill
+            pair's "<key>#f<pair>.<n>"; nil for a power row `fill` adds)
    - remove: names of blueprints whose placed ones are all taken down first
              (the burner drills before the electric ones take their ground), or nil
    - fill: names of blueprints built over and over, in turn, after `build`: as
            many as there is room for (a drill column, then the furnaces it
            feeds), a power row first when they would draw more than the engines
            make. The stage is through once one of them finds no place. They are
-           added to `build` one at a time (`build` is the task's own copy)
+           added to `build` one at a time (`build` is the task's own copy), at most
+           `fill_max` rounds when the order says so
    - research: the technologies a research stage researches (prerequisites
      come by themselves), or nil
    - conditions: a Condition, what has to hold before the stage starts, or nil
@@ -123,7 +127,14 @@ function StageTask:extend(player)
     end
     return;
   end
-  self.build[#self.build + 1] = self.fill[self.round % #self.fill + 1];
+  if(self.fill_max and self.round >= self.fill_max * #self.fill) then
+    self.filled = true;
+    return;
+  end
+  local n = self.round % #self.fill + 1;
+  self.build[#self.build + 1] = self.fill[n];
+  self.slots = self.slots or {};
+  self.slots[#self.build] = (self.key or '') .. '#f' .. (math.floor(self.round / #self.fill) + 1) .. '.' .. n;
   self.round = self.round + 1;
 end
 
@@ -175,8 +186,12 @@ end
 -- not counted, so that at least that many stand.
 function StageTask:expected(player)
   local names, shared = {}, 0;
+  local gone = {}; -- (taken down to make room: replace_burners)
+  for i, name in ipairs(storage.replaced and storage.replaced[player.index] or {}) do gone[name] = (gone[name] or 0) + 1; end
   for i, name in ipairs(self.before or {}) do
-    if(not MilestoneGoalTask.given_up(player, name)) then
+    if((gone[name] or 0) > 0) then
+      gone[name] = gone[name] - 1;
+    elseif(not MilestoneGoalTask.given_up(player, name)) then
       names[#names + 1] = name;
       local blueprint = BlueprintLibrary.get(name);
       local labs = 0;
@@ -259,6 +274,7 @@ function StageTask:tick (args)
     return;
   end
   self.taken = self.taken or {};
+  if(self.key) then Floorplan.set_stage(player, self.key); end
   if(not self.started) then
     self.started = game.tick;
     local seconds = self:estimate(player);
@@ -276,7 +292,7 @@ function StageTask:tick (args)
     return; -- achieved() takes it from here
   end
   local tasks = MilestoneGoalTask.work(player, self.build, self.taken, self.research or {}, self.ahead,
-    self.optional_from);
+    self.optional_from, self.slots);
   if(not tasks) then
     -- nothing to do that the rules allow (research switched off, say)
     self.finished = true;

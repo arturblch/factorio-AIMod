@@ -1,0 +1,158 @@
+{
+ "blueprint": {
+  "label": "Mini mall on its own iron plate belt: gears into belts by direct insertion, the belts into a chest (Zaspar belt_mall#4, 12.0 min)",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "assembling-machine-1"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 1.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 2,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 3,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 4,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 1.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 5,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 6,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 7,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 4.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 8,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 5.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 9,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 6.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 10,
+    "name": "assembling-machine-1",
+    "position": {
+     "x": 3.5,
+     "y": 1.5
+    },
+    "recipe": "transport-belt"
+   },
+   {
+    "entity_number": 11,
+    "name": "inserter",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 12,
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 1.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 13,
+    "name": "iron-chest",
+    "position": {
+     "x": 6.5,
+     "y": 1.5
+    },
+    "bar": 2
+   },
+   {
+    "entity_number": 14,
+    "name": "assembling-machine-1",
+    "position": {
+     "x": 3.5,
+     "y": 5.5
+    },
+    "recipe": "iron-gear-wheel"
+   },
+   {
+    "entity_number": 15,
+    "name": "inserter",
+    "position": {
+     "x": 1.5,
+     "y": 5.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 16,
+    "name": "inserter",
+    "position": {
+     "x": 3.5,
+     "y": 3.5
+    },
+    "direction": 8
+   }
+  ]
+ }
+}

@@ -43,6 +43,8 @@
   It also checks the layout (BlueprintString.parse's third result): errors make
   a blueprint useless as a blueprint, warnings point at a weak layout.
 ]]
+require 'util/orientation'
+
 BlueprintString = {};
 
 local FUEL = "coal";
@@ -74,6 +76,7 @@ local function rotate(v, direction)
   end
   return {x=x, y=y};
 end
+BlueprintString.rotate = rotate;
 
 local function size(prototype, direction)
   local w, h = prototype.tile_width, prototype.tile_height;
@@ -96,6 +99,7 @@ local function mining_area(prototype, position)
   return {x0=math.floor(position.x - r), y0=math.floor(position.y - r),
           x1=math.ceil(position.x + r) - 1, y1=math.ceil(position.y + r) - 1};
 end
+BlueprintString.mining_area = mining_area;
 
 -- The item mining `resource` gives.
 local function mined_item(resource)
@@ -164,6 +168,7 @@ local function water_tiles(prototype, position, direction)
   end
   return result;
 end
+BlueprintString.water_tiles = water_tiles;
 
 -- Whether the building runs on the electric network: a consumer, or a
 -- generator feeding it.
@@ -224,6 +229,8 @@ end
      of that belt, an end that carries it)
    - takes: string; (optional) the item a line laid to the head of its belt
      brings (data.port_in: a head nothing of the blueprint puts anything on).
+   - fed_by: string; (optional) the name of the one blueprint whose end its
+     head is joined to (a furnace line by its drills), kept as data.fed_by
      A blueprint may do both, with one item (a belt past an assembling
      machine and on) or two (a furnace block: ore in, plates out).
      Either may be a list of items, a belt each (a red science unit takes
@@ -233,6 +240,11 @@ end
    - shared: string; (optional) an ore: the blueprint's furnaces are those of
      another blueprint, whose drills drop that ore into them (red science at
      the furnaces of a burner iron column); they count as getting it and fuel
+   - turns, mirror: (optional) the layout is made turned and mirrored (see
+     util/orientation.lua): every entity's place and direction go through
+     Orientation before anything is worked out, so what the blueprint takes and
+     sends, where its belts lead and what its inserters reach are those of the
+     layout as it stands. The data has them as `turns` and `mirror`.
   A blueprint with buildings that run on electricity and no generator of its
   own takes power from ours (`powered = true`): its poles must reach them.
   The science packs its labs get are `packs` (a list of names).
@@ -251,6 +263,13 @@ function BlueprintString.parse(spec)
   table.sort(entities, function(a, b) return a.entity_number < b.entity_number; end);
   if(#entities == 0) then
     return nil, "the blueprint has no entities";
+  end
+  local orientation = Orientation.normal{turns=spec.turns, mirror=spec.mirror};
+  if(not Orientation.is_identity(orientation)) then
+    for i, entity in ipairs(entities) do
+      entity.position = Orientation.point(entity.position, orientation);
+      entity.direction = Orientation.direction(entity.direction, orientation);
+    end
   end
   local power = spec.resource == "water";
   local ore = spec.resource and not power and mined_item(spec.resource);
@@ -786,8 +805,9 @@ function BlueprintString.parse(spec)
   end
   return {name=spec.name, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs,
           partial=spec.partial,
-          sends=spec.sends, takes=spec.takes, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,
+          sends=spec.sends, takes=spec.takes, fed_by=spec.fed_by, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,
           power=power or nil, powered=powered or nil, packs=#pack_list > 0 and pack_list or nil,
+          turns=orientation.turns, mirror=orientation.mirror,
           label=blueprint.label}, nil, {errors=errors, warnings=warnings, flows=flows};
 end
 

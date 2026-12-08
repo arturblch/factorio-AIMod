@@ -241,6 +241,13 @@ local function start(machine)
   end
   local t = storage.test
   t.name, t.scenario, t.plan = name, scenario, plan
+  -- `orient:<S|W|N|E>` and `mirror` (run-headless.ps1 -Orient, -Mirror): the way the lines of the base run
+  -- and whether every blueprint is flipped left-right (util/orientation.lua)
+  local lines = args:match("orient:([SWNE])")
+  if lines or test_flag("mirror") then
+    AIMod.set_orientation(({S=0, W=1, N=2, E=3})[lines or "S"], test_flag("mirror"))
+    log("[test] orientation: lines run " .. (lines or "S") .. (test_flag("mirror") and ", mirrored" or ""))
+  end
   t.limit = scenario.minutes * 3600
   -- `after:<minutes>` (run-headless.ps1 -After): how long to play on once the goal is reached
   t.after = (tonumber(args:match("after:(%d+)")) or 0) * 3600

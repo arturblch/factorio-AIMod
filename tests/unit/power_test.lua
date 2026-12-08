@@ -79,55 +79,21 @@ T.describe("Building power by the water", function()
     T.eq(placed["steam-engine"].electric_network_id, id, "the engine on it")
     T.eq(placed["lab"].electric_network_id, id, "the lab on it")
   end)
-end)
 
-T.describe("ReserveAhead", function()
-  local player
-  T.before_each(function()
-    Lab.reset()
-    storage.resource_managers[1] = ResourceManager:new()
-    storage.reserved = nil
-    local tiles = {}
-    for x = 10, 40 do
-      for y = -30, 30 do tiles[#tiles + 1] = { name = "water", position = { x, y } } end
-    end
-    Lab.surface().set_tiles(tiles)
-    player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 } }
-  end)
-
-  local function overlap(a, b)
-    return a.x0 <= b.x1 and b.x0 <= a.x1 and a.y0 <= b.y1 and b.y0 <= a.y1
-  end
-
-  T.it("knows the power blueprints of the plan that come after one", function()
-    T.same(ReserveAhead.coming(player, "SteamPower"), { "SteamPowerRow", "SteamPowerRow4" })
-  end)
-
-  T.it("holds the shore of the next two power blueprints, off the one it builds", function()
+  T.it("takes a pump spot by the tile rules alone, a tree on its edge being the bot's to clear", function()
     local blueprint = BlueprintLibrary.get("SteamPower"):instantiate()
     local location = BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player)
-    T.truthy(location, "a spot")
-    local held = ReserveAhead.held(player)
-    T.same({ held[1] and held[1].name, held[2] and held[2].name }, { "SteamPowerRow", "SteamPowerRow4" }, "held")
-    local mine = ReserveAhead.box(blueprint, location)
-    T.falsy(overlap(mine, held[1]) or overlap(mine, held[2]) or overlap(held[1], held[2]), "apart")
-    T.truthy(ReserveAhead.covers(player, held[1].x0, held[1].y0, "GearAssembler"), "kept from others")
-    T.falsy(ReserveAhead.covers(player, held[1].x0, held[1].y0, "SteamPowerRow"), "not from its own")
-    T.truthy(BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPowerRow") }:canBuildAtPosition(player,
-      { x = held[1].x, y = held[1].y }), "the row fits where it is held")
-    storage.reserved = nil -- (would keep the next tests' blueprints off it)
-  end)
-
-  T.it("takes the nearest spot where the shore has room for what comes, and holds nothing with the rule off", function()
-    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPower") }
-    local first = task:findLocation(player)
-    T.eq(task.accept, nil, "no function left on the task")
-    storage.reserved = nil
-    Rules.switch_off(player, { "reserve_ahead" })
-    local plain = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPower") }:findLocation(player)
-    T.same(first, plain, "the nearest, as without the rule")
-    T.same(ReserveAhead.held(player), {}, "nothing held with the rule off")
-    Rules.switch_off(player, {})
+    local pump
+    for _, b in ipairs(blueprint.buildings) do if b.type == "offshore-pump" then pump = b end end
+    local corner = { x = math.floor(location.x), y = math.floor(location.y) }
+    local at = { x = corner.x + pump.position.x, y = corner.y + pump.position.y }
+    local dir = pump.direction or defines.direction.north
+    T.truthy(BuildBlueprintTask.pump_fits(Lab.surface(), "offshore-pump", at, dir), "the found spot")
+    Lab.surface().create_entity{ name = "tree-02-red", position = { at.x - 0.6, at.y } }
+    T.falsy(Lab.surface().can_place_entity{ name = "offshore-pump", position = at, direction = dir, force = "player" },
+      "the game says no for the tree")
+    T.truthy(BuildBlueprintTask.pump_fits(Lab.surface(), "offshore-pump", at, dir), "the tile rules still hold")
+    T.falsy(BuildBlueprintTask.pump_fits(Lab.surface(), "offshore-pump", at, (dir + 8) % 16), "facing away from the water: no")
   end)
 end)
 

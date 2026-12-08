@@ -88,12 +88,28 @@ function ResearchTask.carried(machine, player)
         end
         local result = by_hand(index);
         -- an ingredient another machine of the blueprint makes for it counts as
-        -- brought only once that one gets everything by line: until then the
-        -- bot carries it (the gears, while the gear machine waits for iron)
+        -- brought only once that one gets everything by line, or, fed by none
+        -- (from a building it shares), can give one now: until then the bot
+        -- carries it (the gears, while the gear machine waits for iron; a red
+        -- science at a column whose furnace gives nothing)
+        local function empty(b)
+          for j, input in ipairs(blueprint.inputs) do
+            if(input.building == b) then return false; end
+          end
+          local e = blueprint.buildings[b].entity;
+          if(not (e and e.valid) or e.is_crafting() or not e.get_inventory(defines.inventory.crafter_output).is_empty()) then
+            return false;
+          end
+          local recipe, input = e.get_recipe(), e.get_inventory(defines.inventory.crafter_input);
+          for j, ingredient in pairs(recipe and recipe.ingredients or {}) do
+            if(input.get_item_count(ingredient.name) < ingredient.amount) then return true; end
+          end
+          return false;
+        end
         for name in pairs(all) do
           if(not result[name]) then
             for b, other in ipairs(blueprint.buildings) do
-              if(b ~= index and other.recipe == name and next(by_hand(b))) then result[name] = true; end
+              if(b ~= index and other.recipe == name and (next(by_hand(b)) or empty(b))) then result[name] = true; end
             end
           end
         end

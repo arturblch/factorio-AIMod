@@ -33,13 +33,18 @@ local function blocked(machine)
     return true;
   end
   while(entry ~= nil) do
-    if(entry.current.upkeep or entry.current.interrupted) then
+    -- `== true`: MilestoneGoalTask, at the bottom of every stack, has a
+    -- function named upkeep, which blocked every interruption until
+    -- 2026-12-05 (Preempt never fired in a game)
+    if(entry.current.upkeep == true or entry.current.interrupted == true) then
       return true;
     end
     entry = entry.next;
   end
   return false;
 end
+
+Preempt.blocked = blocked;
 
 -- Every `every` ticks: Preempt.now.
 function Preempt.tick(player, machine)

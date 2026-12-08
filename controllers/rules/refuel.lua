@@ -77,7 +77,9 @@ function Refuel:run(context)
   end
   local stops, due, wanted = {}, false, 0;
   for i, burner in ipairs(stands) do
-    due = due or burner.count < level.low;
+    -- `context.early`: the character would only stand and wait (CraftWait),
+    -- so a round is due once any burner would get coal at all
+    due = due or burner.count < (context.early and level.below or level.low);
     if(burner.count < level.below) then
       stops[#stops + 1] = burner;
       wanted = wanted + level.amount - burner.count;

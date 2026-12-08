@@ -19,13 +19,36 @@ require 'controllers/tasks/moveToPointTask'
 ]]--
 PlaceBuildingTask = Task:new()
 local log = Logger.makeLogger("PlaceBuildingTask");
-local player_build_distance = 6; --see base/prototypes/entity/demo-entity.lua (player prototype)
+--[[
+  How far from the character a building is placed: the character's
+  build_distance (10, base/prototypes/entity/entities.lua) less a tile. The
+  bot used 6 and walked up to nearly every building (2026-12-05: on seed
+  950356627 it placed 8 buildings per 100 tiles walked, the speedrunner 80).
+  A walk to place one ends as soon as the spot is within NEAR (it was 2 tiles
+  beside it): the next buildings, in BuildBlueprintTask's nearest-first
+  order, are then mostly within reach as well.
+]]
+local BUILD_DISTANCE = 10;
+local NEAR = 6;
+function PlaceBuildingTask.reach(player)
+  local distance = player.build_distance;
+  if(type(distance) ~= "number" or distance > 100) then
+    distance = BUILD_DISTANCE; -- not a character (max uint), or a fake one
+  end
+  return distance - 1;
+end
 
 local MAX_WALK_ATTEMPTS = 5;
 local BLOCKED_TICKS = 300; -- 5 s next to a spot that stays blocked (cliff, unreachable tree)
 
 function PlaceBuildingTask:achieved (args)
   return self.placed ~= nil or self.failed;
+end
+
+-- Whether the character stands by the spot and waits for the building to
+-- come out of the hand-craft queue (CraftWait).
+function PlaceBuildingTask:waitsForCraft(args)
+  return self.waits_for_craft == true and not self.placed and not self.failed;
 end
 
 function PlaceBuildingTask:toString()
@@ -94,7 +117,8 @@ function PlaceBuildingTask:tick (args)
   local standing_on_spot =
     p.x > self.position.x + box.left_top.x - margin and p.x < self.position.x + box.right_bottom.x + margin and
     p.y > self.position.y + box.left_top.y - margin and p.y < self.position.y + box.right_bottom.y + margin;
-  if(standing_on_spot or inside(self.outside, p) or util.distance(p, self.position) > player_build_distance) then
+  self.waits_for_craft = nil;
+  if(standing_on_spot or inside(self.outside, p) or util.distance(p, self.position) > PlaceBuildingTask.reach(player)) then
     self.walk_attempts = (self.walk_attempts or 0) + 1;
     if(self.walk_attempts > MAX_WALK_ATTEMPTS) then
       log("Can't get to " .. self.position.x .. ", " .. self.position.y .. " to place " .. self.type .. ", giving up", "WARN");
@@ -103,12 +127,17 @@ function PlaceBuildingTask:tick (args)
     end
     local stand = self.outside and PlaceBuildingTask.sideSpot(self.position, self.outside, self.walk_attempts)
       or PlaceBuildingTask.standSpot(player.surface, self.position, box, self.walk_attempts);
-    args.machine:pushSingle(MoveToPointTask:new{x=stand.x, y=stand.y, accuracy=self.outside and SIDE_ACCURACY or nil})
+    -- off the spot or out of the area first: the walk goes all the way
+    local near = not (standing_on_spot or self.outside) and {x=self.position.x, y=self.position.y, distance=NEAR} or nil;
+    args.machine:pushSingle(MoveToPointTask:new{x=stand.x, y=stand.y, accuracy=self.outside and SIDE_ACCURACY or nil,
+      near=near})
   else
     if(Inventories.total_craftable_count(player, self.type) == 0) then
       if(Inventories.count_with_queue(player, self.type) > 0) then
-        -- still being hand-crafted: wait for it here. A finished craft only
-        -- comes out when there is a slot for it.
+        -- still being hand-crafted: wait for it here (CraftWait does the
+        -- upkeep meanwhile). A finished craft only comes out when there is a
+        -- slot for it.
+        self.waits_for_craft = true;
         if(not Inventories.has_room_for(player, self.type)) then
           args.machine:pushSingle(MakeRoomTask:new{item=self.type}); -- a global, see MineResourceTask:tick
         end

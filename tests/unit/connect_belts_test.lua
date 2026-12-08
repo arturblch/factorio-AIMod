@@ -35,6 +35,27 @@ T.describe("Drill columns and furnace blocks", function()
     T.truthy(furnaces:productionRate("iron-plate") > 0, "furnaces, fed by their line")
   end)
 
+  T.it("put every plate of the merged block on the one belt", function()
+    local plain, merged = BlueprintLibrary.get("IronFurnaces"), BlueprintLibrary.get("IronFurnacesMerged")
+    local function count(blueprint, type)
+      local n = 0
+      for _, building in ipairs(blueprint.buildings) do if building.type == type then n = n + 1 end end
+      return n
+    end
+    T.eq(count(plain, "wooden-chest"), 3, "the plain block fills chests with the west plates")
+    T.eq(count(merged, "wooden-chest"), 0, "the merged one has none")
+    T.eq(count(merged, "stone-furnace"), 12, "twelve, six rows of two")
+    T.eq(merged.buildings[merged.port_in].type, "transport-belt", "the ore comes in at the head")
+    local head = merged.buildings[merged.port_in]
+    T.same({ head.position.x, head.position.y }, { 6.5, 0.5 }, "the ore feeder, east of the belt: its west lane stays for coal")
+    T.eq(#merged.ports, 2, "ore in, plates out; coal has no port yet")
+    local out = merged.buildings[merged.port_out]
+    T.eq(out.type, "transport-belt", "the plates leave by a belt end")
+    T.same({ out.position.x, out.position.y }, { 10.5, 13.5 }, "the south end of the plate belt, below where the second belt joins it (block-local tiles)")
+    T.eq(#merged.outputs, 0, "nothing for the bot to take, all plates go on the belt")
+    T.truthy(merged.port_out ~= merged.port_in, "the plates leave elsewhere than the ore comes in")
+  end)
+
   T.it("are joined by a belt where none runs between them", function()
     local player = Fakes.player{ surface = Lab.surface() }
     local column = stand("IronDrills", -20, -20)
@@ -101,12 +122,6 @@ T.describe("Plates from the furnace blocks to the assemblers", function()
     T.truthy(gears.port_in and gears.port_out and gears.port_in ~= gears.port_out, "head and end")
     T.same(gears.inputs, { { building = 1, type = "iron-plate", slot = "input", line = true } },
       "carried by hand only while no line brings them")
-    local circuits = BlueprintLibrary.get("CircuitAssembler")
-    local line, hand = {}, {}
-    for _, input in ipairs(circuits.inputs) do
-      if input.line then line[#line + 1] = input.type else hand[#hand + 1] = input.type end
-    end
-    T.same({ line, hand }, { { "copper-plate" }, { "iron-plate" } }, "copper by the belt, iron by hand")
   end)
 
   T.it("puts an assembler at the end of the plate belt, in line with it", function()
@@ -149,102 +164,6 @@ T.describe("Plates from the furnace blocks to the assemblers", function()
     lay({ ConnectBelts:run{ player = player }[1] })
     T.truthy(ConnectBelts.fed(player, far), "fed through the first")
     T.eq(ConnectBelts.pair(player), nil, "nothing left to join")
-  end)
-end)
-
-T.describe("Red science units on the plate lines", function()
-  local manager
-
-  T.before_each(function()
-    Lab.reset()
-    manager = ResourceManager:new()
-    storage.resource_managers[1] = manager
-    storage.belt_tries, storage.connect_belts_check = nil, nil
-  end)
-
-  local function stand(name, x, y)
-    local blueprint = BlueprintLibrary.get(name):instantiate()
-    for _, building in ipairs(blueprint.buildings) do
-      building.entity = Lab.surface().create_entity{ name = building.type, force = "player",
-        position = { x + building.position.x, y + building.position.y }, direction = building.direction,
-        recipe = building.recipe }
-    end
-    manager:register_source(BlueprintResourceSource:new{ blueprint = blueprint })
-    return blueprint
-  end
-
-  local function machine(blueprint, recipe)
-    for _, building in ipairs(blueprint.buildings) do
-      if building.recipe == recipe then return building.entity end
-    end
-  end
-
-  T.it("takes iron and copper at a belt each and sends both on", function()
-    local unit = BlueprintLibrary.get("RedScienceLine")
-    local ports = {}
-    for _, port in ipairs(unit.ports) do ports[#ports + 1] = port.kind .. " " .. port.item end
-    T.same(ports, { "in iron-plate", "in copper-plate", "out iron-plate", "out copper-plate" })
-    T.same(unit.packs, { "automation-science-pack" }, "into its lab")
-    local inputs = {}
-    for _, input in ipairs(unit.inputs) do
-      inputs[#inputs + 1] = unit.buildings[input.building].recipe .. " " .. input.type .. (input.line and " line" or "")
-    end
-    table.sort(inputs)
-    T.same(inputs, { "automation-science-pack copper-plate line", "iron-gear-wheel iron-plate line" },
-      "the gears come from the machine beside")
-  end)
-
-  -- a unit with its tile (0, 0) at (0, 0), copper furnaces standing right above
-  -- its copper head (their plate belt's end is 10.5, 5.5 from their corner)
-  local function unit_with_copper()
-    local unit = stand("RedScienceLine", 0, 0)
-    stand("CopperFurnaces", 0, -6)
-    return unit
-  end
-
-  T.it("the bot carries the science machine only what no line brings", function()
-    local player = Fakes.player{ surface = Lab.surface() }
-    local unit = stand("RedScienceLine", 0, 0)
-    local red = machine(unit, "automation-science-pack")
-    T.same(ResearchTask.carried(red, player), { ["copper-plate"] = true, ["iron-gear-wheel"] = true },
-      "copper, and gears while the gear machine has no line")
-    T.same(ResearchTask.carried(red), { ["copper-plate"] = true, ["iron-gear-wheel"] = true }, "no player: all")
-    stand("CopperFurnaces", 0, -6)
-    T.truthy(ConnectBelts.fed(player, unit, "copper-plate"), "the furnaces' plate belt runs into it")
-    T.falsy(ConnectBelts.fed(player, unit, "iron-plate"), "iron not yet")
-    T.same(ResearchTask.carried(red, player), { ["iron-gear-wheel"] = true }, "only the gears")
-  end)
-
-  T.it("a unit waiting for its plates still has the next one in line under it", function()
-    local player = Fakes.player{ surface = Lab.surface(), position = { x = 5, y = 10 } }
-    stand("RedScienceLine", 0, 0)
-    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("RedScienceLine") }
-    local position = task:findLocation(player)
-    T.same({ math.floor(position.x), math.floor(position.y) }, { 0, 7 }, "right under it")
-  end)
-
-  T.it("the next unit stands right under the last, both belts in line", function()
-    local player = Fakes.player{ surface = Lab.surface(), position = { x = 5, y = 10 } }
-    local first = unit_with_copper()
-    stand("IronFurnaces", -30, -6)
-    local tasks = ConnectBelts:run{ player = player }
-    T.truthy(tasks, "a line for the iron")
-    for _, step in ipairs(tasks[1].path) do
-      Lab.surface().create_entity{ name = "transport-belt", force = "player", position = step.position,
-        direction = step.direction }
-    end
-    storage.connect_belts_check = nil
-    T.truthy(ConnectBelts.fed(player, first, "iron-plate"), "iron comes")
-    local red = machine(first, "automation-science-pack")
-    T.same(ResearchTask.carried(red, player), {}, "nothing to carry")
-    T.eq(ResearchTask.in_machine(red, "automation-science-pack", player), 15, "counts as full")
-    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("RedScienceLine") }
-    local position = task:findLocation(player)
-    T.same({ math.floor(position.x), math.floor(position.y) }, { 0, 7 }, "right under it")
-    local second = stand("RedScienceLine", 0, 7)
-    T.truthy(ConnectBelts.fed(player, second, "iron-plate") and ConnectBelts.fed(player, second, "copper-plate"),
-      "both run on into it with no line laid")
-
   end)
 end)
 

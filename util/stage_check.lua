@@ -6,7 +6,7 @@ require 'controllers/tasks/milestone_goal_task'
 
 --[[
   StageCheck: whether the mod has what a stage takes - the way to one of the
-  solver's milestones (blueprints/milestones.lua, stages.lua) - before a build
+  replay's milestones (blueprints/milestones.lua, stages.lua) - before a build
   order is made for it. The solver plans with blocks the mod may not have, a
   shared storage and no hand work; this says, from the game's prototypes and
   the blueprint library, where every item of the stage would really come from and
@@ -29,7 +29,7 @@ StageCheck.MILESTONES = require 'blueprints/milestones';
 StageCheck.BLOCKS = require 'blueprints/plan_blocks';
 local HAVE = require 'blueprints/stages';
 
--- The stages, one a milestone, in the solver's order.
+-- The stages, one a milestone, in the replay's order.
 StageCheck.STAGES = {};
 for i, milestone in ipairs(StageCheck.MILESTONES) do
   local have = HAVE[milestone.tech] or {};

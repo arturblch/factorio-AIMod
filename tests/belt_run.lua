@@ -4,10 +4,11 @@
   scenario (headless, with a player). Not loaded by the mod itself.
 
   On the empty lab surface (tests/lib/lab.lua): a burner drill on iron ore, a
-  burner inserter and a chest it drops into, ten tiles apart. The bot lays the
-  belt line between the drill and the inserter (LayBeltTask.connect, the
-  character walks and places every belt), then the game runs for a while. The
-  test passes when ore has gone along the belt into the chest.
+  burner inserter and a chest it drops into, ten tiles apart, a stone wall
+  across the way, logistics researched. The line is the router's
+  (ConnectBelts.route, Router) with an underground pair under the wall, laid by
+  the character walking round it. The test passes when ore has gone along the
+  belt into the chest.
 ]]
 local Lab = require 'tests/lib/lab'
 
@@ -22,9 +23,14 @@ local function chest_ore(chest)
   return chest.get_inventory(defines.inventory.chest).get_item_count("iron-ore")
 end
 
+local function fail(text)
+  say(text)
+  script.finish_test(false)
+end
+
 local function setup(player)
-  local surface = Lab.surface()
   Lab.reset()
+  local surface = Lab.surface()
   storage.resource_managers = { [player.index] = ResourceManager:new() }
   storage.goal_machines = { [player.index] = GoalMachine:new() }
   Lab.patch("iron-ore", 0, 0, 1, 1)
@@ -33,17 +39,26 @@ local function setup(player)
   local inserter = surface.create_entity{ name = "burner-inserter", position = { 11.5, 1.5 }, direction = defines.direction.east, force = "player" }
   inserter.get_fuel_inventory().insert{ name = "coal", count = 10 }
   state.chest = surface.create_entity{ name = "wooden-chest", position = inserter.drop_position, force = "player" }
-  player.teleport({ 6, 6 }, surface)
-  player.get_main_inventory().insert{ name = "transport-belt", count = 40 }
-  local task, reason = LayBeltTask.connect(drill, inserter)
-  if not task then
-    say("NO BELT: " .. tostring(reason))
-    script.finish_test(false)
-    return
+  player.force.technologies["logistics"].researched = true
+  for y = -8, 10 do
+    surface.create_entity{ name = "stone-wall", position = { 6.5, y + 0.5 }, force = "player" }
   end
-  say("belt of " .. #task.path .. " tiles from " .. task.path[1].position.x .. ", " .. task.path[1].position.y ..
-    " to " .. task.path[#task.path].position.x .. ", " .. task.path[#task.path].position.y)
-  storage.goal_machines[player.index]:pushSingle(task)
+  -- the line's own ends: a belt where the drill drops and one the inserter
+  -- picks from (east of it: the line comes in from the north)
+  local first = surface.create_entity{ name = "transport-belt", position = drill.drop_position, direction = defines.direction.east, force = "player" }
+  local last = surface.create_entity{ name = "transport-belt", position = inserter.pickup_position, direction = defines.direction.south, force = "player" }
+  player.teleport({ 3, 6 }, surface)
+  player.get_main_inventory().insert{ name = "transport-belt", count = 40 }
+  player.get_main_inventory().insert{ name = "underground-belt", count = 10 }
+  local path = ConnectBelts.route(player, { entity = first }, { entity = last }, nil)
+  if not path then fail("NO BELT: no route") return end
+  path[#path].direction = last.direction
+  local under = 0
+  for _, step in ipairs(path) do if step.belt_end then under = under + 1 end end
+  if under ~= 2 then fail("NO BELT: the route has " .. under .. " underground ends, not a pair") return end
+  say("belt of " .. #path .. " tiles from " .. path[1].position.x .. ", " .. path[1].position.y ..
+    " to " .. path[#path].position.x .. ", " .. path[#path].position.y)
+  storage.goal_machines[player.index]:pushSingle(LayBeltTask:new{ path = path })
   state.phase, state.started = "laying", game.tick
 end
 
@@ -59,21 +74,21 @@ script.on_event(defines.events.on_tick, function(event)
     if machine:achieved{ player = player } then
       state.phase, state.laid = "carrying", game.tick
       say("laid in " .. (game.tick - state.started) .. " ticks, belts left in hand: " ..
-        player.get_main_inventory().get_item_count("transport-belt"))
+        player.get_main_inventory().get_item_count("transport-belt") .. ", underground " ..
+        player.get_main_inventory().get_item_count("underground-belt"))
     elseif game.tick - state.started > LAY_LIMIT then
-      say("TIME LIMIT: the belt was not laid in " .. LAY_LIMIT .. " ticks")
-      script.finish_test(false)
+      fail("TIME LIMIT: the belt was not laid in " .. LAY_LIMIT .. " ticks")
     else
       AIMod.tick_bot(player, machine)
     end
   elseif state.phase == "carrying" then
     local ore = chest_ore(state.chest)
     if ore > 0 then
-      say("COMPLETED at t=" .. game.tick .. ": " .. ore .. " iron ore in the chest, " .. (game.tick - state.laid) .. " ticks after the belt was laid")
+      say("ore in the chest at t=" .. game.tick .. ": " .. ore .. ", " .. (game.tick - state.laid) .. " ticks after the belt was laid")
+      say("COMPLETED")
       script.finish_test(true)
     elseif game.tick - state.laid > CARRY_TICKS then
-      say("TIME LIMIT: no ore reached the chest in " .. CARRY_TICKS .. " ticks")
-      script.finish_test(false)
+      fail("TIME LIMIT: no ore reached the chest in " .. CARRY_TICKS .. " ticks")
     end
   end
 end)

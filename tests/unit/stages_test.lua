@@ -37,7 +37,7 @@ T.describe("Stage check", function()
     end
   end)
 
-  T.it("follows the solver's milestones, each stage taking what no earlier one did", function()
+  T.it("follows the replay's milestones, each stage taking what no earlier one did", function()
     T.same(report("automation").technologies,
       { "steam-power", "electronics", "automation-science-pack", "automation" })
     T.eq(StageCheck.STAGES[#StageCheck.STAGES].name, "rocket-silo")
@@ -47,7 +47,7 @@ T.describe("Stage check", function()
     T.eq(total, 64)
   end)
 
-  T.it("has the solver's buildings in the order that plays a stage", function()
+  T.it("has the replay's buildings in the order that plays a stage", function()
     local checked = 0
     for _, stage in ipairs(StageCheck.STAGES) do
       if stage.order then
@@ -102,9 +102,9 @@ T.describe("Stage check", function()
   T.it("counts the packs and the hand work of the way to oil-gathering", function()
     local oil = report("oil-gathering")
     T.same(oil.packs, { ["automation-science-pack"] = 745, ["logistic-science-pack"] = 685 })
-    T.eq(oil.items["inserter"].source, "block")
+    T.eq(oil.items["inserter"].source, "craft", "no blueprint makes them")
     T.eq(oil.items["inserter"].count, 685)
-    T.eq(oil.hand_seconds, 0, "nothing left to hand-craft: the inserters come from their assembler")
+    T.truthy(oil.hand_seconds > 0, "the inserters of the green packs are hand work")
     T.eq(oil.labs, 8, "the second steam plant brings its lab, the lab row three")
   end)
 

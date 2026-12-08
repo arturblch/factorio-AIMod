@@ -161,12 +161,14 @@ end
 local function stash_spot(player, chest)
   local surface = player.surface;
   local px, py = math.floor(player.position.x), math.floor(player.position.y);
+  local avoid = Floorplan.avoid(player); -- (off the ground the plan of the base holds)
   for radius = 2, 6 do
     for dx = -radius, radius do
       for dy = -radius, radius do
         if(math.max(math.abs(dx), math.abs(dy)) == radius) then
           local position = {x=px + dx + 0.5, y=py + dy + 0.5};
           if(surface.count_entities_filtered{position=position, type="resource", limit=1} == 0 and
+             not (avoid and avoid(position.x, position.y)) and
              surface.can_place_entity{name=chest, position=position, force=player.force}) then
             return position;
           end

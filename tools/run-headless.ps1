@@ -38,6 +38,8 @@ param(
   [switch]$Unit,
   # run tests/belt_run.lua: a belt line laid and carrying ore in a real game
   [switch]$Belt,
+  # run tests/smelter_run.lua: the drill pair's merged belt feeding its furnace line in a real game
+  [switch]$Smelter,
   # the scenario of tests/scenarios.lua to play: its goal and time limit
   [string]$Scenario,
   # minutes of game time to play on after the scenario's goal is reached, to
@@ -56,6 +58,10 @@ param(
   # peaceful mode: biters attack only when attacked (long runs draw attacks
   # with their pollution after ~15 minutes)
   [switch]$Peaceful,
+  # the way the lines of the base run: S (the library's own, default), W, N or E; every blueprint is turned
+  # that way (util/orientation.lua), and -Mirror flips every blueprint left-right as well
+  [string]$Orient,
+  [switch]$Mirror,
   # comma separated rules (controllers/rules.lua) to leave out of the run
   [string]$Off,
   # record the run as tests/recorder.lua has it, to record-<seed>.jsonl in the work folder
@@ -91,7 +97,7 @@ $notMod = @(".git", ".github", ".claude", ".vscode", "tools")
 Get-ChildItem -LiteralPath $repo -Force |
   Where-Object { $notMod -notcontains $_.Name -and $_.Extension -ne ".zip" } |
   ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modCopy -Recurse -Force }
-$entryPoint = if ($Unit) { "tests/unit_runner" } elseif ($Belt) { "tests/belt_run" } else { "tests/scenario_test" }
+$entryPoint = if ($Unit) { "tests/unit_runner" } elseif ($Belt) { "tests/belt_run" } elseif ($Smelter) { "tests/smelter_run" } else { "tests/scenario_test" }
 Add-Content -Path (Join-Path $modCopy "control.lua") -Value "`r`nrequire '$entryPoint'" -Encoding Ascii
 
 $cfg = Join-Path $WorkDir "config.ini"
@@ -108,7 +114,7 @@ Get-ChildItem -LiteralPath $gameData -Directory |
   ForEach-Object { $modList += @{ name = $_.Name; enabled = $false } }
 ConvertTo-Json -Depth 3 @{ mods = $modList } | Set-Content -Encoding Ascii (Join-Path $mods "mod-list.json")
 
-$testPrefix = '^\s*[\d.]+ Script @__AIMod__/tests/(scenario_test|belt_run)\.lua:\d+: \[test\] '
+$testPrefix = '^\s*[\d.]+ Script @__AIMod__/tests/(scenario_test|belt_run|mall_run|smelter_run)\.lua:\d+: \[test\] '
 $errorPattern = '^\s*[\d.]+ Error|non-recoverable|Error while running'
 $botLogPath = Join-Path (Join-Path $data "script-output") "output.log"
 $recordPath = Join-Path (Join-Path $data "script-output") "aimod-record.jsonl"
@@ -180,6 +186,8 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   if ($Plan) { $flags += "plan:$Plan" }
   if ($After) { $flags += "after:$After" }
   if ($Peaceful) { $flags += "peaceful" }
+  if ($Orient) { $flags += "orient:$Orient" }
+  if ($Mirror) { $flags += "mirror" }
   if ($Record) { $flags += "record" }
   if ($Off) { $flags += "off:" + (($Off -split ',' | ForEach-Object { $_.Trim() }) -join '+') }
   $all += @("--test-arg", ($flags -join ","))
@@ -212,6 +220,8 @@ $mode = "scenario " + $(if ($Scenario) { $Scenario } else { "(default)" })
 if ($Plan) { $mode += " -Plan $Plan" }
 if ($After) { $mode += " -After $After" }
 if ($Peaceful) { $mode += " -Peaceful" }
+if ($Orient) { $mode += " -Orient $Orient" }
+if ($Mirror) { $mode += " -Mirror" }
 if ($Off) { $mode += " -Off $Off" }
 $ok = @($runs | Where-Object { $_.Result -eq "OK" })
 $tally = "$($ok.Count) of $($runs.Count) seeds passed"

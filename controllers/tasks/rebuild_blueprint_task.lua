@@ -63,6 +63,7 @@ function RebuildBlueprintTask:tick(args)
   log("Out of ore: took " .. self.blueprint.name .. " down, building it anew", "INFO");
   self.rebuilt = true;
   args.machine:pushSingle(BuildBlueprintTask:new{blueprint=BlueprintLibrary.get(self.blueprint.name),
-    -- a drill column with no ore left to move to is no failure
-    optional=self.blueprint.partial and true or nil});
+    -- no ore left to move to is no failure: what is left the plan of the base
+    -- (Floorplan) may hold for the electric drills that come after
+    optional=true});
 end

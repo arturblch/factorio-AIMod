@@ -1,5 +1,5 @@
 --[[
-  What the mod has for each of the solver's milestones (blueprints/
+  What the mod has for each of the replay's milestones (blueprints/
   milestones.lua, which gives their sequence), {<technology> = {...}}. A stage
   is the way from one milestone to the next: the milestone's technologies and
   the prerequisites no earlier stage took. Before a stage gets a build order
@@ -16,7 +16,7 @@
      science packs of its research
 ]]
 -- The replay's power and labs feed what the mod has no blueprints for; the order
--- has one steam blueprint.
+-- builds less of both.
 local BURNER = {power=true, labs=true};
 
 return {

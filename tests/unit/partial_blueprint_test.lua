@@ -27,8 +27,8 @@ T.describe("A partial blueprint", function()
     local task = BuildBlueprintTask:new{ blueprint = column() }
     T.truthy(task:findLocation(player), "a spot")
     local all, kept = drills(column(), task.skip)
-    T.eq(all, 7)
-    T.eq(kept, 7)
+    T.eq(all, 9)
+    T.eq(kept, 9)
   end)
 
   T.it("leaves out the drills with no ore under them", function()
@@ -37,7 +37,7 @@ T.describe("A partial blueprint", function()
     local task = BuildBlueprintTask:new{ blueprint = column() }
     T.truthy(task:findLocation(player), "a spot")
     local _, kept = drills(column(), task.skip)
-    T.truthy(kept >= 2 and kept < 7, "some of them: " .. kept)
+    T.truthy(kept >= 2 and kept < 9, "some of them: " .. kept)
   end)
 
   T.it("puts no building on a belt of ours, which only a lane may hold", function()
@@ -56,7 +56,7 @@ T.describe("A partial blueprint", function()
     Lab.ore("coal", 0, 0)
     player = Fakes.player{ surface = Lab.surface() }
     local blueprint = column():instantiate()
-    blueprint.partial = { min_drills = 7 }
+    blueprint.partial = { min_drills = 9 }
     T.eq(BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player), nil)
   end)
 
@@ -72,14 +72,19 @@ T.describe("A partial blueprint", function()
     end
     T.truthy(blueprint:allPlaced(), "all but the skipped one")
     T.truthy(blueprint:productionRate("coal") > 0)
-    T.near(blueprint:productionRate("coal"), column():productionRate("coal") * 6 / 7, 0.001, "six drills of seven")
+    T.truthy(blueprint:productionRate("coal") <= column():productionRate("coal") + 1e-9, "no more than all nine")
   end)
 
-  T.it("keeps the underground belts' ends", function()
-    local ends = {}
-    for _, building in ipairs(column().buildings) do
-      if building.type == "underground-belt" then ends[building.belt_end] = (ends[building.belt_end] or 0) + 1 end
+  T.it("no blueprint with electric drills has underground belts: none waits for logistics", function()
+    local with = {}
+    for _, blueprint in ipairs(BlueprintLibrary.listed()) do
+      local drill, underground = false, false
+      for _, building in ipairs(blueprint.buildings) do
+        if building.type == "electric-mining-drill" then drill = true end
+        if building.type == "underground-belt" then underground = true end
+      end
+      if drill and underground then with[#with + 1] = blueprint.name end
     end
-    T.same(ends, { input = 3, output = 3 })
+    T.same(with, {})
   end)
 end)

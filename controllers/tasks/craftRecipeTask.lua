@@ -22,6 +22,11 @@ function CraftRecipeTask:achieved (args)
   return self.started and (self.background or args.player.crafting_queue_size == 0);
 end
 
+-- Whether the character stands and waits for the queue (CraftWait).
+function CraftRecipeTask:waitsForCraft(args)
+  return self.started and not self.background and args.player.crafting_queue_size > 0;
+end
+
 function CraftRecipeTask:toString()
   return "CraftRecipeTask - " .. self.qty .. " x " .. self.recipe;
 end

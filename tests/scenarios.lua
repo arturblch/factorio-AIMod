@@ -4,7 +4,7 @@
   the goal isn't reached by then, when the bot stalls (see `stall_minutes`), gives
   up on something, dies, or storage can't be saved.
 
-   - milestones: the last of the solver's milestones (blueprints/milestones.lua)
+   - milestones: the last of the replay's milestones (blueprints/milestones.lua)
      to reach; the ones before it come on the way
    - rocket: launch a rocket (every milestone up to the silo comes first)
    - neither: endless development; passes when the minutes are up

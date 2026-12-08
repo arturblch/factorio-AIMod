@@ -43,4 +43,5 @@ One fact lives in one place.
 | a user preference or correction, a fact about the machine or outside resources | memory (one file per fact + a line in `MEMORY.md`) |
 
 Dates absolute; a measurement is written with what produced it and what it is compared against; negative results
-are recorded too.
+are recorded too. `CLAUDE.md` keeps no history of measurements: where the bot stands is its milestones table, an
+experiment that was dropped is one line under "Tried and dropped".

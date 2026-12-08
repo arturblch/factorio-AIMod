@@ -1,4 +1,4 @@
--- Written by tools/solver-milestones.py: the blocks of the solver's replay
+-- Written by a script since removed (tools/solver-milestones.py, refs/backup/pre-cleanup-2026-12-08): the blocks of the solver's replay
 -- scenario - how many copies it may build, and what one copy is made of
 -- (machines and their share of the replay's belts, inserters, pipes, ...,
 -- rounded).

@@ -15,11 +15,12 @@ require 'controllers/rules'
 require 'controllers/milestone'
 require 'controllers/tasks/stage_task'
 require 'controllers/condition'
+require 'controllers/floorplan'
 
 local log = Logger.makeLogger("MilestoneGoalTask");
 
 --[[
-  MilestoneGoalTask: the bot's goal, to reach one milestone of the solver's
+  MilestoneGoalTask: the bot's goal, to reach one milestone of the replay's
   (controllers/milestone.lua). Never done while the game goes on: what it has
   built needs upkeep.
 
@@ -73,7 +74,7 @@ function MilestoneGoalTask.stages(name, milestone)
     for j, stage in ipairs(section.stages) do
       result[#result + 1] = {id=stage.id, key=stage.id or (section.milestone .. "/" .. j),
         build=stage.build or {}, research=stage.research,
-        needs=stage.needs, at=stage.at, fill=stage.fill, optional=stage.optional, remove=stage.remove,
+        needs=stage.needs, at=stage.at, fill=stage.fill, fill_max=stage.fill_max, optional=stage.optional, remove=stage.remove,
         milestone=section.milestone};
     end
     if(section.milestone == milestone) then
@@ -93,7 +94,7 @@ function MilestoneGoalTask.queue(name, milestone)
   return result;
 end
 
--- The technologies to research to reach the solver's milestone `name`: those
+-- The technologies to research to reach the replay's milestone `name`: those
 -- of every milestone up to it, in the plan's sequence (optional ones with
 -- them); prerequisites come by themselves (MilestoneGoalTask.roadmap).
 function MilestoneGoalTask.research_until(name)
@@ -235,7 +236,7 @@ end
 ]]
 -- (`ahead`: the names of the blueprints of later stages, which only the
 -- look-ahead for the packs sees.)
-function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_from)
+function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_from, slots)
   local powered, making = false, {};
   for i, blueprint in ipairs(blueprints(player)) do
     powered = powered or blueprint.power == true;
@@ -288,7 +289,7 @@ function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_fro
     return nil;
   end
   local tasks = Rules.run("step", {player=player, order=order, taken=taken, usable=usable,
-    supplying=supplying, supply=supply, optional_from=optional_from});
+    supplying=supplying, supply=supply, optional_from=optional_from, slots=slots});
   if(tasks) then
     return tasks;
   end
@@ -299,9 +300,10 @@ function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_fro
 end
 
 -- The upkeep due now, else the step of `order` (MilestoneGoalTask.step): the
--- tasks, {} to wait, or nil once there is nothing left.
-function MilestoneGoalTask.work(player, order, taken, goals, ahead, optional_from)
-  return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_from);
+-- tasks, {} to wait, or nil once there is nothing left. `slots`: the planned
+-- cell of each entry of `order` (StageTask.slots, Floorplan), or nil.
+function MilestoneGoalTask.work(player, order, taken, goals, ahead, optional_from, slots)
+  return MilestoneGoalTask.upkeep(player) or MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_from, slots);
 end
 
 -- The stage task for stage `index` of `stages`, with what it and the stages
@@ -323,47 +325,12 @@ local function stage_task(stages, index, state)
   local stage = stages[index];
   local build = {};
   for i, name in ipairs(stage.build) do build[i] = name; end
-  return StageTask:new{id=stage.id, build=build, research=stage.research,
-    fill=stage.fill, optional_from=stage.optional and 1 or (stage.fill and #build + 1) or nil,
+  local slots = {};
+  for i, name in ipairs(stage.build) do slots[i] = stage.key .. "#" .. i; end
+  return StageTask:new{id=stage.id, key=stage.key, build=build, slots=slots, research=stage.research,
+    fill=stage.fill, fill_max=stage.fill_max, optional_from=stage.optional and 1 or (stage.fill and #build + 1) or nil,
     conditions=stage.needs, ahead=ahead, remove=stage.remove,
     before=before};
-end
-
---[[
-  The stages as one line, to see what is going on and in which order: how many
-  are done, which one runs (it is the StageTask on the stack), which could
-  start now (their needs hold), and which wait, with what they lack.
-  "done 17/19 | running R25 | ready R27 | waiting R31 (labs 0/1)"
-]]
-function MilestoneGoalTask:board(player, stages, through)
-  local done, running, background, ready, waiting = 0, {}, {}, {}, {};
-  for i, stage in ipairs(stages) do
-    local name = stage.id or "own";
-    local state = self.state[stage.key];
-    if(state == "done") then
-      done = done + 1;
-    elseif(state == "running") then
-      running[#running + 1] = name;
-    elseif(state == "background") then
-      background[#background + 1] = name;
-    else
-      local lacking = Condition.missing(player, stage.needs or {}, through);
-      if(#lacking == 0) then
-        ready[#ready + 1] = name;
-      else
-        waiting[#waiting + 1] = name .. " (" .. table.concat(lacking, ", ") .. ")";
-      end
-    end
-  end
-  -- the first few, then how many more
-  local function list(names)
-    if(#names == 0) then return "-"; end
-    local shown = {};
-    for i = 1, math.min(#names, 3) do shown[i] = names[i]; end
-    return table.concat(shown, ", ") .. (#names > 3 and (" +" .. (#names - 3)) or "");
-  end
-  return "done " .. done .. "/" .. #stages .. " | running " .. list(running) .. " | background " .. list(background) .. " | ready " ..
-    list(ready) .. " | waiting " .. list(waiting);
 end
 
 -- The stages after `index` that the one there is to be set aside for: those
@@ -435,11 +402,22 @@ function MilestoneGoalTask.keyed(state, stages)
   return result;
 end
 
+-- Ticks the bot waits once nothing is to be done (a research in the labs):
+-- what it asks then (the labs, the upkeep rules' searches over the surface)
+-- is not for every tick.
+MilestoneGoalTask.REST = 30;
+
 function MilestoneGoalTask:tick (args)
   local player = args.player;
+  if(self.rest_until and game.tick < self.rest_until) then return; end
+  self.rest_until = nil;
   local milestone = self.milestone or AIMod.DEFAULT_MILESTONE;
   -- ticked again only once the stage task pushed last is through
   local stages = MilestoneGoalTask.stages(self.order, milestone);
+  -- the whole order laid out once, before anything is built (Floorplan)
+  if(not Floorplan.get(player) and Rules.on(player, "floorplan")) then
+    Floorplan.compute(player, self.order or AIMod.DEFAULT_ORDER);
+  end
   self.state = MilestoneGoalTask.keyed(self.state or {}, stages);
   self.tasks = self.tasks or {};
   local state = self.state;
@@ -481,6 +459,8 @@ function MilestoneGoalTask:tick (args)
     local tasks = MilestoneGoalTask.upkeep(player);
     if(tasks and #tasks > 0) then
       args.machine:pushStart(tasks);
+    else
+      self.rest_until = game.tick + MilestoneGoalTask.REST;
     end
     return;
   end
@@ -492,5 +472,7 @@ function MilestoneGoalTask:tick (args)
   end
   if(#tasks > 0) then
     args.machine:pushStart(tasks);
+  else
+    self.rest_until = game.tick + MilestoneGoalTask.REST;
   end
 end

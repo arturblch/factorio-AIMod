@@ -31,15 +31,6 @@ function GoalMachine:pushSingle(goal)
   self.goals = { current = goal, next = self.goals };
 end
 
--- do this next
-function GoalMachine:pushSingleNext(goal)
-  self.goals.next = { current = goal, next = self.goals.next };
-end
-
-function GoalMachine:enqueueGoal(goal)
-  self:enqueueGoalItem({current = goal});
-end
-
 function GoalMachine:pushStart(goals)
   local count = #goals;
   for i, goal in ipairs(goals) do
@@ -47,38 +38,6 @@ function GoalMachine:pushStart(goals)
   end
 end
 
-function GoalMachine:pushNext(goals)
-  local count = #goals;
-  for i, goal in ipairs(goals) do
-    self:pushSingleNext(goals[(count + 1) - i]);
-  end
-end
-
-function GoalMachine:enqueueGoals(goals)
-  local g;
-  local s;
-  for i, goal in ipairs(goals) do
-    if(g) then
-      g.next = { current = goal };
-      g = g.next
-    else
-      g = { current = goal };
-      s = g;
-    end
-  end
-
-  self:enqueueGoalItem(s);
-end
-
-
-function GoalMachine:enqueueGoalItem(item)
-  local g = self.goals;
-  while(g.next ~= nil) do
-    g = g.next;
-  end
-  -- g is last
-  g.next = item;
-end
 
 -- What the tasks on the stack still want in the inventory, as {name = total}.
 -- Starts at the stack entry `from` (default: the top). When several tasks

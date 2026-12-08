@@ -3,7 +3,7 @@ local Fakes = require 'tests/lib/fakes'
 local Lab = require 'tests/lib/lab'
 
 T.describe("Milestone", function()
-  T.it("lists the solver's milestones in order, up to a technology", function()
+  T.it("lists the replay's milestones in order, up to a technology", function()
     local all = Milestone.list()
     T.eq(all[1].tech, "automation")
     local upto = Milestone.upto("electric-mining-drill")

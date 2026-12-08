@@ -1,5 +1,5 @@
 --[[
-  The build order of each speedrun plan: a chain of the solver's milestones
+  The build order of each speedrun plan: a chain of the replay's milestones
   (blueprints/milestones.lua), each with the stages leading to it, a stage
   with the blueprints it builds or the technologies it researches:
     {<plan> = {{milestone=<technology>, stages={{id=<stage>, build={<blueprint name>, ...}, research={<technology>, ...}, needs=}, ...}}, ...}}
@@ -23,7 +23,7 @@
   sequence (a stage's blueprints make the counts of the comment: the
   blueprints are bigger than the replay's waves) and as many red science
   machines, assemblers and boilers, electric drills in columns with furnace blocks; R44 and R49 build as many
-  of them as there is room for (`fill`, StageTask). Left out, for want of blueprints: what needs belts between blueprints, and most of R48's coal drills. The green science
+  of them as there is room for (`fill`, StageTask), at most `fill_max` pairs (the replay's drills: R44 30, R49 44, 9 a column). Left out: what there are no blueprints for, and most of R48's coal drills. The green science
   near the end is the mod's own, not the replay's.
 ]]
 return {
@@ -57,36 +57,36 @@ return {
     {milestone = "steel-processing", stages = {
       {id = "R22", research = {"logistics", "fast-inserter", "gun-turret", "military", "steel-processing"},
         needs = {labs = 1}},
-      -- the replay's electric drills stand on the ore in columns, its furnaces off it: connect_belts joins them;
-      -- the columns have no underground belts, so they go up right after electric-mining-drill, as in the replay (10:37)
-      {id = "R23", build = {"IronDrills", "IronFurnaces", "IronDrills", "IronFurnaces"}, needs = {researched = {"electric-mining-drill"}}},   -- up to 18 drills of 15, furnaces 24 (R24 with it)
+      -- the replay's electric drills stand on the ore in columns, its furnaces off it: connect_belts joins them.
+      -- A pair: two drill columns merged by a splitter into one ore belt, and the 24 furnaces it feeds (`fed_by`);
+      -- the splitter needs logistics, the first research of R22
+      -- (not moved ahead of R22: R23 then starts sooner, but steel-processing came at 53.5 against 38.7 min on
+      -- seed 42 and 43.4 against 35.9 on seed 4, the research waiting while the pair is built)
+      {id = "R23", build = {"IronDrillPair", "IronFurnaceLine"}, needs = {researched = {"electric-mining-drill", "logistics"}}},   -- up to 18 drills of 15, furnaces 24 (R24 with it)
+      -- the replay's two small malls of 12 min (belt_mall#3, #4), each on an iron plate belt of its own from a
+      -- furnace block: gears into chests, belts into a chest (the mod's own stage, no id in STAGES.md)
+      {build = {"MiniMallGears", "MiniMallBelts"}, needs = {stages = {"R23"}}},
       {id = "R25", build = {"GearAssembler", "GearAssembler", "GearAssembler"}},
-      {id = "R26", build = {"BeltAssembler"}},
-      {id = "R27", build = {"CopperDrills", "CopperFurnaces"}, needs = {researched = {"electric-mining-drill"}}},   -- up to 9 drills of 8, furnaces 12 (R28 with it)
-      {id = "R29", build = {"PipeAssembler"}},
-      {id = "R30", build = {"CircuitAssembler", "CircuitAssembler", "CircuitAssembler", "CircuitAssembler"}},   -- cable 4, circuits 4 (R31)
+      {id = "R27", build = {"CopperDrills", "CopperFurnacesMerged"}, needs = {researched = {"electric-mining-drill"}}},   -- up to 9 drills of 8, furnaces 12 (R28 with it)
       {id = "R32", build = {"SteamPowerRow4"}},                                    -- boilers and engines 4 (R33 with it)
-      {id = "R34", build = {"IronDrills", "IronFurnaces", "IronDrills", "IronFurnaces"}, needs = {researched = {"electric-mining-drill"}}},   -- up to 18 drills of 15, furnaces 24 (R35 with it)
+      {id = "R34", build = {"IronDrillPair", "IronFurnaceLine"}, needs = {researched = {"electric-mining-drill", "logistics"}}},   -- up to 18 drills of 15, furnaces 24 (R35 with it)
       {id = "R36", build = {"GearAssembler", "GearAssembler", "GearAssembler", "GearAssembler"}},
-      {id = "R37", build = {"InserterAssembler", "InserterAssembler"}},
-      {id = "R38", build = {"BeltAssembler"}},
-      {id = "R39", build = {"SteamPowerRow4", "CoalColumn", "CoalColumn"}, needs = {researched = {"electric-mining-drill", "logistics"}}},   -- up to 14 drills of 14; a power row of the mod's own, the columns draw more than the replay has by here
+      {id = "R39", build = {"SteamPowerRow4", "CoalColumn", "CoalColumn"}, needs = {researched = {"electric-mining-drill"}}},   -- up to 18 drills; a power row of the mod's own, the columns draw more than the replay has by here
     }},
     {milestone = "logistic-science-pack", stages = {
       {id = "R41", research = {"logistic-science-pack"}, needs = {labs = 1, stages = {"R22"}}},
       -- boilers and engines 4 of the replay's 20 engines (R43 with it); optional: on seed 4 only two such rows find water
       {id = "R42", build = {"SteamPowerRow4"}, optional = true},
-      -- as many drill columns as the ore takes, a furnace block each (the replay: 30 drills, R45: 48 furnaces)
-      {id = "R44", fill = {"IronDrills", "IronFurnaces"}, needs = {researched = {"electric-mining-drill"}}},
+      -- as many drill pairs as the ore takes, two at most, a furnace line each (the replay: 30 drills, R45: 48 furnaces)
+      {id = "R44", fill = {"IronDrillPair", "IronFurnaceLine"}, fill_max = 2, needs = {researched = {"electric-mining-drill", "logistics"}}},
       {id = "R46", build = {"GearAssembler", "GearAssembler"}},
-      {id = "R47", build = {"PipeAssembler", "PipeAssembler", "PipeAssembler"}},
       -- the replay takes its 24 burner coal drills down here (24:48) and puts 38 electric ones on their ground:
-      -- up to three columns of 7, which with those of R39 is about what the base burns
+      -- up to three columns of 9, which with those of R39 is about what the base burns
       {id = "R48", remove = {"CoalRing4"}, build = {"CoalColumn", "CoalColumn", "CoalColumn"}, optional = true,
-        needs = {researched = {"electric-mining-drill", "logistics"}}},
-      -- the 8 burner copper drills go first, as in the replay (27:05), then as many electric ones as fit (44 there)
-      {id = "R49", remove = {"CopperColumn4"}, fill = {"CopperDrills", "CopperFurnaces"},
         needs = {researched = {"electric-mining-drill"}}},
+      -- the 8 burner copper drills go first, as in the replay (27:05), then as many electric ones as fit (44 there)
+      {id = "R49", remove = {"CopperColumn4"}, fill = {"CopperDrillPair", "CopperFurnaceLine"}, fill_max = 2,
+        needs = {researched = {"electric-mining-drill", "logistics"}}},
     }},
     {milestone = "oil-gathering", stages = {
       {build = {"SteamPower", "GreenScience", "ScienceStation"}},                 -- the mod's own; the second steam plant carries the electric mine

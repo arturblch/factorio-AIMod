@@ -20,7 +20,7 @@ const SIZES = {
   'burner-mining-drill': [2, 2], 'electric-mining-drill': [3, 3], 'stone-furnace': [2, 2],
   'steel-furnace': [2, 2], 'electric-furnace': [3, 3], 'assembling-machine-1': [3, 3],
   'assembling-machine-2': [3, 3], 'lab': [3, 3], 'boiler': [3, 2], 'steam-engine': [3, 5],
-  'offshore-pump': [1, 2], 'radar': [3, 3], 'medium-electric-pole': [1, 1],
+  'offshore-pump': [1, 2], 'radar': [3, 3], 'splitter': [2, 1], 'medium-electric-pole': [1, 1],
 };
 const LETTERS = {
   'burner-mining-drill': 'D', 'electric-mining-drill': 'E', 'stone-furnace': 'F', 'steel-furnace': 'F',

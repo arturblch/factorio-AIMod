@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Планировщик базы по этапам</title>
+<style>
+/* A survey office's planning table: the ground as the comparison page draws it
+   (sea, land, ore), the stages of the route down the side, one clock: the stage. */
+:root{--bg:#f4f2e8;--panel:#fffffb;--ink:#13242e;--mute:#5b6b73;--rule:#d9d6c8;--sea:#bfe3ee;--land:#fbfbf2;
+--mag:#d6127e;--ok:#2f8a3e;--bad:#c62828;--sel:#ffe9a8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 Overpass,"Segoe UI",system-ui,sans-serif;display:grid;
+grid-template-columns:minmax(280px,360px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--rule);background:var(--panel)}
+header h1{font-size:17px;margin:0 10px 0 0;font-weight:800}
+header .src{color:var(--mute);font-size:12px;margin-right:auto}
+button{font:600 13px inherit;font-family:inherit;min-height:32px;padding:0 12px;border:1px solid var(--ink);background:var(--panel);color:var(--ink);border-radius:4px;cursor:pointer}
+button:hover{background:#efece0}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mag);outline-offset:1px}
+button.small{min-height:24px;padding:0 7px;font-size:12px}
+aside{overflow:auto;border-right:1px solid var(--rule);background:var(--panel);padding:4px 0 40px}
+.ms{position:sticky;top:-4px;background:#e9e6d6;padding:6px 12px;font-weight:800;font-size:13px;z-index:1;border-top:1px solid var(--rule)}
+.st{padding:6px 12px 8px;border-bottom:1px solid #eeeadc;cursor:pointer}
+.st.cur{background:var(--sel)}
+.st.past{opacity:.72}
+.st .h{display:flex;gap:6px;align-items:baseline}
+.st .id{font-weight:800}
+.st .tm{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.st .what{color:var(--mute);font-size:12px;line-height:1.3}
+.slots{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.slot{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--rule);border-radius:12px;padding:1px 8px 1px 6px;font-size:12px;background:#fff;cursor:pointer}
+.slot i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--mute);display:inline-block}
+.slot.ok i{background:var(--ok);border-color:var(--ok)}
+.slot.bad i{background:var(--bad);border-color:var(--bad)}
+.slot.sel{border-color:var(--mag);box-shadow:0 0 0 2px var(--mag) inset}
+.slot.rm{text-decoration:line-through;color:var(--mute)}
+.tag{font-size:11px;color:var(--mute);border:1px dashed var(--rule);border-radius:3px;padding:0 4px}
+main{position:relative;overflow:hidden}
+canvas#map{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+.bar{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--rule);padding:6px 10px;border-radius:6px;flex-wrap:wrap}
+.bar input[type=range]{flex:1 1 240px;accent-color:var(--mag)}
+.bar .clock{font-weight:800;min-width:9ch}
+.bar label{font-size:12px;color:var(--mute);display:flex;gap:4px;align-items:center}
+.info{position:absolute;left:12px;top:12px;width:min(300px,calc(45% - 18px));background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;font-size:12px;max-height:45%;overflow:auto}
+.info b{font-size:14px}
+.info .p{color:var(--bad)}
+.info .g{color:var(--ok)}
+.info .m{color:var(--mute)}
+.counts{position:absolute;right:12px;top:12px;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:6px 10px;font-size:12px;width:min(330px,calc(55% - 18px));max-height:calc(100% - 90px);overflow:auto}
+.counts table{border-collapse:collapse;width:100%}
+.counts .mt td{padding:1px 4px 1px 0;text-align:left;font-weight:400}.counts .mt td{white-space:nowrap}.counts .mt td:not(:first-child){text-align:right}
+.counts .p,.counts td.p{color:var(--bad);font-weight:700}.counts .m{color:var(--mute)}.counts>div{margin-top:4px}
+.counts summary{cursor:pointer;margin-top:6px;font-weight:700}
+#patchBox summary{cursor:pointer;padding:8px 12px;font-weight:800;font-size:13px;background:#e9e6d6}
+#patchBox summary .m{font-weight:400;font-size:11px;color:var(--mute)}
+.pr{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto 2.2em 7em;gap:6px;align-items:center;padding:3px 12px;font-size:12px;cursor:pointer;border-bottom:1px solid #eeeadc}
+.pr:hover{background:#f6f3e6}.pr .m{color:var(--mute)}.pr input{font:12px inherit;font-family:inherit;width:100%;padding:1px 4px;border:1px solid var(--rule);border-radius:3px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px}
+.counts td{padding:1px 0}.counts td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.counts .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.help{color:var(--mute);font-size:12px;margin-top:6px}
+dialog{border:1px solid var(--ink);border-radius:6px;padding:14px;width:min(820px,94vw)}
+dialog textarea{width:100%;height:50vh;font:12px/1.4 Consolas,monospace}
+dialog .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>Планировщик базы по этапам</h1>
+  <label title="Карта: руда и вода у высадки из записи прогона мода (-Record)">карта: <select id="seed"></select></label>
+  <span class="src" id="src"></span>
+  <label title="Куда идут ленты всех чертежей: база растёт от залежей в эту сторону. «Лучшее для карты» расставляет всё в каждом из четырёх направлений и оставляет лучшее (то же делает «Расставить всё», пока ничего не стоит). Смена снимает все чертежи и расставляет их заново">линии: <select id="orient"><option value="auto">лучшее для карты</option><option value="S">на юг</option><option value="W">на запад</option><option value="N">на север</option><option value="E">на восток</option></select> <span id="orientNote" class="src"></span></label>
+  <label title="Зеркало: каждый чертёж отражён слева направо (линия идёт туда же, но печи, буры и ленты по другую сторону); как -Mirror мода. Чертёж с горелым буром не отражается (его выход не симметричен). «Лучшее» пробует с зеркалом и без при расстановке. Смена снимает все чертежи и расставляет их заново">зеркало: <select id="mirror"><option value="no">нет</option><option value="yes">да</option><option value="auto">лучшее для карты</option></select></label>
+  <button id="autoAll" type="button" title="Каждый не поставленный чертёж на место, найденное выбранным способом">Расставить всё</button>
+  <button id="clearStage" type="button">Снять этап</button>
+  <button id="clearAll" type="button">Очистить всё</button>
+  <button id="export" type="button">Экспорт / импорт</button>
+</header>
+<aside aria-label="Залежи и этапы">
+  <details id="patchBox"><summary>Залежи <span class="m">буров: по сетке / у бота · расстояние · наших · этапы</span></summary><div id="patchList"></div>
+  <p class="help" style="padding:0 12px">Этапы через пробел или диапазоном («R01 R04-R06»): бурам этих этапов достанутся только такие залежи этой руды; пусто — любая, не отведённая другим.</p></details>
+  <div id="stages"></div>
+</aside>
+<main>
+  <canvas id="map" aria-label="Карта сида с расставленными чертежами"></canvas>
+  <div class="info" id="info"></div>
+  <div class="counts" id="counts"></div>
+  <div class="bar">
+    <button class="small" id="prev" type="button" aria-label="Этап назад">◀</button>
+    <span class="clock" id="clock"></span>
+    <button class="small" id="next" type="button" aria-label="Этап вперёд">▶</button>
+    <input id="stage" type="range" min="0" value="0" aria-label="Этап">
+    <label><input type="checkbox" id="later"> позже — контуром</label>
+    <label><input type="checkbox" id="lines" checked> ленты</label>
+    <label><input type="checkbox" id="areas"> зоны добычи</label>
+    <label><input type="checkbox" id="patches" checked> залежи</label>
+    <button class="small" id="fit" type="button">Вся база</button>
+  </div>
+</main>
+<dialog id="dlg">
+  <b>План расстановки</b>
+  <p class="help">Lua: позиции чертежей по этапам (x, y — левая верхняя клетка, как <code>position</code> у <code>BuildBlueprintTask</code>). JSON: всё состояние планировщика; вставьте сюда и нажмите «Загрузить», чтобы восстановить.</p>
+  
+  <textarea id="text" spellcheck="false"></textarea>
+  <div class="row"><button id="copy" type="button">Копировать</button><button id="save" type="button">Скачать</button><button id="load" type="button">Загрузить JSON</button><button id="close" type="button" style="margin-left:auto">Закрыть</button></div>
+</dialog>
+<script>
+// The scripts are loaded with a fresh query each time: the static server sends Last-Modified only, and a
+// browser then keeps showing the planner as it was (2026-12-06: a screenshot of the old layout).
+for (const f of ['data.js', 'chip.js', 'planner.js']) document.write('<script src="' + f + '?t=' + Date.now() + '"><\/script>');
+</script>
+</body>
+</html>

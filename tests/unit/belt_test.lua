@@ -6,79 +6,6 @@ local function chest(x, y)
   return Lab.entity("wooden-chest", { x + 0.5, y + 0.5 })
 end
 
--- Every belt faces the next one, the first is `start`, the last `goal`.
-local function joined(path, start, goal)
-  local function tile(step) return { math.floor(step.position.x), math.floor(step.position.y) } end
-  local ok = path ~= nil and #path > 0
-  if not ok then return false end
-  local first, last = tile(path[1]), tile(path[#path])
-  ok = first[1] == start.x and first[2] == start.y and last[1] == goal.x and last[2] == goal.y
-  local step_of = {
-    [defines.direction.north] = { 0, -1 }, [defines.direction.east] = { 1, 0 },
-    [defines.direction.south] = { 0, 1 }, [defines.direction.west] = { -1, 0 },
-  }
-  for i = 1, #path - 1 do
-    local a, b = tile(path[i]), tile(path[i + 1])
-    local d = step_of[path[i].direction]
-    ok = ok and a[1] + d[1] == b[1] and a[2] + d[2] == b[2]
-  end
-  return ok
-end
-
-T.describe("BeltPath", function()
-  T.before_each(function()
-    Lab.reset()
-  end)
-
-  T.it("goes straight where nothing is in the way", function()
-    local path = BeltPath.find(Lab.surface(), { x = 0, y = 0 }, { x = 5, y = 0 })
-    T.eq(#path, 6, "six tiles, both ends included")
-    T.truthy(joined(path, { x = 0, y = 0 }, { x = 5, y = 0 }))
-    T.eq(path[1].direction, defines.direction.east)
-  end)
-
-  T.it("is one belt when the ends are one tile", function()
-    local path = BeltPath.find(Lab.surface(), { x = 3, y = 3 }, { x = 3, y = 3 })
-    T.eq(#path, 1)
-  end)
-
-  T.it("goes round a wall of buildings", function()
-    for y = -3, 3 do chest(2, y) end
-    local path = BeltPath.find(Lab.surface(), { x = 0, y = 0 }, { x = 5, y = 0 })
-    T.truthy(joined(path, { x = 0, y = 0 }, { x = 5, y = 0 }), "joined")
-    T.truthy(#path > 6, "longer than the straight line")
-    for _, step in ipairs(path) do
-      T.falsy(step.position.x == 2.5 and step.position.y >= -2.5 and step.position.y <= 3.5, "not on the wall")
-    end
-  end)
-
-  T.it("gives up when the goal is walled in", function()
-    for _, d in ipairs({ { 4, 0 }, { 6, 0 }, { 5, -1 }, { 5, 1 } }) do chest(d[1], d[2]) end
-    T.eq(BeltPath.find(Lab.surface(), { x = 0, y = 0 }, { x = 5, y = 0 }), nil)
-  end)
-
-  T.it("has no belt on a tile that is taken", function()
-    chest(5, 0)
-    T.eq(BeltPath.find(Lab.surface(), { x = 0, y = 0 }, { x = 5, y = 0 }), nil, "the goal itself")
-  end)
-
-  T.it("takes the tiles where a drill drops and an inserter picks from", function()
-    local surface = Lab.surface()
-    local drill = surface.create_entity{ name = "electric-mining-drill", position = { 1.5, 1.5 }, direction = defines.direction.east, force = "player" }
-    local inserter = surface.create_entity{ name = "inserter", position = { 9.5, 1.5 }, direction = defines.direction.east, force = "player" }
-    local start, goal = BeltPath.ends(drill, inserter)
-    T.same({ start.x, start.y }, { math.floor(drill.drop_position.x), math.floor(drill.drop_position.y) })
-    T.same({ goal.x, goal.y }, { math.floor(inserter.pickup_position.x), math.floor(inserter.pickup_position.y) })
-  end)
-
-  T.it("says why an entity can't be an end", function()
-    local source, target = chest(0, 0), chest(5, 0)
-    local start, reason = BeltPath.ends(source, target)
-    T.eq(start, nil)
-    T.truthy(reason:find("drops nowhere"), reason)
-  end)
-end)
-
 T.describe("LayBeltTask", function()
   local function path(n)
     local result = {}
@@ -139,39 +66,6 @@ T.describe("LayBeltTask", function()
     for _ = 1, 4 do task:tick{ player = player, machine = GoalMachine:new() } end
     T.truthy(task.failed, "after a few tries")
     T.truthy(task:achieved{ player = player })
-  end)
-
-  T.it("connects a drill and an inserter, or says why not", function()
-    local surface = Lab.surface()
-    local drill = surface.create_entity{ name = "electric-mining-drill", position = { 1.5, 1.5 }, direction = defines.direction.east, force = "player" }
-    local inserter = surface.create_entity{ name = "inserter", position = { 9.5, 1.5 }, direction = defines.direction.east, force = "player" }
-    local task = LayBeltTask.connect(drill, inserter)
-    T.eq(getmetatable(task), LayBeltTask)
-    T.truthy(#task.path >= 1)
-    local none, reason = LayBeltTask.connect(chest(20, 20), inserter)
-    T.eq(none, nil)
-    T.truthy(reason, "a reason")
-  end)
-end)
-
-T.describe("IronSmelterEarly blueprint", function()
-  local blueprint = function() return BlueprintLibrary.get("IronSmelterEarly") end
-
-  T.it("is read as a powered mine: ore on a belt to six furnaces, the plates into six chests", function()
-    T.truthy(blueprint(), "in the library")
-    T.eq(blueprint().resource, "iron-ore")
-    T.truthy(blueprint().powered, "runs on our power")
-    local outputs, inputs = {}, {}
-    for _, output in ipairs(blueprint().outputs) do outputs[#outputs + 1] = output.type .. "/" .. output.slot end
-    for _, input in ipairs(blueprint().inputs) do inputs[#inputs + 1] = input.type .. "/" .. input.slot end
-    T.eq(#outputs, 6, "a chest a furnace")
-    T.eq(#inputs, 6, "the furnaces' fuel is the bot's")
-  end)
-
-  T.it("makes what its one drill feeds, not what six furnaces could: a part load is not an error", function()
-    local made = blueprint():productionRate("iron-plate")
-    T.near(made, 0.5, 1e-6, "an electric drill mines 0.5 ore a second")
-    T.truthy(made < 6 * 0.3125, "the furnaces could smelt more")
   end)
 end)
 

@@ -1,5 +1,6 @@
 require 'blueprint'
 require 'util/blueprint_string'
+require 'util/orientation'
 
 --[[
   BlueprintLibrary: every blueprint the bot knows how to build, made from the
@@ -51,25 +52,42 @@ local function share(data, ore)
   return nil;
 end
 
-for i, entry in ipairs(LIBRARY.entries) do
+-- One layout of `entry` made in orientation `orientation`: the blueprint, or nil and why not
+-- (and the checks).
+local function make(entry, layout, orientation)
+  local data, problem, check = BlueprintString.parse{
+    name=entry.name,
+    blueprint=LIBRARY.blueprints[layout] or layout,
+    resource=entry.resource,
+    product=entry.product,
+    partial=entry.partial,
+    sends=entry.sends,
+    takes=entry.takes,
+    fed_by=entry.fed_by,
+    shared=entry.shared,
+    turns=orientation.turns,
+    mirror=orientation.mirror,
+  };
+  if(data and entry.shared and #check.errors == 0) then
+    local wrong = share(data, entry.shared);
+    if(wrong) then check.errors[#check.errors + 1] = wrong; end
+  end
+  if(data and #check.errors == 0) then
+    return Blueprint:new(data), nil, check;
+  end
+  return nil, problem or table.concat(check.errors, "; "), check;
+end
+
+local entries = {}; -- name -> the entry of the library list
+local STRAIGHT = Orientation.normal(nil);
+
+-- Puts `entry` (as in blueprints/library.lua) into the library.
+local function add(entry)
+  entries[entry.name] = entry;
   local layouts = type(entry.blueprint) == "table" and entry.blueprint or {entry.blueprint};
   for k, layout in ipairs(layouts) do
-    local data, problem, check = BlueprintString.parse{
-      name=entry.name,
-      blueprint=LIBRARY.blueprints[layout] or layout,
-      resource=entry.resource,
-      product=entry.product,
-      partial=entry.partial,
-      sends=entry.sends,
-      takes=entry.takes,
-      shared=entry.shared,
-    };
-    if(data and entry.shared and #check.errors == 0) then
-      local wrong = share(data, entry.shared);
-      if(wrong) then check.errors[#check.errors + 1] = wrong; end
-    end
-    if(data and #check.errors == 0) then
-      local blueprint = Blueprint:new(data);
+    local blueprint, problem, check = make(entry, layout, STRAIGHT);
+    if(blueprint) then
       if(k == 1) then
         listed[#listed + 1] = blueprint;
         by_name[entry.name] = blueprint;
@@ -78,32 +96,87 @@ for i, entry in ipairs(LIBRARY.entries) do
       variants[entry.name] = variants[entry.name] or {};
       table.insert(variants[entry.name], blueprint);
     else
-      log("AIMod: blueprint " .. tostring(entry.name) .. " (" .. tostring(layout) .. ") left out of the library: " ..
-        (problem or table.concat(check.errors, "; ")));
+      log("AIMod: blueprint " .. tostring(entry.name) .. " (" .. tostring(layout) .. ") left out of the library: " .. problem);
     end
   end
 end
 
--- the blueprints code and tests refer to by name
+for i, entry in ipairs(LIBRARY.entries) do
+  add(entry);
+end
+
+-- The library turned and mirrored: orientation key -> {by_name=, variants=, listed=}, made when asked for.
+local turned = {};
+local oriented_library;
+function oriented_library(orientation)
+  local key = Orientation.key(orientation);
+  if(Orientation.is_identity(orientation)) then
+    return {by_name=by_name, variants=variants, listed=listed};
+  end
+  if(not turned[key]) then
+    local library = {by_name={}, variants={}, listed={}};
+    for i, canonical in ipairs(listed) do
+      local entry = entries[canonical.name];
+      local layouts = type(entry.blueprint) == "table" and entry.blueprint or {entry.blueprint};
+      for k, layout in ipairs(layouts) do
+        local blueprint, problem = make(entry, layout, orientation);
+        if(blueprint) then
+          if(k == 1) then
+            library.listed[#library.listed + 1] = blueprint;
+            library.by_name[entry.name] = blueprint;
+          end
+          library.variants[entry.name] = library.variants[entry.name] or {};
+          table.insert(library.variants[entry.name], blueprint);
+        else
+          log("AIMod: blueprint " .. tostring(entry.name) .. " (" .. tostring(layout) .. ") can't be made in orientation " .. key .. ": " .. problem);
+        end
+      end
+    end
+    -- A mirror turns the way an entity faces but not where a burner drill drops (to the left of its
+    -- front, whichever way it faces): a layout with one has no mirrored form, and is made turned only.
+    if(orientation.mirror) then
+      local straight = oriented_library{turns=orientation.turns, mirror=false};
+      for i, canonical in ipairs(listed) do
+        local name = canonical.name;
+        if(not library.by_name[name]) then
+          library.by_name[name] = straight.by_name[name];
+          library.variants[name] = straight.variants[name];
+          table.insert(library.listed, i, straight.by_name[name]);
+        end
+      end
+    end
+    turned[key] = library;
+  end
+  return turned[key];
+end
+
+-- the one code and tests refer to by name
 BurnerToFurnaceBlueprint = by_name.BurnerToFurnace;
-BurnerToFurnaceCopperBlueprint = by_name.BurnerToFurnaceCopper;
-BurnerToBurnerBlueprint = by_name.BurnerToBurner;
 
-function BlueprintLibrary.get(name)
-  return by_name[name];
+-- One more blueprint, as in the list (the tests' own: tests/lib/fixtures.lua).
+function BlueprintLibrary.add(entry)
+  add(entry);
+  turned = {};
 end
 
--- Every layout of the blueprint `name` (one but for an entry with several).
-function BlueprintLibrary.variants(name)
-  return variants[name] or {};
+-- The blueprint `name` in orientation `orientation` ({turns=, mirror=}; default: the base's, see
+-- util/orientation.lua): every layout turned and mirrored as asked, made once. The canonical one
+-- (turns 0, no mirror) is the library's own.
+function BlueprintLibrary.get(name, orientation)
+  return oriented_library(orientation or Orientation.base()).by_name[name];
 end
 
--- Every blueprint of the library, in its order.
-function BlueprintLibrary.listed()
-  return listed;
+-- Every layout of the blueprint `name` (one but for an entry with several), in the orientation.
+function BlueprintLibrary.variants(name, orientation)
+  return oriented_library(orientation or Orientation.base()).variants[name] or {};
 end
 
--- The checks of a listed blueprint: {errors=, warnings=, flows=}.
+-- Every blueprint of the library, in its order, in the orientation.
+function BlueprintLibrary.listed(orientation)
+  return oriented_library(orientation or Orientation.base()).listed;
+end
+
+-- The checks of a listed blueprint: {errors=, warnings=, flows=} (of the canonical layout).
 function BlueprintLibrary.checks(name)
   return checks[name];
 end

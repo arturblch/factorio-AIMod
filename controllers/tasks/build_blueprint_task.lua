@@ -12,6 +12,7 @@ require 'util/blueprint_string'
 require 'controllers/blueprints/library'
 require 'controllers/blueprints/plan'
 require 'controllers/rules'
+require 'controllers/floorplan'
 
 --[[
   BuildBlueprintTask
@@ -23,9 +24,15 @@ require 'controllers/rules'
    - optional: boolean; (Optional) one of as many as fit (StageTask's `fill`):
                giving up on it is not a failure, its name goes to
                storage.fill_full instead
+   - slot: string; (Optional) its cell in the plan of the base (Floorplan): the
+           spot is the planned one while the game takes it
+   - in_plan: true while the spot looked at is the planned one (no lane kept:
+              the plan placed what stands round it)
   A partial blueprint (blueprint.partial) is built whole but for its drills:
   those with no place (no ore, other ore, something in the way) are left out
   (self.skip, then building.skipped), and the spot is the one that takes most.
+  Where that is too few (Floorplan.tight), burner drills of its ore may be in
+  the spot (rule replace_burners): self.take_down, taken down before building.
 ]]
 BuildBlueprintTask = Task:new()
 local log = Logger.makeLogger("BuildBlueprintTask");
@@ -64,11 +71,13 @@ function BuildBlueprintTask:fail(player, message)
     storage.fill_full = storage.fill_full or {};
     storage.fill_full[player.index] = storage.fill_full[player.index] or {};
     storage.fill_full[player.index][self.blueprint.name] = true;
+    Floorplan.release(player, self.slot);
     return;
   end
   log(message, "WARN");
   player.print("AIMod: " .. message);
   record_failure(player, self.blueprint.name);
+  Floorplan.release(player, self.slot);
 end
 
 -- Dropped by JamTimeout: the ghosts go. Not recorded as given up: a later
@@ -223,7 +232,7 @@ local LANE = 1;
 -- don't wall the bot into a pocket (the furnaces of four early smelters did).
 -- Only a blueprint that runs on our power, and not one built on a lab of ours.
 function BuildBlueprintTask:keepsLanes(player, position)
-  if(not self.blueprint.powered or self.reusing or self.in_line) then
+  if(not self.blueprint.powered or self.reusing or self.in_line or self.in_plan) then
     return true;
   end
   local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge;
@@ -250,6 +259,41 @@ function BuildBlueprintTask:onPortTile(player, position)
   return tiles[key] ~= nil and not (self.in_line and self.in_line[key]);
 end
 
+--[[
+  Whether pump `name` may stand at `at` facing `direction` by the game's tile
+  rules (its prototype's tile_buildability_rules: land under it, water in
+  front). Not surface.can_place_entity: a tree or rock on its edge makes that
+  say no, and the bot clears those when it builds (what else stands there,
+  ours and cliffs, canBuildAtPosition looks at tile by tile).
+]]
+function BuildBlueprintTask.pump_fits(surface, name, at, direction)
+  local function turn(x, y)
+    if(direction == defines.direction.east) then return -y, x; end
+    if(direction == defines.direction.south) then return -x, -y; end
+    if(direction == defines.direction.west) then return y, -x; end
+    return x, y;
+  end
+  for i, rule in ipairs(prototypes.entity[name].tile_buildability_rules or {}) do
+    local ax, ay = turn(rule.area.left_top.x, rule.area.left_top.y);
+    local bx, by = turn(rule.area.right_bottom.x, rule.area.right_bottom.y);
+    local l, r = at.x + math.min(ax, bx), at.x + math.max(ax, bx);
+    local t, b = at.y + math.min(ay, by), at.y + math.max(ay, by);
+    for x = math.floor(l), math.ceil(r) - 1 do
+      for y = math.floor(t), math.ceil(b) - 1 do
+        local tile = surface.get_tile(x, y);
+        if(not tile.valid) then return false; end
+        for layer in pairs(rule.required_tiles and rule.required_tiles.layers or {}) do
+          if(not tile.collides_with(layer)) then return false; end
+        end
+        for layer in pairs(rule.colliding_tiles and rule.colliding_tiles.layers or {}) do
+          if(tile.collides_with(layer)) then return false; end
+        end
+      end
+    end
+  end
+  return true;
+end
+
 function BuildBlueprintTask:canBuildAtPosition(player, position)
   --for each item in the geometry, verify
   --  a) it's dry land - or water where the blueprint needs water (in front of
@@ -272,8 +316,12 @@ function BuildBlueprintTask:canBuildAtPosition(player, position)
     elseif(water and not item.shore) then
       return false;
     end
-    -- (the shore held for a coming power blueprint: ReserveAhead)
-    if(ReserveAhead.covers(player, offsetPosition.x, offsetPosition.y, self.blueprint.name)) then
+    -- (the far ore is not built on yet)
+    if(Floorplan.far(player, offsetPosition.x, offsetPosition.y)) then
+      return false;
+    end
+    -- (the ground the plan of the base holds for something else: Floorplan)
+    if(Floorplan.covers(player, offsetPosition.x, offsetPosition.y, self.slot, Floorplan.stage_now(player), self.in_line)) then
       return false;
     end
     if(self:onPortTile(player, offsetPosition)) then
@@ -320,11 +368,8 @@ function BuildBlueprintTask:canBuildAtPosition(player, position)
   end
   for i, building in pairs(self.blueprint.buildings) do
     if(prototypes.entity[building.type].type == "offshore-pump") then
-      -- the game's own rules for where a pump may stand (manual: as a player
-      -- would place it, tile rules included)
       local at = {x=corner.x + building.position.x, y=corner.y + building.position.y};
-      if(not player.surface.can_place_entity{name=building.type, position=at, force=player.force,
-          direction=building.direction or defines.direction.north, build_check_type=defines.build_check_type.manual}) then
+      if(not BuildBlueprintTask.pump_fits(player.surface, building.type, at, building.direction or defines.direction.north)) then
         return false;
       end
     end
@@ -528,9 +573,8 @@ end
 -- the tile right in front of an end of ours sending that item, in line with
 -- it, so the items run on with no line to lay (an assembler at the end of a
 -- furnace block's plate belt, the next one after it), as the replay's
--- machines stand at the end of its smelter rows. With several heads (a red
--- science unit), every other head that lands in front of such an end is in
--- line too (the next unit under the last). An end whose blueprint waits for
+-- machines stand at the end of its smelter rows. With several heads every
+-- other head that lands in front of such an end is in line too. An end whose blueprint waits for
 -- its own item counts: the chain is built ahead of the furnaces. The ends nearest the player
 -- first; nil when none has room.
 function BuildBlueprintTask:findInLine(player)
@@ -613,6 +657,7 @@ function BuildBlueprintTask:findPoweredLocation(player)
   if(reused) then
     return reused;
   end
+  -- (in lines: straight after a sender's end, with a straight belt between)
   local aligned = self:findInLine(player);
   if(aligned) then
     return aligned;
@@ -632,7 +677,7 @@ end
 -- For a blueprint with belt ends (a machine of a chain, a furnace block) that
 -- finds no spot in wire reach of our poles: the nearest one within AROUND
 -- tiles of `from`, with `room` more of it fitting in line after it; the
--- wire_poles rule joins its poles to ours afterwards (as IronSmelterEarly's).
+-- wire_poles rule joins its poles to ours afterwards.
 function BuildBlueprintTask:searchAround(player, from, room)
   local center = {x=math.floor(from.x) + 0.5, y=math.floor(from.y) + 0.5};
   local candidates = {};
@@ -754,7 +799,7 @@ function BuildBlueprintTask:footprintFree(player, building, at)
       if(not tile.valid or tile.prototype.name == impassibleTiles[1] or is_water(tile)) then
         return false;
       end
-      if(ReserveAhead.covers(player, x + 0.5, y + 0.5, self.blueprint.name)) then
+      if(Floorplan.covers(player, x + 0.5, y + 0.5, self.slot, Floorplan.stage_now(player), self.in_line)) then
         return false;
       end
       if(self:onPortTile(player, {x=x + 0.5, y=y + 0.5})) then
@@ -769,14 +814,14 @@ function BuildBlueprintTask:footprintFree(player, building, at)
   -- round it, in the lane, only what the character walks over
   for i, entity in pairs(surface.find_entities_filtered{area={{area.x0 + 0.1, area.y0 + 0.1},
       {area.x1 + 0.9, area.y1 + 0.9}}, force=player.force}) do
-    if(entity.type ~= "character") then
+    if(entity.type ~= "character" and not self:going(entity)) then
       return false;
     end
   end
-  local margin = self.blueprint.powered and LANE or 0;
+  local margin = (self.blueprint.powered and not self.in_plan) and LANE or 0;
   local around = {{area.x0 - margin + 0.1, area.y0 - margin + 0.1}, {area.x1 + margin + 0.9, area.y1 + margin + 0.9}};
   for i, entity in pairs(surface.find_entities_filtered{area=around, force=player.force}) do
-    if(margin > 0 and not WALKABLE[entity.type]) then
+    if(margin > 0 and not WALKABLE[entity.type] and not self:going(entity)) then
       return false;
     end
   end
@@ -800,7 +845,7 @@ function BuildBlueprintTask:portsFree(surface, force, corner)
       end
       for i, entity in pairs(surface.find_entities_filtered{area={{tile.x + 0.1, tile.y + 0.1}, {tile.x + 0.9, tile.y + 0.9}},
           force=force}) do
-        if(not WALKABLE[entity.type] or entity.type == "transport-belt") then
+        if((not WALKABLE[entity.type] or entity.type == "transport-belt") and not self:going(entity)) then
           return false;
         end
       end
@@ -846,6 +891,122 @@ function BuildBlueprintTask:partialFit(player, position)
   return skip, kept;
 end
 
+-- Whether `entity` goes before this one is built (self.over: {unit_number = ...}, the spot looked at).
+function BuildBlueprintTask:going(entity)
+  return self.over ~= nil and entity.unit_number ~= nil and self.over[entity.unit_number] ~= nil;
+end
+
+--[[
+  What of ours may be taken down for this drill column: the placed blueprints
+  of burner drills on its ore, and those standing against them (`shared`: the
+  red science at a burner iron column).
+  {entities={[unit_number] = placed blueprint}, drills={[placed] = its burner drills},
+   against={[placed] = {those standing against it}}, host={[one standing against] = the burner one}}
+]]
+function BuildBlueprintTask:burners(player)
+  local resource = self.blueprint.resource;
+  local list = Rule.blueprints(player);
+  local found = {entities={}, drills={}, against={}, host={}};
+  local function add(placed)
+    for i, building in ipairs(placed.buildings) do
+      local entity = placed:entity(i);
+      if(entity) then found.entities[entity.unit_number] = placed; end
+    end
+  end
+  for i, placed in ipairs(list) do
+    local drills = 0;
+    for j, building in ipairs(placed.buildings) do
+      if(building.type == "burner-mining-drill") then drills = drills + 1; end
+    end
+    if(placed.resource == resource and not placed.partial and drills > 0) then
+      add(placed);
+      found.drills[placed] = drills;
+    end
+  end
+  for i, placed in ipairs(list) do
+    if(placed.shared == resource) then
+      local corner = BuildBlueprintTask.corner_of(placed);
+      local hosts = {};
+      for j, building in ipairs(corner and placed.shared_buildings or {}) do
+        local entity = player.surface.find_entity(building.type, {x=corner.x + building.position.x, y=corner.y + building.position.y});
+        local host = entity and found.entities[entity.unit_number];
+        if(host and found.drills[host] and not hosts[host]) then
+          hosts[host] = true;
+          found.against[host] = found.against[host] or {};
+          table.insert(found.against[host], placed);
+          found.host[placed] = host;
+        end
+      end
+      if(found.host[placed]) then add(placed); end
+    end
+  end
+  return found;
+end
+
+-- Of `found` (burners) what lies under this blueprint at `position` (its drills of `skip` left out) or on the
+-- tile beside its ports; and their burner drills. A burner column and what stands against it go together.
+function BuildBlueprintTask:under(player, position, skip, found)
+  local corner = {x=math.floor(position.x), y=math.floor(position.y)};
+  local hit, seen, drills = {}, {}, 0;
+  local function add(placed)
+    if(not seen[placed]) then
+      seen[placed] = true;
+      hit[#hit + 1] = placed;
+      drills = drills + (found.drills[placed] or 0);
+      if(found.host[placed]) then add(found.host[placed]); end
+      for i, other in ipairs(found.against[placed] or {}) do add(other); end
+    end
+  end
+  local function at(x0, y0, x1, y1)
+    for i, entity in pairs(player.surface.find_entities_filtered{area={{x0 + 0.1, y0 + 0.1}, {x1 + 0.9, y1 + 0.9}},
+        force=player.force}) do
+      local placed = entity.unit_number and found.entities[entity.unit_number];
+      if(placed) then add(placed); end
+    end
+  end
+  for i, building in ipairs(self.blueprint.buildings) do
+    if(not skip[i]) then
+      local area = BlueprintString.footprint(prototypes.entity[building.type],
+        {x=corner.x + building.position.x, y=corner.y + building.position.y}, building.direction or defines.direction.north);
+      at(area.x0, area.y0, area.x1, area.y1);
+    end
+  end
+  for i, port in ipairs(self.blueprint.ports or {}) do
+    local building = self.blueprint.buildings[port.index];
+    local tile = ConnectBelts.beside({direction=building.direction or defines.direction.north,
+      position={x=corner.x + building.position.x, y=corner.y + building.position.y}}, port.kind == "out" and 1 or -1);
+    at(tile.x, tile.y, tile.x, tile.y);
+  end
+  return hit, drills;
+end
+
+-- Of the spots on `resources` where taking burners down is worth it against `free` drills (Floorplan.worth),
+-- the one that gains most ore, the first among equals: position, skip, drills kept, what to take down.
+function BuildBlueprintTask:replacingSpot(player, resources, drills, free, found)
+  local tried, best, score = {}, nil, nil;
+  self.over = found.entities;
+  for i, resource in ipairs(resources) do
+    for j, drill in ipairs(drills) do
+      local position = {x=math.floor(resource.position.x - drill.position.x) + 0.5,
+        y=math.floor(resource.position.y - drill.position.y) + 0.5};
+      local key = position.x .. "," .. position.y;
+      if(not tried[key] and not self:isBadSpot(position)) then
+        tried[key] = true;
+        local skip, kept = self:partialFit(player, position);
+        if(skip and kept - free >= Floorplan.C.GAIN_MIN and (not score or kept > score)) then
+          local old, burners = self:under(player, position, skip, found);
+          if(Floorplan.worth(kept, free, burners) and (not score or kept - burners / 2 > score)) then
+            best, score = {position=position, skip=skip, kept=kept, old=old}, kept - burners / 2;
+          end
+        end
+      end
+    end
+  end
+  self.over = nil;
+  if(not best) then return nil; end
+  return best.position, best.skip, best.kept, best.old;
+end
+
 -- The spot for a partial blueprint: of those within the first search radius
 -- that has any, the one that takes the most drills, nearest the search origin
 -- among equals. Sets self.skip. A spot is tried for every ore tile as the
@@ -858,6 +1019,8 @@ function BuildBlueprintTask:findPartialLocation(player)
       drills[#drills + 1] = building;
     end
   end
+  local found = Rules.on(player, "replace_burners") and self:burners(player) or nil;
+  if(found and not next(found.drills)) then found = nil; end
   local tried = {};
   for i, radius in ipairs(SEARCH_RADII) do
     local resources = player.surface.find_entities_filtered{position=origin, radius=radius, name=self.blueprint.resource};
@@ -882,6 +1045,15 @@ function BuildBlueprintTask:findPartialLocation(player)
         end
       end
     end
+    if(found and #resources > 0 and Floorplan.tight(#drills, most)) then
+      local position, skip, kept, old = self:replacingSpot(player, resources, drills, most, found);
+      if(position) then
+        self.skip, self.take_down = skip, old;
+        log(self.blueprint.name .. ": room for " .. kept .. " of " .. #drills .. " drills where burners stand (" ..
+          most .. " on free ground)", "INFO");
+        return position;
+      end
+    end
     if(best) then
       self.skip = best_skip;
       log(self.blueprint.name .. ": room for " .. most .. " of " .. #drills .. " drills", "INFO");
@@ -894,15 +1066,74 @@ end
 -- Center of the blueprint's geometry tile (0, 0), or nil: the spot nearest the
 -- search origin where it fits.
 function BuildBlueprintTask:findLocation(player)
+  -- one fed by a blueprint of its own (fed_by) waits for one to stand with its end free
+  if(self.blueprint.fed_by and #ConnectBelts.waiting_for(player, self.blueprint) == 0) then
+    log(self.blueprint.name .. ": no " .. self.blueprint.fed_by .. " of ours waits for it", "WARN");
+    return nil;
+  end
   self.port_tiles = ConnectBelts.port_tiles(player);
-  local position = self:searchLocation(player);
+  self.take_down = nil;
+  -- the spot the plan of the base has for it, else the bot's own search
+  local position = Rules.on(player, "floorplan") and Floorplan.spot(player, self);
+  if(not position) then
+    self.in_plan = nil;
+    position = self:searchLocation(player);
+  end
   self.port_tiles = nil;
   return position;
+end
+
+-- How far after the end that feeds it a blueprint with fed_by is looked for
+-- (belt tiles), and how far to the side of that end's line.
+local SOURCE_FAR, SOURCE_ASIDE = 40, 6;
+
+--[[
+  The spot of a blueprint fed by one of its own (fed_by): the tile behind its
+  head straight after that one's end, ORE_GAP tiles on or the first further one
+  with room, so that the line is straight and turns once into the head; off
+  that line by up to SOURCE_ASIDE only when nothing on it fits. nil when none.
+]]
+function BuildBlueprintTask:findAtSource(player)
+  local port;
+  for i, p in ipairs(self.blueprint.ports or {}) do
+    if(p.kind == "in") then port = port or p; end
+  end
+  if(not port) then
+    return nil;
+  end
+  local head = self.blueprint.buildings[port.index];
+  local direction = head.direction or defines.direction.north;
+  -- (the tile behind the head, from the blueprint's tile (0, 0))
+  local behind = ConnectBelts.beside({direction=direction, position={x=head.position.x, y=head.position.y}}, -1);
+  for i, sender in ipairs(ConnectBelts.waiting_for(player, self.blueprint)) do
+    local from = ConnectBelts.beside(sender.entity, 1);
+    local on = ConnectBelts.beside(sender.entity, 2);
+    local vx, vy = on.x - from.x, on.y - from.y;
+    for aside = 0, SOURCE_ASIDE do
+      for far = Floorplan.C.ORE_GAP - 1, SOURCE_FAR do
+        for side = 1, aside == 0 and 1 or 2 do
+          local shift = side == 1 and aside or -aside;
+          local gx, gy = from.x + vx * far - vy * shift, from.y + vy * far + vx * shift;
+          local position = {x=gx - behind.x + 0.5, y=gy - behind.y + 0.5};
+          if(not self:isBadSpot(position) and self:canBuildAtPosition(player, position)) then
+            return position;
+          end
+        end
+      end
+    end
+  end
+  return nil;
 end
 
 function BuildBlueprintTask:searchLocation(player)
   if(self.blueprint.shared) then
     return self:findAtColumn(player);
+  end
+  if(self.blueprint.fed_by) then
+    local position = self:findAtSource(player);
+    if(position) then
+      return position;
+    end
   end
   if(self.blueprint.powered and self.blueprint.resource == nil) then
     return self:findPoweredLocation(player);
@@ -913,16 +1144,10 @@ function BuildBlueprintTask:searchLocation(player)
   local origin = self:searchOrigin(player);
   local anchor = BuildBlueprintTask.anchor(self.blueprint);
   if(self.blueprint.power) then
-    -- away from the shore the next power blueprints of the plan will take
-    if(ReserveAhead.wants(player, self)) then
-      return ReserveAhead.choose(player, self);
-    end
     for i, radius in ipairs(SEARCH_RADII) do
       for j, water in ipairs(shore_tiles(player.surface, origin, radius)) do
         local position = {x=water.x - anchor.x, y=water.y - anchor.y};
-        -- (`accept`: ReserveAhead's say, for as long as it picks the spot)
-        if(not self:isBadSpot(position) and self:canBuildAtPosition(player, position) and
-            (not self.accept or self.accept(position))) then
+        if(not self:isBadSpot(position) and self:canBuildAtPosition(player, position)) then
           return position;
         end
       end
@@ -968,6 +1193,30 @@ function BuildBlueprintTask.craft_order(required)
     return a < b;
   end);
   return types;
+end
+
+-- `tasks` (each with a `position`) in walking order from `from`: the nearest
+-- first, then always the one nearest to the last. Ties by position, so runs
+-- repeat.
+function BuildBlueprintTask.nearest_first(tasks, from)
+  local left, result, at = {}, {}, from;
+  for i, task in ipairs(tasks) do left[i] = task; end
+  while(#left > 0) do
+    local best, best_distance;
+    for i, task in ipairs(left) do
+      local distance = util.distance(at, task.position);
+      local better = not best_distance or distance < best_distance - 1e-9 or
+        (math.abs(distance - best_distance) <= 1e-9 and (task.position.y < left[best].position.y or
+          (task.position.y == left[best].position.y and task.position.x < left[best].position.x)));
+      if(better) then
+        best, best_distance = i, distance;
+      end
+    end
+    local task = table.remove(left, best);
+    result[#result + 1] = task;
+    at = task.position;
+  end
+  return result;
 end
 
 function BuildBlueprintTask:tick (args)
@@ -1038,12 +1287,24 @@ function BuildBlueprintTask:tick (args)
     args.machine:pushStart(crafts);
     return;
   end
+  -- the burner drills in the spot go now that the new buildings are in the inventory
+  local old = self.take_down and table.remove(self.take_down, 1);
+  if(old) then
+    storage.replaced = storage.replaced or {};
+    storage.replaced[player.index] = storage.replaced[player.index] or {};
+    table.insert(storage.replaced[player.index], old.name); -- (no longer expected to stand: StageTask:expected)
+    log(old.name .. " makes room for " .. self.blueprint.name, "INFO");
+    args.machine:pushSingle(RebuildBlueprintTask:new{blueprint=old, for_good=true});
+    return;
+  end
 
   -- Geometry offsets are tile centers relative to tile (0, 0); building
   -- offsets are entity centers relative to that tile's top-left corner, so a
   -- 2x2 building at {x=1, y=1} covers geometry tiles 0..1 x 0..1.
   local blueprint = self.blueprint:instantiate();
   local corner = {x=math.floor(self.location.x), y=math.floor(self.location.y)};
+  blueprint.corner = corner; -- (BuildBlueprintTask.corner_of)
+  blueprint.slot = self.slot; -- (its cell in the plan: ConnectBelts follows the planned belts)
   -- a partial one (a drill column) is built from beside it, see PlaceBuildingTask
   local outside;
   if(blueprint.partial) then
@@ -1071,6 +1332,12 @@ function BuildBlueprintTask:tick (args)
                                                 outside=outside}
     end
   end
+  -- nearest first from where the character stands, each next one nearest to
+  -- the last (the blueprint string's order jumped about the layout); a
+  -- partial one keeps its order, built from beside it
+  if(not outside) then
+    tasks = BuildBlueprintTask.nearest_first(tasks, player.position);
+  end
   -- light it up right away so it produces while the bot does other things
   for i, task in ipairs(Rules.on(player, "start_fuel") and blueprint:startTasks() or {}) do
     tasks[#tasks + 1] = task;
@@ -1081,4 +1348,20 @@ function BuildBlueprintTask:tick (args)
   storage.resource_managers[player.index]:register_source(self.source);
   self.built = blueprint;
   self.goal_set = true;
+  Floorplan.built(player, self.slot);
+end
+
+-- The corner of a blueprint of ours that stands (its geometry tile (0, 0)):
+-- kept since it was built, else worked out from one of its buildings.
+function BuildBlueprintTask.corner_of(blueprint)
+  if(blueprint.corner) then
+    return blueprint.corner;
+  end
+  for i, building in ipairs(blueprint.buildings) do
+    local entity = blueprint:entity(i);
+    if(entity) then
+      return {x=math.floor(entity.position.x - building.position.x + 0.5), y=math.floor(entity.position.y - building.position.y + 0.5)};
+    end
+  end
+  return nil;
 end

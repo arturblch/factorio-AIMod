@@ -27,7 +27,8 @@ require 'controllers/rules/research_topup'
 require 'controllers/rules/feed_assemblers'
 require 'controllers/rules/start_fuel'
 require 'controllers/rules/build_beside_own'
-require 'controllers/rules/reserve_ahead'
+require 'controllers/rules/floorplan'
+require 'controllers/rules/replace_burners'
 require 'controllers/rules/pickup'
 require 'controllers/rules/wait_fetch'
 require 'controllers/rules/wait_mine'
@@ -35,6 +36,7 @@ require 'controllers/rules/hand_smelt'
 require 'controllers/rules/take_automated'
 require 'controllers/rules/precraft'
 require 'controllers/rules/preempt'
+require 'controllers/rules/craft_wait'
 require 'controllers/rules/jam_timeout'
 
 Rules = {};
@@ -45,11 +47,12 @@ Rules.LIST = {
   -- the step of the order, once no upkeep is due
   Research, ResearchAfterBlueprint, BuildNext, ResearchTopup, FeedAssemblers,
   -- building a blueprint
-  StartFuel, BuildBesideOwn, ReserveAhead,
+  StartFuel, BuildBesideOwn, FloorplanRule, ReplaceBurners,
   -- getting items
   PickupRule, WaitFetch, WaitMine, HandSmelt, TakeAutomated, Precraft,
-  -- the stack: upkeep that can't wait, a step that is stuck
-  Preempt, JamTimeout,
+  -- the stack: upkeep that can't wait, upkeep while the crafting is waited
+  -- for, a step that is stuck
+  Preempt, CraftWait, JamTimeout,
 };
 
 local by_name = {};

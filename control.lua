@@ -1,6 +1,7 @@
 require 'util'
 require 'util/logger'
 require 'util/pickup'
+require 'util/orientation'
 require 'controllers/tasks/gatherResourcesTask'
 require 'controllers/tasks/placeBuildingTask'
 require 'controllers/tasks/craftRecipeTask'
@@ -86,6 +87,13 @@ AIMod = { classes = persistent_classes }
 AIMod.DEFAULT_ORDER = "replay";
 AIMod.DEFAULT_MILESTONE = "oil-gathering";
 
+-- The way the base is laid out: every blueprint is built turned that way and the lines run along it
+-- (util/orientation.lua). `turns` 0..3 make the lines run south, west, north, east; `mirror` flips
+-- every blueprint left-right first. Set before the first blueprint is built; nothing turned by default.
+function AIMod.set_orientation(turns, mirror)
+  storage.orientation = Orientation.normal{turns=turns, mirror=mirror};
+end
+
 function AIMod.init_storage()
   storage.resource_managers = storage.resource_managers or {};
   storage.goal_machines = storage.goal_machines or {};
@@ -128,6 +136,7 @@ function AIMod.tick_bot(player, machine)
     -- the stack first: a stuck step dropped, an urgent upkeep put on top
     JamTimeout.tick(player, machine);
     Preempt.tick(player, machine);
+    CraftWait.tick(player, machine);
     Pickup.tick(player);
     Precraft.tick(player, machine);
     machine:tick{ player=player }
