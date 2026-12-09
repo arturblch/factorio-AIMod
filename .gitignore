@@ -6,3 +6,7 @@
 
 # the planner's data, from a local run record (node tools/planner/build-data.js)
 tools/planner/data.js
+
+# made by node tools/make-smelter-pair.js (their strings are in blueprints/library.lua)
+blueprints/src/drill-pair-merged.json
+blueprints/src/furnace-line24.json

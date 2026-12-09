@@ -22,6 +22,7 @@
 require 'util/stage_check'
 
 local SCENARIOS = require 'tests/scenarios'
+local Held = require 'tests/held'
 local SNAPSHOT_EVERY = 1800 -- ticks (30 s of game time)
 local MAX_TRANSITION_LINES = 400
 
@@ -149,6 +150,17 @@ local function last_milestone(scenario)
   return scenario.milestones or "rocket-silo"
 end
 
+-- Prints what held the leg towards `tech` (tests/held.lua) and starts the next.
+local function report_held(player, t, tech, tick, reached)
+  local needs, made, made_at = Held.needs(Milestone.get(tech).research), {}, {}
+  for _, pack in ipairs(Held.pack_names()) do
+    made_at[pack] = ResearchTriggerTask.made(player.force, pack)
+    made[pack] = made_at[pack] - (t.held.made_at[pack] or 0)
+  end
+  for _, line in ipairs(Held.lines(t.held, tech, tick, reached, needs, made)) do log("[test] " .. line) end
+  t.held = Held.new(tick, made_at)
+end
+
 local function watch_milestones(player, t, tick, now)
   if not t.milestone_list then
     t.milestone_list = {} -- technology names: the milestones themselves aren't kept in storage
@@ -161,6 +173,7 @@ local function watch_milestones(player, t, tick, now)
   for _, tech in ipairs(t.milestone_list) do
     if not t.milestones[tech] and Milestone.get(tech):reached(player.force) then
       t.milestones[tech] = tick / 3600
+      report_held(player, t, tech, tick, true)
     end
   end
 end
@@ -241,6 +254,7 @@ local function start(machine)
   end
   local t = storage.test
   t.name, t.scenario, t.plan = name, scenario, plan
+  t.held = Held.new(0)
   -- `orient:<S|W|N|E>` and `mirror` (run-headless.ps1 -Orient, -Mirror): the way the lines of the base run
   -- and whether every blueprint is flipped left-right (util/orientation.lua)
   local lines = args:match("orient:([SWNE])")
@@ -277,7 +291,16 @@ local function conclude(player, machine, tick, reason)
   t.completed = true
   Recorder.finish(player)
   -- the last research ends the run on its own tick
-  if player.character then watch_milestones(player, t, tick, true) end
+  if player.character then
+    watch_milestones(player, t, tick, true)
+    -- the leg the run ended on
+    for _, tech in ipairs(t.milestone_list or {}) do
+      if not t.milestones[tech] then
+        report_held(player, t, tech, tick, false)
+        break
+      end
+    end
+  end
   snapshot(tick, player, machine)
   log("[test] " .. blueprint_summary() .. "; " .. packs_made())
   for _, drill in ipairs(player.surface.find_entities_filtered{name="electric-mining-drill"}) do
@@ -345,7 +368,13 @@ script.on_event(defines.events.on_tick, function(event)
   end
 
   if t.completed then return end
-  if player.character then watch_milestones(player, t, event.tick) end
+  if player.character then
+    if event.tick % 60 == 0 then
+      local labs, machines = Held.read(player)
+      Held.sample(t.held, labs, machines, 1)
+    end
+    watch_milestones(player, t, event.tick)
+  end
   if event.tick % SNAPSHOT_EVERY == 0 then
     snapshot(event.tick, player, machine)
     log("[test]   " .. milestone_line(t))

@@ -50,6 +50,7 @@ require 'tests/unit/router_test'
 require 'tests/unit/floorplan_test'
 require 'tests/unit/smelter_pair_test'
 require 'tests/unit/replace_burners_test'
+require 'tests/unit/held_test'
 
 -- shared state every test starts without
 T.global_before[#T.global_before + 1] = function()

@@ -199,6 +199,8 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   $completed = $test | Where-Object { $_ -match '^COMPLETED' } | Select-Object -First 1
   # the milestones at the end of the run
   $milestones = $test | Where-Object { $_ -match '^milestones: ' } | Select-Object -Last 1
+  # what held each milestone (tests/held.lua)
+  $held = @($test | Where-Object { $_ -match '^held ' } | ForEach-Object { "  $_" })
   # the line that ended a failed run
   $explained = @($test | Where-Object { $_ -match 'STORAGE PROBLEM|^GAVE UP|^DIED|^NO SCENARIO|^NO PLAN|^STALLED|^TIME LIMIT|^NO RULE' })
 
@@ -207,11 +209,13 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
     $why = @($explained + $errors + "exit code $($p.ExitCode)")[0]
     Write-Host "seed ${s}: FAILED: $why" -ForegroundColor Red
     if ($milestones) { Write-Host "  $milestones" }
+    $held | ForEach-Object { Write-Host $_ }
     if ($errors.Count -gt 0) { $errors | Select-Object -First 10 }
     elseif ($explained.Count -eq 0) { $lines | Select-Object -Last 15 }
     $runs.Add([pscustomobject]@{ Seed = $s; Result = "FAILED: $why"; Milestones = $milestones })
   } else {
     Write-Host ((@("seed ${s}: OK, $completed", $milestones) | Where-Object { $_ }) -join "; ") -ForegroundColor Green
+    $held | ForEach-Object { Write-Host $_ }
     $runs.Add([pscustomobject]@{ Seed = $s; Result = "OK"; Milestones = $milestones })
   }
 }

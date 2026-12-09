@@ -36,6 +36,7 @@ const power = s => { // "90kW" -> watts
 
 const recipes = {};
 for (const [name, r] of Object.entries(raw.recipe)) {
+  if (name === 'recipe-unknown' || name.startsWith('parameter-')) continue; // placeholders, no ingredients
   const ingredients = r.ingredients || (r.normal && r.normal.ingredients) || [];
   const results = r.results || (r.result ? [{ name: r.result, amount: r.result_count || 1 }] : []);
   recipes[name] = {
@@ -73,5 +74,5 @@ for (const type of ['transport-belt', 'underground-belt', 'splitter']) {
 const boilers = {}, engines = {};
 for (const [name, b] of Object.entries(raw.boiler || {})) boilers[name] = { power: power(b.energy_consumption) };
 for (const [name, g] of Object.entries(raw.generator || {})) engines[name] = { fluid_usage: g.fluid_usage_per_tick * 60, power: g.max_power_output ? power(g.max_power_output) : null };
-fs.writeFileSync(outPath, JSON.stringify({ recipes, machines, drills, resources, belts, boilers, engines }, null, 1));
+fs.writeFileSync(outPath, JSON.stringify({ recipes, machines, drills, resources, belts, boilers, engines }));
 console.log(`${Object.keys(recipes).length} recipes, ${Object.keys(machines).length} machines, ${Object.keys(drills).length} drills`);
