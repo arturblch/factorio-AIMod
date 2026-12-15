@@ -1,0 +1,292 @@
+{
+ "blueprint": {
+  "label": "One red science unit on two belts: iron plates (west) and copper plates (east) run past it and on; a gear machine, the red science machine, a lab",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "automation-science-pack"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "lab",
+    "position": {
+     "x": 5.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 2,
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 3,
+    "name": "assembling-machine-1",
+    "position": {
+     "x": 5.5,
+     "y": 5.5
+    },
+    "recipe": "automation-science-pack"
+   },
+   {
+    "entity_number": 4,
+    "name": "inserter",
+    "position": {
+     "x": 7.5,
+     "y": 5.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 5,
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 7.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 6,
+    "name": "assembling-machine-1",
+    "position": {
+     "x": 5.5,
+     "y": 9.5
+    },
+    "recipe": "iron-gear-wheel"
+   },
+   {
+    "entity_number": 7,
+    "name": "inserter",
+    "position": {
+     "x": 3.5,
+     "y": 9.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 8,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 7.5,
+     "y": 4.5
+    }
+   },
+   {
+    "entity_number": 9,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 3.5,
+     "y": 8.5
+    }
+   },
+   {
+    "entity_number": 10,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 11,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 12,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 1.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 13,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 1.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 14,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 15,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 16,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 17,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 18,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 4.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 19,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 4.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 20,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 5.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 21,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 5.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 22,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 6.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 23,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 6.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 24,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 7.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 25,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 7.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 26,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 8.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 27,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 8.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 28,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 9.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 29,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 9.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 30,
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 10.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 31,
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 10.5
+    },
+    "direction": 8
+   }
+  ]
+ }
+}

@@ -406,6 +406,8 @@ end
 -- what it asks then (the labs, the upkeep rules' searches over the surface)
 -- is not for every tick.
 MilestoneGoalTask.REST = 30;
+-- (labs hold packs for far longer than this)
+MilestoneGoalTask.SUPPLY_REST = 300;
 
 function MilestoneGoalTask:tick (args)
   local player = args.player;
@@ -455,8 +457,9 @@ function MilestoneGoalTask:tick (args)
     waiting = waiting or state[stage.key] ~= "done";
   end
   if(waiting) then
-    -- stages are left but none can start yet: the upkeep meanwhile
-    local tasks = MilestoneGoalTask.upkeep(player);
+    -- stages are left but none can start yet: the upkeep and the research meanwhile (a stage may wait for
+    -- one of the milestone's: the pumpjack for oil gathering)
+    local tasks = self:meanwhile(player, milestone);
     if(tasks and #tasks > 0) then
       args.machine:pushStart(tasks);
     else
@@ -465,14 +468,28 @@ function MilestoneGoalTask:tick (args)
     return;
   end
   -- the stages are through: what is left is the upkeep and the research
-  local tasks = MilestoneGoalTask.work(player, {}, {}, MilestoneGoalTask.research_until(milestone));
-  if(not tasks) then
-    AIMod.goals_done(player);
+  local tasks = self:meanwhile(player, milestone);
+  if(tasks and #tasks > 0) then
+    args.machine:pushStart(tasks);
     return;
   end
-  if(#tasks > 0) then
-    args.machine:pushStart(tasks);
-  else
-    self.rest_until = game.tick + MilestoneGoalTask.REST;
+  if(not tasks and self.looked_at == game.tick) then
+    AIMod.goals_done(player);
   end
+  self.rest_until = game.tick + MilestoneGoalTask.REST;
+end
+
+-- With no stage to run: the upkeep, and the research with it, at most every SUPPLY_REST ticks once it had
+-- nothing to give (a look at it cost 40 ms, twice a pass, and the pass ran every REST or every tick,
+-- 2026-12-11). The tasks, {} or nil as MilestoneGoalTask.work; self.looked_at: when the whole was last asked.
+function MilestoneGoalTask:meanwhile(player, milestone)
+  if(game.tick < (self.supply_at or 0)) then
+    return MilestoneGoalTask.upkeep(player);
+  end
+  local tasks = MilestoneGoalTask.work(player, {}, {}, MilestoneGoalTask.research_until(milestone));
+  self.looked_at = game.tick;
+  if(not (tasks and #tasks > 0)) then
+    self.supply_at = game.tick + MilestoneGoalTask.SUPPLY_REST;
+  end
+  return tasks;
 end

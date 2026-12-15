@@ -48,12 +48,19 @@ T.describe("Drill columns and furnace blocks", function()
     T.eq(merged.buildings[merged.port_in].type, "transport-belt", "the ore comes in at the head")
     local head = merged.buildings[merged.port_in]
     T.same({ head.position.x, head.position.y }, { 6.5, 0.5 }, "the ore feeder, east of the belt: its west lane stays for coal")
-    T.eq(#merged.ports, 2, "ore in, plates out; coal has no port yet")
+    T.eq(#merged.ports, 2, "ore in, plates out; the fixture takes no coal")
     local out = merged.buildings[merged.port_out]
     T.eq(out.type, "transport-belt", "the plates leave by a belt end")
     T.same({ out.position.x, out.position.y }, { 10.5, 13.5 }, "the south end of the plate belt, below where the second belt joins it (block-local tiles)")
     T.eq(#merged.outputs, 0, "nothing for the bot to take, all plates go on the belt")
     T.truthy(merged.port_out ~= merged.port_in, "the plates leave elsewhere than the ore comes in")
+  end)
+
+  -- a plan kept in a save may hold a path from before the router stopped crossing itself
+  T.it("take no planned path that comes to a tile twice", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    T.truthy(ConnectBelts.planned_path(player, { tiles = { { 0, 0, 1, "b" }, { 1, 0, 1, "b" } } }), "a plain one")
+    T.eq(ConnectBelts.planned_path(player, { tiles = { { 0, 0, 1, "b" }, { 1, 0, 1, "b" }, { 0, 0, 2, "b" } } }), nil)
   end)
 
   T.it("are joined by a belt where none runs between them", function()
@@ -163,6 +170,11 @@ T.describe("Plates from the furnace blocks to the assemblers", function()
     T.same({ sender.blueprint == near, taker.blueprint == far }, { true, true }, "then on to the next")
     lay({ ConnectBelts:run{ player = player }[1] })
     T.truthy(ConnectBelts.fed(player, far), "fed through the first")
+    -- one round of questions shares what it looked up (`seen`), and answers as without
+    local seen = {}
+    T.same({ ConnectBelts.fed(player, near, nil, seen), ConnectBelts.fed(player, far, nil, seen),
+      ConnectBelts.fed(player, near, "iron-plate", seen) }, { true, true, true })
+    T.falsy(ConnectBelts.fed(player, far, "copper-plate", seen), "no head takes that")
     T.eq(ConnectBelts.pair(player), nil, "nothing left to join")
   end)
 end)

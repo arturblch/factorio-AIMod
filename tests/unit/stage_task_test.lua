@@ -151,6 +151,20 @@ T.describe("A stage that fills", function()
     T.eq(#stage.build, 4, "nothing added")
     T.truthy(stage:through{ player = player }, "through")
   end)
+
+  T.it("asks for a power row anew, whatever an earlier stage found no place for", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    storage.fill_full = { { [StageTask.POWER_ROW] = true, IronDrills = true } }
+    local function stage_of(fill)
+      return StageTask:new{ id = "R49", build = {}, fill = { fill }, taken = {}, optional_from = 1 }
+    end
+    local stage = stage_of("CopperDrills")
+    stage:extend(player)
+    T.eq(stage.build[1], StageTask.POWER_ROW, "the row again")
+    stage = stage_of("IronDrills")
+    stage:extend(player)
+    T.eq(#stage.build, 0, "ore that ran out stays full")
+  end)
 end)
 
 T.describe("MilestoneGoalTask with stages", function()
@@ -178,6 +192,35 @@ T.describe("MilestoneGoalTask with stages", function()
     for i = 1, 1 do for _, name in ipairs(stages[i].build) do names[#names + 1] = name end end
     local counts = Milestone.counts(names)
     T.same({ counts.iron, counts.furnaces }, { 16, 16 }, "iron 16 after R01")
+  end)
+end)
+
+T.describe("MilestoneGoalTask with nothing to do", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+  end)
+
+  T.it("rests, and looks at the research only now and then", function()
+    local work, upkeep = MilestoneGoalTask.work, MilestoneGoalTask.upkeep
+    local calls = { work = 0, upkeep = 0 }
+    MilestoneGoalTask.work = function() calls.work = calls.work + 1 end
+    MilestoneGoalTask.upkeep = function() calls.upkeep = calls.upkeep + 1 end
+    MilestoneGoalTask.ORDERS.timed = { { milestone = "automation", stages = {} } }
+    local ok, err = pcall(function()
+      local player = Fakes.player{ surface = Lab.surface() }
+      local task = MilestoneGoalTask:new{ order = "timed", milestone = "automation" }
+      local args = { player = player, machine = GoalMachine:new() }
+      task:tick(args)
+      task:tick(args)
+      T.same({ calls.work, calls.upkeep }, { 1, 0 }, "resting after the first look")
+      task.rest_until = nil
+      task:tick(args)
+      T.same({ calls.work, calls.upkeep }, { 1, 1 }, "the upkeep alone, the research not due yet")
+    end)
+    MilestoneGoalTask.work, MilestoneGoalTask.upkeep = work, upkeep
+    MilestoneGoalTask.ORDERS.timed = nil
+    if not ok then error(err, 0) end
   end)
 end)
 

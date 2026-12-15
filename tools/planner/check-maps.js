@@ -6,7 +6,9 @@
     node tools/planner/check-maps.js [orient ...] [--mirror] [--seed <seed>] [--json]
 
   orient: S W N E (default S, the mod's default; "auto" = the four, the best kept as the page does).
-  planner.js runs as it is in the page, with the page's elements stubbed.
+  planner.js runs as it is in the page, with the page's elements stubbed. With the lines running south
+  (the game's plan in the map: build-maps.js) the planner is held against the game: how many blueprints of
+  its plan stand where the planner puts them, and which don't.
 */
 'use strict';
 const fs = require('fs');
@@ -23,7 +25,9 @@ const orients = args.length ? args : ['S'];
 const dir = __dirname;
 const dataSrc = fs.readFileSync(path.join(dir, 'data.js'), 'utf8');
 const plannerSrc = fs.readFileSync(path.join(dir, 'planner.js'), 'utf8');
+const blueprintsSrc = fs.readFileSync(path.join(dir, 'blueprints.js'), 'utf8');
 const chipSrc = fs.readFileSync(path.join(dir, 'chip.js'), 'utf8');
+const layeredSrc = fs.readFileSync(path.join(dir, 'layered.js'), 'utf8');
 
 // anything the page code touches: a function that returns itself, 0 as a number, '' as a string
 function stub() {
@@ -46,12 +50,32 @@ function load(seed) {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(dataSrc, ctx);
+  vm.runInContext(blueprintsSrc, ctx, { filename: 'blueprints.js' });
   vm.runInContext(chipSrc, ctx, { filename: 'chip.js' });
+  vm.runInContext(layeredSrc, ctx, { filename: 'layered.js' });
   vm.runInContext(plannerSrc, ctx, { filename: 'planner.js' });
   return ctx;
 }
 
-module.exports = { load };
+// The planner's placement in `ctx` against the plan the game made on this map (maps.json `game`).
+function againstGame(ctx) {
+  const run = e => JSON.parse(vm.runInContext(`JSON.stringify(${e})`, ctx));
+  const game = run('MAP.game || null');
+  if (!game) return null;
+  const mine = run('Object.fromEntries(SLOTS.map(s => [s.id, plan.at[s.id] ? [plan.at[s.id].x, plan.at[s.id].y] : null]))');
+  const at = c => c.x == null ? '-' : c.x + ',' + c.y;
+  const differ = [];
+  for (const c of game.cells) {
+    const p = mine[c.id];
+    if ((p ? p.join(',') : '-') !== at(c)) differ.push(`${c.id} ${c.name}: game ${at(c)}, planner ${p ? p.join(',') : '-'}`);
+  }
+  const net = n => `${n.o}>${n.t}|${n.item}${n.tiles != null ? ' ' + n.tiles : ' no way'}`;
+  const nets = new Set(run('(plan.routes || []).map(r => ({ o: r.o, t: r.t, item: r.item, tiles: r.tiles && r.tiles.length }))').map(net));
+  return { cells: game.cells.length, same: game.cells.length - differ.length, differ,
+    nets: game.nets.length, sameNets: game.nets.filter(n => nets.has(net(n))).length };
+}
+
+module.exports = { load, againstGame };
 if (require.main === module) main();
 function main() {
 const D = (() => { const c = { window: {} }; vm.createContext(c); vm.runInContext(dataSrc, c); return c.window.PLANNER_DATA; })();
@@ -65,7 +89,8 @@ for (const seed of Object.keys(D.maps)) {
       vm.runInContext(`plan.orientAuto = true; plan.mirrorAuto = false; pickBest(${mirror});`, ctx);
       r = vm.runInContext(`report(plan.orient, plan.mirror)`, ctx);
     } else r = vm.runInContext(`placeAllIn(${JSON.stringify(o)}, ${mirror})`, ctx);
-    rows.push({ seed, ...r, ms: Date.now() - t0 });
+    const game = r.o === 'S' && !r.m ? againstGame(ctx) : null;
+    rows.push({ seed, ...r, game, ms: Date.now() - t0 });
   }
 }
 if (json) { console.log(JSON.stringify(rows, null, 1)); return; }
@@ -77,4 +102,9 @@ const table = [cols.map(c => c[1]), ...rows.map(r => cols.map(c => fmt(r[c[0]]))
 const w = cols.map((c, k) => Math.max(...table.map(row => row[k].length)));
 for (const row of table) console.log(row.map((v, k) => v.padEnd(w[k])).join('  '));
 for (const r of rows) if (r.nowayList.length) console.log(`${r.seed} ${r.o}: no way ${r.nowayList.join('; ')}`);
+for (const r of rows) if (r.game) {
+  const g = r.game;
+  console.log(`${r.seed}: against the game's plan: ${g.same} of ${g.cells} blueprints on the same spot, ${g.sameNets} of ${g.nets} belts the same`);
+  for (const d of g.differ) console.log('  ' + d);
+}
 }

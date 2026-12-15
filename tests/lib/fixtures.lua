@@ -19,6 +19,7 @@ for _, entry in ipairs({
   {name="IronFurnacesMerged", blueprint="furnace-block-merged", takes="iron-ore", sends="iron-plate", fed_by="IronDrills"},
   {name="RedScience", blueprint="red-science"},
 }) do
+  entry.test = true
   LIBRARY.entries[#LIBRARY.entries + 1] = entry
   BlueprintLibrary.add(entry)
 end

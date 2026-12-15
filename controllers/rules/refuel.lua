@@ -11,7 +11,10 @@ require 'controllers/rules/rule'
   blueprints (nearest first), gathers what is still missing, then goes
   from burner to burner, always to the nearest one left. The rest of the coal
   stays in the inventory for the next round, which then needs no trip to the
-  coal at all. Applies while a burner stands. A burner below `urgent` (about a
+  coal at all. A burner fed by a coal line (a boiler of a power row) is left
+  out while the belt its inserter takes from has coal: a line not laid yet,
+  broken or short of coal leaves the bot to it as before. Applies while a
+  burner stands. A burner below `urgent` (about a
   minute of coal left) makes the round urgent: it interrupts whatever runs
   (Preempt) rather than wait for the step on top to end.
 ]]
@@ -22,6 +25,12 @@ Refuel.FUEL = "coal";
 
 function Refuel.when(player) return Rule.burners(player); end
 
+-- Whether a line brings `input`'s fuel: the belt its inserter takes from (`via`) has some.
+local function brought(blueprint, input, fuel)
+  local belt = input.line and input.via and blueprint:entity(input.via);
+  return belt ~= nil and belt.get_item_count(fuel) > 0;
+end
+
 -- The burners of our blueprints the bot keeps fuelled:
 -- {building=, position=, count=} with the fuel each holds.
 local function burners(player, fuel)
@@ -30,7 +39,7 @@ local function burners(player, fuel)
     for j, input in ipairs(blueprint.inputs) do
       local entity = blueprint:entity(input.building);
       local inventory = entity and input.slot == "fuel" and input.type == fuel and input.ongoing ~= false and
-        entity.get_fuel_inventory();
+        not brought(blueprint, input, fuel) and entity.get_fuel_inventory();
       if(inventory) then
         result[#result + 1] = {building=blueprint.buildings[input.building], position=entity.position,
           count=inventory.get_item_count(fuel)};

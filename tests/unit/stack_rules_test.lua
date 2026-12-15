@@ -196,6 +196,32 @@ T.describe("A stage that takes blueprints down", function()
     T.truthy(task:achieved{}, "nothing left to do")
     T.truthy(stage:through{ player = player }, "gone")
   end)
+
+  -- the bot asked for a route to a drill it couldn't get to for the rest of a run (2026-12-10)
+  T.it("leaves a blueprint it can't get to for a while", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local blueprint = drill_and_furnace()
+    player.can_reach_entity = function() return false end
+    local stage = StageTask:new{ id = "R48", build = {}, remove = { "BurnerToFurnace" }, taken = {} }
+    local machine = GoalMachine:new()
+    local task = RebuildBlueprintTask:new{ blueprint = blueprint, for_good = true }
+    for _ = 1, #blueprint.buildings do
+      task:tick{ player = player, machine = machine }
+      local walk = machine.goals.current
+      T.eq(getmetatable(walk), MoveToPointTask, "walks to the next building")
+      Unreachable.mark(walk.entity) -- as MoveToPointTask does when it gives up
+      machine.goals = nil
+    end
+    task:tick{ player = player, machine = machine }
+    T.truthy(task:achieved{}, "gives up")
+    T.truthy(blueprint:entity(1), "still standing")
+    T.eq(stage:to_remove(player), nil, "the stage goes on without it")
+    T.truthy(stage:through{ player = player })
+    storage.ore_depleted = 0
+    for _, ore in ipairs(Lab.surface().find_entities_filtered{ type = "resource" }) do ore.destroy() end
+    T.eq(RebuildDepleted:run{ player = player }, nil, "not asked for again at once")
+    T.truthy(storage.ore_depleted, "the note stays for later")
+  end)
 end)
 
 T.describe("A stage's result, checked once it is through", function()

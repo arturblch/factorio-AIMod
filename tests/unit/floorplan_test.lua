@@ -137,6 +137,7 @@ T.describe("Floorplan", function()
   end)
 end)
 
+-- A power line by a lake, the landing to one side of it: the rows' coal belt faces the landing.
 T.describe("Floorplan.far", function()
   local Fakes = require 'tests/lib/fakes'
   T.it("closes the far ore until the stages of its milestone are past", function()

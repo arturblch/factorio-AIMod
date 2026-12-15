@@ -64,8 +64,61 @@ T.describe("Drill pair and its furnace line", function()
     local line = BlueprintLibrary.get("IronFurnaceLine")
     T.eq(count(line, "stone-furnace"), 24)
     T.eq(line.fed_by, "IronDrillPair")
-    T.eq(#line.ports, 2, "ore in, plates out")
+    T.eq(#line.ports, 4, "ore and coal in, plates and coal out")
     T.eq(#line.outputs, 0)
+  end)
+
+  -- a port's belt building, and the position of it, by kind and item
+  local function port(blueprint, kind, item)
+    for _, p in ipairs(blueprint.ports) do
+      if p.kind == kind and p.item == item then
+        local building = blueprint.buildings[p.index]
+        return { building.position.x, building.position.y }, building
+      end
+    end
+  end
+
+  T.it("take coal from the west on the head's row and send the rest on north", function()
+    for _, name in ipairs({ "IronFurnaceLine", "CopperFurnacesMerged" }) do
+      local line = BlueprintLibrary.get(name)
+      T.same(port(line, "in", "coal"), { 0.5, 0.5 }, name .. ": the west end of the head row")
+      T.same(port(line, "out", "coal"), { 1.5, 0.5 }, name .. ": beside it, turned north")
+      local _, out = port(line, "out", "coal")
+      T.eq(out.direction or defines.direction.north, defines.direction.north, name)
+      local furnaces, lined = 0, 0
+      for _, input in ipairs(line.inputs) do
+        if input.slot == "fuel" and line.buildings[input.building].type == "stone-furnace" then
+          furnaces = furnaces + 1
+          if input.line and input.via then lined = lined + 1 end
+        end
+      end
+      T.same({ furnaces, lined }, { count(line, "stone-furnace"), count(line, "stone-furnace") },
+        name .. ": every furnace's fuel off the belt, the bot's while it brings none")
+    end
+  end)
+
+  T.it("join their coal to a column's end, then from one block on to the next", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local drills = stand("CoalBeltColumn", -30, -10)
+    local first = stand("IronFurnaceLine", 0, 0)
+    local sender, taker = ConnectBelts.pair(player)
+    T.eq(sender and sender.blueprint, drills, "coal has any sender, whatever fed_by says of the ore")
+    T.eq(taker and taker.blueprint, first)
+    T.eq(taker and taker.item, "coal")
+    local second = stand("CopperFurnacesMerged", 20, 0)
+    local from, to = ConnectBelts.pair(player)
+    T.eq(from and from.blueprint, drills, "the first block's end passes nothing on before its head is fed")
+    for _, task in ipairs(ConnectBelts:run{ player = player }) do
+      for _, step in ipairs(task.path) do
+        Lab.surface().create_entity{ name = step.type or "transport-belt", force = "player", position = step.position,
+          direction = step.direction, type = step.belt_end }
+      end
+    end
+    T.truthy(ConnectBelts.fed(player, first, "coal"), "the column's coal reaches the first")
+    from, to = ConnectBelts.pair(player)
+    T.eq(from and from.blueprint, first, "and goes on")
+    T.eq(to and to.blueprint, second)
+    T.eq(to and to.item, "coal")
   end)
 
   T.it("join the furnace line to its drills only, not to a nearer column", function()

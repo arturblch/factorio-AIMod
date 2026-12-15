@@ -1,0 +1,10 @@
+{
+ "blueprint": {
+  "label": "Oil port: the tank the crude from the wells is piped into",
+  "item": "blueprint",
+  "icons": [{"signal": {"name": "storage-tank"}, "index": 1}],
+  "entities": [
+   {"entity_number": 1, "name": "storage-tank", "position": {"x": 1.5, "y": 1.5}}
+  ]
+ }
+}

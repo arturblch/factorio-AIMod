@@ -22,7 +22,7 @@ require 'util/site_map'
   the others closed, the lighter net giving way.
   A net is {id=, o=, t= (its cells), w=, from=, till=, ug=, path=}.
 ]]
-Router = {TURN=1.5, ORE=3, UG_PEN=4, UG_MAX=5, MARGIN=40, ITERS=8, VISITS=200000};
+Router = {TURN=1.5, ORE=3, UG_PEN=4, UG_MAX=5, MARGIN=40, ITERS=8, VISITS=200000, LOOP=12};
 
 local key = SiteMap.key;
 local DXY = {[0]={0, -1}, {1, 0}, {0, 1}, {-1, 0}};
@@ -61,7 +61,11 @@ function Router.route(map, n, e, pres)
     tile_cost[k] = v;
     return v;
   end
-  local function h(x, y) return abs(x - gx) + abs(y - gy); end
+  -- (a net of pipes: pairs reach further and a tile under ground costs less, so less is left to walk round)
+  local ug_max, ug_step, ug_pen = n.ug_max or Router.UG_MAX, n.ug_step or 1, n.ug_pen or Router.UG_PEN;
+  -- (`h`: what a tile still to go is taken to cost, more than `ug_step` where a long way has to be found at all)
+  local per_tile = n.h or ug_step;
+  local function h(x, y) return (abs(x - gx) + abs(y - gy)) * per_tile; end
   -- a binary heap of states by f
   local heap, f = {}, {};
   local function push(s, v)
@@ -90,10 +94,25 @@ function Router.route(map, n, e, pres)
     end
     return s;
   end
+  -- A state is a tile and a way, so a path could come round to a tile of its
+  -- own to leave it the other way (a loop of a few tiles, to face an underground
+  -- entrance): no belt can be laid so.
+  local function crosses(x, y, from)
+    local t = (y - y0) * W2 + (x - x0);
+    local k = from;
+    for _ = 1, Router.LOOP do
+      if(not k) then return false; end
+      if(floor(k / 4) == t) then return true; end
+      k = came[k];
+    end
+    return false;
+  end
   local function relax(x, y, nd, c, jumped, from)
     local s = sid(x, y, nd);
     local ng = g[from] + c + ((x == gx and y == gy and nd ~= gd) and Router.TURN or 0);
-    if(ng < (g[s] or INF)) then
+    -- (with a dearer `h` a tile may be reached cheaper after it was gone on from: what follows it was laid
+    -- for the way it was reached then)
+    if(ng < (g[s] or INF) and not (n.h and done[s]) and not crosses(x, y, from)) then
       g[s], came[s], jump[s] = ng, from, jumped;
       push(s, ng + h(x, y));
     end
@@ -123,13 +142,13 @@ function Router.route(map, n, e, pres)
       end
       if(n.ug and not jump[k]) then
         local dx, dy = DXY[d][1], DXY[d][2];
-        for j = 2, Router.UG_MAX do
+        for j = 2, ug_max do
           local bx, by = x + dx * j, y + dy * j;
           if(bx < x0 or bx > x1 or by < y0 or by > y1) then break; end
           if(map:ug_end(n, key(x + dx * (j - 1), y + dy * (j - 1)))) then break; end   -- (another pair's end between)
           if(not (bx == gx and by == gy and d ~= gd)) then
             local c = cost(bx, by);
-            if(c < INF) then relax(bx, by, d, c + j - 1 + Router.UG_PEN, true, k); end
+            if(c < INF) then relax(bx, by, d, c + (j - 1) * ug_step + ug_pen, true, k); end
           end
         end
       end
@@ -163,12 +182,15 @@ end
 function Router.put(map, n)
   if(not n.path) then return; end
   for i, t in ipairs(n.path.tiles) do SiteMap.add(map.use, key(t[1], t[2]), n); end
+  -- (a branch off the coal bus: the other half of its splitter too)
+  if(n.tap) then SiteMap.add(map.use, key(n.tap.sx, n.tap.sy), n); end
 end
 function Router.take(map, n)
   if(not n.path) then return; end
   for i, t in ipairs(n.path.tiles) do
     SiteMap.remove(map.use, key(t[1], t[2]), function(m) return m == n; end);
   end
+  if(n.tap) then SiteMap.remove(map.use, key(n.tap.sx, n.tap.sy), function(m) return m == n; end); end
 end
 
 local function heaviest_first(a, b)

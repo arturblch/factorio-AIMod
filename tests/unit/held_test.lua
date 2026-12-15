@@ -28,6 +28,25 @@ T.describe("Held: what held a milestone", function()
       "lacks copper-plate 67% (bot had it 100% of that), working 33%")
   end)
 
+  T.it("says what the machines on the way to a pack lacked", function()
+    local state = Held.new(0)
+    local iron = {{name="iron-plate", carried=false}}
+    for i = 1, 10 do
+      Held.sample(state, {}, {}, 1, {{pack="inserter", status="item_ingredient_shortage", rate=0.5, lacks=iron}})
+    end
+    local lines = Held.lines(state, "oil-gathering", 3600, false, {packs={}, lab_seconds=0}, {})
+    T.eq(lines[2], "held   inserter (made on the way, 1 now): lacks iron-plate 100% (bot had it 0% of that)")
+  end)
+
+  -- a run carried on from a save may sample at another pace than the one that made it
+  T.it("weighs a sample by the seconds it stands for", function()
+    local state = Held.new(0)
+    Held.sample(state, {"working"}, {}, 1)
+    Held.sample(state, {"missing_science_packs"}, {}, 4)
+    local lines = Held.lines(state, "oil-gathering", 3600, false, {packs={}, lab_seconds=0}, {})
+    T.truthy(lines[1]:find("missing_science_packs 80%, working 20%", 1, true), lines[1])
+  end)
+
   T.it("names a pack no machine makes", function()
     local state = Held.new(0)
     Held.sample(state, {}, {}, 1)

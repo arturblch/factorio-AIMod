@@ -43,12 +43,17 @@ end
 function RebuildDepleted:run(context)
   local player = context.player;
   local manager = storage.resource_managers[player.index];
+  local passed;
   for i, source in ipairs(manager and manager.sources or {}) do
     local blueprint = source.blueprint;
     if(blueprint and blueprint:allPlaced() and RebuildDepleted.depleted(player.surface, blueprint)) then
-      return {RebuildBlueprintTask:new{blueprint=blueprint}};
+      if(not RebuildBlueprintTask.left_alone(blueprint)) then
+        return {RebuildBlueprintTask:new{blueprint=blueprint}};
+      end
+      passed = true; -- (can't be walked to: asked again later)
     end
   end
+  if(passed) then return nil; end
   storage.ore_depleted = nil;
   return nil;
 end

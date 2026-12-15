@@ -8,7 +8,9 @@
    - what share of the time the labs worked, and what else they were at;
    - per science pack: how many its machines made of what they could, and what
      share of the time they worked or lacked an ingredient - and how often the
-     bot was carrying that ingredient then (made, but not delivered).
+     bot was carrying that ingredient then (made, but not delivered);
+   - the same for each item the other assemblers make (gears, circuits,
+     inserters, belts), to see where a pack's chain stops.
   The state is plain data, kept in storage by the test.
 ]]
 require 'util/ratios'
@@ -22,7 +24,7 @@ for name, value in pairs(defines.entity_status) do status_names[value] = name en
 
 -- The leg that starts at `tick`; `made_at` {pack = count made by then}.
 function Held.new(tick, made_at)
-  return {from=tick, made_at=made_at or {}, samples=0, labs=0, lab_samples=0, lab_status={}, packs={}}
+  return {from=tick, made_at=made_at or {}, samples=0, labs=0, lab_samples=0, lab_status={}, packs={}, parts={}}
 end
 
 -- The names of the science packs a lab takes.
@@ -30,11 +32,12 @@ function Held.pack_names()
   return prototypes.entity["lab"].lab_inputs
 end
 
--- What stands now: the labs' statuses, and the machines making science packs
--- as {pack=, status=, rate= (packs a second at full work), lacks={{name=, carried=}}}.
+-- What stands now: the labs' statuses, the machines making science packs as
+-- {pack= (the item made), status=, rate= (a second at full work), lacks={{name=, carried=}}},
+-- and those making other items, the same.
 function Held.read(player)
   local inventory = player.character and player.get_main_inventory()
-  local labs, machines, is_pack = {}, {}, {}
+  local labs, machines, parts, is_pack = {}, {}, {}, {}
   for i, name in ipairs(Held.pack_names()) do is_pack[name] = true end
   for i, lab in ipairs(player.surface.find_entities_filtered{type="lab", force=player.force}) do
     labs[#labs + 1] = status_names[lab.status] or "?"
@@ -42,7 +45,7 @@ function Held.read(player)
   for i, machine in ipairs(player.surface.find_entities_filtered{type="assembling-machine", force=player.force}) do
     local recipe = machine.get_recipe()
     for j, product in ipairs(recipe and recipe.products or {}) do
-      if is_pack[product.name] then
+      if product.type == "item" then
         local status = status_names[machine.status] or "?"
         local lacks = {}
         if status == "item_ingredient_shortage" then
@@ -54,40 +57,47 @@ function Held.read(player)
             end
           end
         end
-        machines[#machines + 1] = {pack=product.name, status=status, lacks=lacks,
+        local list = is_pack[product.name] and machines or parts
+        list[#list + 1] = {pack=product.name, status=status, lacks=lacks,
           rate=Ratios.makes(machine.name, recipe.name, product.name)}
       end
     end
   end
-  return labs, machines
+  return labs, machines, parts
 end
 
--- Adds one sample worth `seconds` to the leg.
-function Held.sample(state, labs, machines, seconds)
-  state.samples = state.samples + 1
-  state.labs = #labs
-  for i, status in ipairs(labs) do
-    state.lab_samples = state.lab_samples + 1
-    state.lab_status[status] = (state.lab_status[status] or 0) + 1
-  end
-  for name, pack in pairs(state.packs) do pack.machines, pack.rate = 0, 0 end
+local function add(into, machines, seconds)
+  for name, entry in pairs(into) do entry.machines, entry.rate = 0, 0 end
   for i, machine in ipairs(machines) do
-    local pack = state.packs[machine.pack]
-    if not pack then
-      pack = {samples=0, could=0, machines=0, rate=0, status={}, lacks={}, carried={}}
-      state.packs[machine.pack] = pack
+    local entry = into[machine.pack]
+    if not entry then
+      entry = {samples=0, could=0, machines=0, rate=0, status={}, lacks={}, carried={}}
+      into[machine.pack] = entry
     end
-    pack.samples = pack.samples + 1
-    pack.could = pack.could + machine.rate * seconds
-    pack.machines, pack.rate = pack.machines + 1, pack.rate + machine.rate
+    entry.samples = entry.samples + seconds
+    entry.could = entry.could + machine.rate * seconds
+    entry.machines, entry.rate = entry.machines + 1, entry.rate + machine.rate
     if #machine.lacks == 0 then
-      pack.status[machine.status] = (pack.status[machine.status] or 0) + 1
+      entry.status[machine.status] = (entry.status[machine.status] or 0) + seconds
     end
     for j, lack in ipairs(machine.lacks) do
-      pack.lacks[lack.name] = (pack.lacks[lack.name] or 0) + 1
-      if lack.carried then pack.carried[lack.name] = (pack.carried[lack.name] or 0) + 1 end
+      entry.lacks[lack.name] = (entry.lacks[lack.name] or 0) + seconds
+      if lack.carried then entry.carried[lack.name] = (entry.carried[lack.name] or 0) + seconds end
     end
   end
+end
+
+-- Adds one sample worth `seconds` to the leg: the shares are of time, whatever
+-- the pace of sampling.
+function Held.sample(state, labs, machines, seconds, parts)
+  state.samples = state.samples + seconds
+  state.labs = #labs
+  for i, status in ipairs(labs) do
+    state.lab_samples = state.lab_samples + seconds
+    state.lab_status[status] = (state.lab_status[status] or 0) + seconds
+  end
+  add(state.packs, machines, seconds)
+  add(state.parts, parts or {}, seconds)
 end
 
 -- What the researches `names` cost: {packs={pack = count}, lab_seconds=} (a
@@ -120,6 +130,30 @@ local function sorted(counts)
   return names
 end
 
+-- What the machines of one entry were at: "working 40%, lacks iron-plate 59% (bot had it 15% of that)".
+local function doing(entry)
+  local counts = {}
+  for status, n in pairs(entry.status) do counts[status] = n end
+  for ingredient, n in pairs(entry.lacks) do counts["lacks " .. ingredient] = n end
+  local parts = {}
+  for j, what in ipairs(sorted(counts)) do
+    local share = percent(counts[what], entry.samples)
+    local ingredient = what:match("^lacks (.+)$")
+    if share > 0 then
+      parts[#parts + 1] = what .. " " .. share .. "%" .. (ingredient and
+        (" (bot had it " .. percent(entry.carried[ingredient] or 0, entry.lacks[ingredient]) .. "% of that)") or "")
+    end
+  end
+  return table.concat(parts, ", ")
+end
+
+local function sorted_keys(t)
+  local names = {}
+  for name in pairs(t or {}) do names[#names + 1] = name end
+  table.sort(names)
+  return names
+end
+
 -- The report of the leg towards `tech`, as lines starting "held ". `needs`
 -- from Held.needs; `made` {pack = count made during the leg}.
 function Held.lines(state, tech, tick, reached, needs, made)
@@ -147,21 +181,13 @@ function Held.lines(state, tech, tick, reached, needs, made)
     if not pack then
       lines[#lines + 1] = string.format("held   %s: needs %d, no machine makes it (made %d)", name, needs.packs[name], made[name] or 0)
     else
-      local counts = {}
-      for status, n in pairs(pack.status) do counts[status] = n end
-      for ingredient, n in pairs(pack.lacks) do counts["lacks " .. ingredient] = n end
-      local parts = {}
-      for j, what in ipairs(sorted(counts)) do
-        local share = percent(counts[what], pack.samples)
-        local ingredient = what:match("^lacks (.+)$")
-        if share > 0 then
-          parts[#parts + 1] = what .. " " .. share .. "%" .. (ingredient and
-            (" (bot had it " .. percent(pack.carried[ingredient] or 0, pack.lacks[ingredient]) .. "% of that)") or "")
-        end
-      end
       lines[#lines + 1] = string.format("held   %s: needs %d, made %d of %d the machines could (%d now): %s", name,
-        needs.packs[name], made[name] or 0, math.floor(pack.could + 0.5), pack.machines, table.concat(parts, ", "))
+        needs.packs[name], made[name] or 0, math.floor(pack.could + 0.5), pack.machines, doing(pack))
     end
+  end
+  for i, name in ipairs(sorted_keys(state.parts)) do
+    local part = state.parts[name]
+    lines[#lines + 1] = string.format("held   %s (made on the way, %d now): %s", name, part.machines, doing(part))
   end
   return lines
 end

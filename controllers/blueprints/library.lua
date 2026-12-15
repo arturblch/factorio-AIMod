@@ -52,6 +52,31 @@ local function share(data, ore)
   return nil;
 end
 
+-- An entry with `anchor` = n carries on a standing row (a power tail): its last n buildings are the end of that
+-- row, which stands already. They leave `buildings` for `anchors` ({type=, position=, direction=}); their tiles
+-- stay in the geometry, where BuildBlueprintTask:findAtTail wants them to be ours.
+local function anchor(data, n)
+  local first = #data.buildings - n + 1;
+  if(first < 2) then
+    return "nothing but anchors";
+  end
+  data.anchors = {};
+  for i = first, #data.buildings do
+    data.anchors[#data.anchors + 1] = data.buildings[i];
+  end
+  for i = #data.buildings, first, -1 do
+    table.remove(data.buildings, i);
+  end
+  for i, list in ipairs({"inputs", "outputs"}) do
+    local kept = {};
+    for j, entry in ipairs(data[list] or {}) do
+      if(entry.building < first) then kept[#kept + 1] = entry; end
+    end
+    data[list] = data[list] and kept;
+  end
+  return nil;
+end
+
 -- One layout of `entry` made in orientation `orientation`: the blueprint, or nil and why not
 -- (and the checks).
 local function make(entry, layout, orientation)
@@ -59,17 +84,31 @@ local function make(entry, layout, orientation)
     name=entry.name,
     blueprint=LIBRARY.blueprints[layout] or layout,
     resource=entry.resource,
+    far=entry.far,
+    port_of=entry.port_of,
+    fluid_in=entry.fluid_in,
+    fluid_in_at=entry.fluid_in_at,
+    fluid_out=entry.fluid_out,
     product=entry.product,
     partial=entry.partial,
     sends=entry.sends,
     takes=entry.takes,
+    carries=entry.carries,
     fed_by=entry.fed_by,
+    lanes=entry.lanes,
     shared=entry.shared,
+    tail=entry.tail,
+    carried=entry.carried,
+    anchor=entry.anchor,
     turns=orientation.turns,
     mirror=orientation.mirror,
   };
   if(data and entry.shared and #check.errors == 0) then
     local wrong = share(data, entry.shared);
+    if(wrong) then check.errors[#check.errors + 1] = wrong; end
+  end
+  if(data and entry.anchor and #check.errors == 0) then
+    local wrong = anchor(data, entry.anchor);
     if(wrong) then check.errors[#check.errors + 1] = wrong; end
   end
   if(data and #check.errors == 0) then

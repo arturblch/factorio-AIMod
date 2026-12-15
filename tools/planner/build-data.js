@@ -4,11 +4,11 @@
 
     node tools/planner/build-data.js [maps.json] [plan]
 
-  maps.json: the maps of build-maps.js ({seed: {box, ore, water}}, the ore and water around the landing
-  of -Record runs), default tools/planner/speedrun/maps.json (seeds 1, 4, 42, 950356627). plan: a plan of
+  maps.json: the maps of build-maps.js ({seed: {box, ore, water, blocked, game}}, the ground the game's plan
+  was made on and that plan, from -Record runs), default tools/planner/speedrun/maps.json (seeds 1, 4, 42, 950356627). plan: a plan of
   blueprints/orders.lua, default "replay".
   Writes tools/planner/data.js (window.PLANNER_DATA): the maps, the blueprints of blueprints/library.lua
-  as tiles, the plan's stages, with what STAGES.md says of each, and the recipes the assemblers of the
+  as the entities of their strings (blueprints.js makes tiles of them), the plan's stages, with what STAGES.md says of each, and the recipes the assemblers of the
   blueprints make (speedrun/numbers.json) for what they take off a belt.
 */
 'use strict';
@@ -85,104 +85,29 @@ function parseLua(text) {
   }
 }
 
-// ---- blueprints as tiles
-const SIZES = {
-  'burner-mining-drill': [2, 2], 'electric-mining-drill': [3, 3], 'stone-furnace': [2, 2], 'steel-furnace': [2, 2],
-  'electric-furnace': [3, 3], 'assembling-machine-1': [3, 3], 'assembling-machine-2': [3, 3], 'lab': [3, 3],
-  'boiler': [3, 2], 'steam-engine': [3, 5], 'offshore-pump': [1, 1], 'radar': [3, 3], 'splitter': [2, 1],
-};
-const ONE = /inserter|chest|belt|pole|pipe/;
-const MINING_RADIUS = { 'burner-mining-drill': 0.99, 'electric-mining-drill': 2.49 };
-const DIR = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
-const unknown = new Set();
-
-function kind(n) {
-  if (n === 'burner-mining-drill') return 'bdrill';
-  if (n === 'electric-mining-drill') return 'edrill';
-  if (/furnace/.test(n)) return 'furnace';
-  if (/^assembling-machine/.test(n)) return 'asm';
-  if (n === 'lab') return 'lab';
-  if (n === 'boiler') return 'boiler';
-  if (n === 'steam-engine') return 'engine';
-  if (n === 'offshore-pump') return 'pump';
-  if (/underground/.test(n)) return 'ubelt';
-  if (/belt|splitter/.test(n)) return 'belt';
-  if (/inserter/.test(n)) return 'ins';
-  if (/pole/.test(n)) return 'pole';
-  if (/chest/.test(n)) return 'chest';
-  if (/pipe/.test(n)) return 'pipe';
-  return 'other';
-}
-
+// ---- blueprint strings: their entities as they are; blueprints.js makes tiles of them as the mod does
 function decode(str) {
-  return JSON.parse(zlib.inflateSync(Buffer.from(str.trim().slice(1), 'base64')).toString('utf8'));
-}
-
-// The tiles of one blueprint string, the top left one at 0, 0 (as util/blueprint_string.lua has it):
-// buildings {k, n, x, y, w, h, d, mine:[x0,y0,x1,y1]}, water tiles in front of a pump, belt ports.
-function shape(str, spec) {
-  const bp = decode(str).blueprint;
-  const parts = [];
-  for (const e of bp.entities) {
-    const d = e.direction || 0;
-    let [w, h] = SIZES[e.name] || [1, 1];
-    if (!SIZES[e.name] && !ONE.test(e.name)) unknown.add(e.name);
-    if (d === 4 || d === 12) [w, h] = [h, w];
-    const x0 = Math.round(e.position.x - w / 2), y0 = Math.round(e.position.y - h / 2);
-    const p = { k: kind(e.name), n: e.name, x: x0, y: y0, w, h, d };
-    if (e.recipe) p.r = e.recipe;
-    const r = MINING_RADIUS[e.name];
-    if (r) p.mine = [Math.floor(e.position.x - r), Math.floor(e.position.y - r), Math.ceil(e.position.x + r) - 1, Math.ceil(e.position.y + r) - 1];
-    if (e.name === 'offshore-pump') {
-      // the game: its own tile on ground, water in front of it (approximated: the two tiles ahead)
-      const [dx, dy] = DIR[d];
-      p.water = [[x0 + dx, y0 + dy], [x0 + 2 * dx, y0 + 2 * dy]];
-    }
-    parts.push(p);
-  }
-  // shared: the burner buildings last in the string are another blueprint's (RedScienceAtColumn)
-  if (spec.shared) {
-    let k = parts.length;
-    while (k > 0 && /bdrill|furnace/.test(parts[k - 1].k)) parts[--k].shared = true;
-  }
-  let mx = Infinity, my = Infinity;
-  for (const p of parts) {
-    mx = Math.min(mx, p.x); my = Math.min(my, p.y);
-    if (p.mine) { mx = Math.min(mx, p.mine[0]); my = Math.min(my, p.mine[1]); }
-    for (const [x, y] of p.water || []) { mx = Math.min(mx, x); my = Math.min(my, y); }
-  }
-  let W = 0, H = 0;
-  for (const p of parts) {
-    p.x -= mx; p.y -= my;
-    if (p.mine) p.mine = [p.mine[0] - mx, p.mine[1] - my, p.mine[2] - mx, p.mine[3] - my];
-    if (p.water) p.water = p.water.map(([x, y]) => [x - mx, y - my]);
-    W = Math.max(W, p.x + p.w, p.mine ? p.mine[2] + 1 : 0); H = Math.max(H, p.y + p.h, p.mine ? p.mine[3] + 1 : 0);
-    for (const [x, y] of p.water || []) { W = Math.max(W, x + 1); H = Math.max(H, y + 1); }
-  }
-  // belt ports: an end with nothing in front, a head that nothing feeds
-  const at = new Map();
-  for (const p of parts) for (let x = p.x; x < p.x + p.w; x++) for (let y = p.y; y < p.y + p.h; y++) at.set(x + ',' + y, p);
-  const belts = parts.filter(p => p.k === 'belt');
-  const ports = { out: [], in: [] };
-  for (const b of belts) {
-    const [dx, dy] = DIR[b.d];
-    if (!at.has((b.x + dx) + ',' + (b.y + dy))) ports.out.push([b.x, b.y, b.d]);
-    const fed = belts.some(o => o !== b && o.x + DIR[o.d][0] === b.x && o.y + DIR[o.d][1] === b.y);
-    if (!fed) ports.in.push([b.x, b.y, b.d]);
-  }
-  return { label: bp.label || '', w: W, h: H, parts, ports };
+  const bp = JSON.parse(zlib.inflateSync(Buffer.from(str.trim().slice(1), 'base64')).toString('utf8')).blueprint;
+  const entities = [...bp.entities].sort((a, b) => a.entity_number - b.entity_number).map(e => ({
+    name: e.name, x: e.position.x, y: e.position.y, ...(e.direction ? { d: e.direction } : {}),
+    ...(e.recipe ? { recipe: e.recipe } : {}), ...(e.type ? { type: e.type } : {}), ...(e.bar ? { bar: e.bar } : {}),
+  }));
+  return { label: bp.label || '', entities };
 }
 
 const library = parseLua(fs.readFileSync(path.join(ROOT, 'blueprints', 'library.lua'), 'utf8'));
 const blueprints = {};
 for (const entry of Object.values(library.entries).filter(e => typeof e === 'object' && e.name)) {
   const keys = Array.isArray(entry.blueprint) ? entry.blueprint : [entry.blueprint];
-  const variants = keys.map(k => shape(library.blueprints[k] || k, entry));
   const asList = v => v == null ? [] : Array.isArray(v) ? v : [v];
   blueprints[entry.name] = {
     name: entry.name, source: keys.join(', '), resource: entry.resource || null, product: entry.product || null,
-    sends: asList(entry.sends), takes: asList(entry.takes), shared: entry.shared || null, fed_by: entry.fed_by || null,
-    partial: entry.partial ? entry.partial.min_drills || 1 : 0, variants,
+    sends: asList(entry.sends), takes: asList(entry.takes), carries: asList(entry.carries), lanes: entry.lanes || null,
+    shared: entry.shared || null, fed_by: entry.fed_by || null,
+    tail: entry.tail || null, anchor: entry.anchor || null, // a power row's tail (Plan:append)
+    carried: !!entry.carried,  // a row that later ones carry on (Plan:place_line)
+    partial: entry.partial ? entry.partial.min_drills || 1 : 0,
+    layouts: keys.map(k => decode(library.blueprints[k] || k)),
   };
 }
 
@@ -213,18 +138,17 @@ for (const section of Object.values(orders[PLAN])) {
 const missing = new Set();
 for (const s of sections) for (const st of s.stages) for (const n of [...st.build, ...st.fill]) if (!blueprints[n]) missing.add(n);
 if (missing.size) console.warn('not in the library:', [...missing].join(', '));
-if (unknown.size) console.warn('sizes unknown, taken as 1x1:', [...unknown].join(', '));
 
 // ---- the maps (build-maps.js: ore and water as runs along rows, [y, x0, length])
 const maps = JSON.parse(fs.readFileSync(MAPS, 'utf8'));
 for (const m of Object.values(maps)) delete m.counts;
 
-// ---- what the assemblers of the blueprints make: the recipe's time and ingredients, the machine's speed
+// ---- what the assemblers of the blueprints make: the recipe's time, ingredients and results
 const numbers = JSON.parse(fs.readFileSync(path.join(__dirname, 'speedrun', 'numbers.json'), 'utf8'));
 const recipes = {}, speeds = {};
-for (const bp of Object.values(blueprints)) for (const v of bp.variants) for (const p of v.parts) {
-  if (p.r && numbers.recipes[p.r]) recipes[p.r] = { energy: numbers.recipes[p.r].energy, ingredients: numbers.recipes[p.r].ingredients, results: numbers.recipes[p.r].results };
-  if (p.r && numbers.machines[p.n]) speeds[p.n] = numbers.machines[p.n].speed;
+for (const bp of Object.values(blueprints)) for (const layout of bp.layouts) for (const e of layout.entities) {
+  if (e.recipe && numbers.recipes[e.recipe]) recipes[e.recipe] = { energy: numbers.recipes[e.recipe].energy, ingredients: numbers.recipes[e.recipe].ingredients, results: numbers.recipes[e.recipe].results };
+  if (e.recipe && numbers.machines[e.name]) speeds[e.name] = numbers.machines[e.name].speed;
 }
 
 // the replay's buildings at each milestone (blueprints/milestones.lua: `need`)

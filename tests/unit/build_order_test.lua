@@ -35,7 +35,7 @@ T.describe("Build orders", function()
     T.eq(first[1], "BurnerToFurnace")
     T.eq(#more - #first, 9, "the assemblers, the red science machines and the steam row")
     T.same(MilestoneGoalTask.queue("replay", "rocket-silo"), all)
-    T.eq(all[#all], "ScienceStation")
+    T.eq(all[#all], "Pumpjack")
   end)
 
   T.it("lists the stages up to the milestone, each with its blueprints", function()

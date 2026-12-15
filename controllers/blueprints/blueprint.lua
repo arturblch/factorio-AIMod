@@ -1,4 +1,5 @@
 require 'util'
+require 'util/ratios'
 require 'controllers/tasks/fuel_building_task'
 require 'controllers/tasks/wait_for_output_task'
 require 'controllers/tasks/gatherResourcesTask'
@@ -270,6 +271,97 @@ function Blueprint:productionRate(product)
     return math.max((mined[product] or 0) - burnt, 0);
   end
   return 0;
+end
+
+-- Crafts per second of each assembling machine at full work, by building index: its own capacity, and no
+-- more than the other machines of the blueprint take of what it makes (a gear machine works only as fast as the
+-- red science machine takes its gears).
+function Blueprint:crafting()
+  local cap, recipes = {}, {};
+  for i, building in ipairs(self.buildings) do
+    if(building.recipe and prototypes.entity[building.type].type == "assembling-machine") then
+      cap[i], recipes[i] = Ratios.crafts(building.type, building.recipe), prototypes.recipe[building.recipe];
+    end
+  end
+  local done = {};
+  local function effective(i, seen)
+    if(done[i]) then return done[i]; end
+    if(seen[i]) then return cap[i]; end -- (a ring of machines: its capacity)
+    seen[i] = true;
+    local crafts = cap[i];
+    for _, product in pairs(recipes[i].products) do
+      if(product.type == "item") then
+        local taken, consumed = 0, false;
+        for j, recipe in pairs(recipes) do
+          if(j ~= i) then
+            for _, ingredient in pairs(recipe.ingredients) do
+              if(ingredient.name == product.name) then
+                consumed = true;
+                taken = taken + effective(j, seen) * ingredient.amount;
+              end
+            end
+          end
+        end
+        if(consumed) then crafts = math.min(crafts, taken / (product.amount or 1)); end
+      end
+    end
+    seen[i] = nil;
+    done[i] = crafts;
+    return crafts;
+  end
+  local result = {};
+  for i in pairs(cap) do result[i] = effective(i, {}); end
+  return result;
+end
+
+-- The smelting recipe a furnace runs on the plate `item` alone (steel from
+-- iron), or nil: an ore's takers are not counted, the library pairs drills and
+-- furnaces.
+local function smelting_of(item)
+  local made = prototypes.recipe[item];
+  if(not (made and made.has_category("smelting"))) then return nil; end
+  for name, recipe in pairs(prototypes.recipe) do
+    if(recipe.has_category("smelting") and #recipe.ingredients == 1 and recipe.ingredients[1].name == item) then
+      return name;
+    end
+  end
+  return nil;
+end
+
+-- Items of `item` per second a port of this blueprint moves at full work, or nil when it is not known:
+--  - "in": what its assembling machines take of it, and its furnaces of a plate (nil if none);
+--  - "out": what the blueprint makes of it when it takes none of it (a furnace block's plates); a blueprint
+--    that passes the item on has no rate of its own (what the takers before it leave).
+function Blueprint:portRate(kind, item)
+  if(kind == "in") then
+    local crafts, total, found = self:crafting(), 0, false;
+    local smelting = smelting_of(item);
+    for _, building in ipairs(self.buildings) do -- (furnaces: steel from iron plates, plates from ore)
+      if(smelting and prototypes.entity[building.type].type == "furnace") then
+        total, found = total + Ratios.uses(building.type, smelting, item), true;
+      end
+    end
+    for i, n in pairs(crafts) do
+      local rate = Ratios.uses(self.buildings[i].type, self.buildings[i].recipe, item);
+      if(rate > 0) then
+        total, found = total + n / Ratios.crafts(self.buildings[i].type, self.buildings[i].recipe) * rate, true;
+      end
+    end
+    return found and total or nil;
+  end
+  for _, port in ipairs(self.ports or {}) do
+    if(port.kind == "in" and port.item == item) then return nil; end
+  end
+  -- furnaces smelting it (the plate's recipe is named for the plate)
+  local smelted, recipe = 0, prototypes.recipe[item];
+  for _, building in ipairs(self.buildings) do
+    if(recipe and prototypes.entity[building.type].type == "furnace" and recipe.has_category("smelting")) then
+      smelted = smelted + Ratios.makes(building.type, item, item);
+    end
+  end
+  if(smelted > 0) then return smelted; end
+  local rate = self:productionRate(item);
+  return rate > 0 and rate or nil;
 end
 
 local function burnt_out(entity)

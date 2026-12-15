@@ -108,6 +108,21 @@ T.describe("ConnectPowerTask and the wire_poles rule", function()
     T.truthy(near.valid)
   end)
 
+  T.it("passes over two networks given up on, and takes the next nearest", function()
+    local a = pole(0.5, 0.5); local b = pole(20.5, 0.5); local c = pole(-30.5, 0.5)
+    local p, q = a.electric_network_id, b.electric_network_id
+    storage.power_failed = { ["net" .. math.min(p, q) .. ":" .. math.max(p, q)] = true }
+    local function nearest()
+      local first, second = ConnectPowerTask.pair(Lab.surface(), "player")
+      local ids = { first.unit_number, second.unit_number }
+      table.sort(ids)
+      return ids
+    end
+    T.same(nearest(), { a.unit_number, c.unit_number })
+    storage.power_failed[a.unit_number .. ":" .. c.unit_number] = true
+    T.same(nearest(), { b.unit_number, c.unit_number })
+  end)
+
   T.it("lays poles between them, and gives up on a pair it can't join", function()
     local player = Fakes.player{ surface = Lab.surface() }
     pole(0.5, 0.5); pole(30.5, 0.5)
@@ -119,7 +134,18 @@ T.describe("ConnectPowerTask and the wire_poles rule", function()
     -- the same pair still apart after the poles were "laid": given up on
     task:tick{ player = player, machine = GoalMachine:new() }
     T.truthy(task.failed)
-    T.eq(ConnectPowerTask.pair(Lab.surface(), "player"), nil, "not tried again")
+    T.eq(ConnectPowerTask.pair(Lab.surface(), "player"), nil, "not at once")
+    -- later it is tried again, TRIES times in all
+    local key, entry = next(storage.power_failed)
+    T.eq(entry.tries, 1)
+    entry.again = game.tick
+    T.truthy(ConnectPowerTask.pair(Lab.surface(), "player"), "tried again")
+    storage.power_failed[key] = { tries = ConnectPowerTask.TRIES - 1, again = game.tick }
+    local again = ConnectPowerTask:new{}
+    again.last = key
+    again:tick{ player = player, machine = GoalMachine:new() }
+    T.eq(storage.power_failed[key], true, "given up for good")
+    storage.power_failed = nil
   end)
 
   T.it("is asked by the rule, which hands the task out", function()
@@ -130,11 +156,15 @@ T.describe("ConnectPowerTask and the wire_poles rule", function()
     T.eq(Rules.get("wire_poles"), WirePoles)
   end)
 
-  T.it("sees a new network the tick its pole stands, whatever the tick", function()
+  T.it("keeps its answer until told of a change or RECHECK ticks have passed", function()
     local player = Fakes.player{ surface = Lab.surface() }
     pole(0.5, 0.5)
     T.falsy(WirePoles.when(player), "one network")
     pole(30.5, 0.5)
-    T.truthy(WirePoles.when(player), "a second one, seen at once: the number of poles changed")
+    T.falsy(WirePoles.when(player), "the answer is kept: no search of the surface every tick")
+    WirePoles.changed()
+    T.truthy(WirePoles.when(player), "told of it: seen the same tick")
+    storage.wire_poles_check[player.index] = { tick = game.tick - WirePoles.RECHECK, apart = false }
+    T.truthy(WirePoles.when(player), "looked again after RECHECK ticks")
   end)
 end)

@@ -18,6 +18,11 @@ local function entity(name)
   return assert(prototypes.entity[name], "no entity " .. name);
 end
 
+-- Items a second a boiler (or any burner) of `name` burns at full work.
+function Ratios.burns(name, fuel)
+  return entity(name).get_max_energy_usage() * 60 / prototypes.item[fuel].fuel_value;
+end
+
 local function recipe(name)
   return assert(prototypes.recipe[name], "no recipe " .. name);
 end
@@ -44,6 +49,8 @@ end
 local function crafts(machine_name, recipe_name)
   return entity(machine_name).get_crafting_speed() / recipe(recipe_name).energy;
 end
+
+Ratios.crafts = crafts;
 
 -- Items of `item` per second one machine makes with a recipe.
 function Ratios.makes(machine_name, recipe_name, item)

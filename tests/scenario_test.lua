@@ -158,6 +158,18 @@ local function report_held(player, t, tech, tick, reached)
     made[pack] = made_at[pack] - (t.held.made_at[pack] or 0)
   end
   for _, line in ipairs(Held.lines(t.held, tech, tick, reached, needs, made)) do log("[test] " .. line) end
+  -- belt heads no line reaches at the end of the leg: a block built for a line that never came
+  local _, heads = ConnectBelts.open(player)
+  local counts, names = {}, {}
+  for _, head in ipairs(heads) do
+    local key = head.name .. " " .. head.item
+    if not counts[key] then names[#names + 1] = key end
+    counts[key] = (counts[key] or 0) + 1
+  end
+  table.sort(names)
+  for i, key in ipairs(names) do names[i] = key .. " x" .. counts[key] end
+  if #names > 0 then log("[test] held   belt heads with no line: " .. table.concat(names, ", ")) end
+  for _, row in ipairs(ConnectBelts.budget(player)) do log("[test] held   plates " .. ConnectBelts.budget_line(row)) end
   t.held = Held.new(tick, made_at)
 end
 
@@ -218,6 +230,9 @@ local Recorder = require('tests/recorder')
 
 local first_tick_after_load = true -- plain local: resets on every load
 local mod_on_tick = script.get_event_handler(defines.events.on_tick)
+-- ticks between the samples of the held report: reading every lab and machine costs ~10 ms late in a run (a
+-- prime, so that it does not fall in step with a recipe)
+local HELD_EVERY = 307
 
 -- The player's character can die (biters, mostly) and respawn without its
 -- inventory; the bot then carries on, so this would go unnoticed otherwise.
@@ -344,6 +359,9 @@ script.on_event(defines.events.on_tick, function(event)
 
   if first_tick_after_load then
     first_tick_after_load = false
+    -- (a run from a save takes `after:` anew: it was not there when the save's scenario started)
+    local after = tonumber((script.test_arg or ""):match("after:(%d+)"))
+    if after then t.after = after * 3600 end
     log("[test] running at t=" .. event.tick .. ", player " .. player.name ..
       " controller=" .. player.controller_type .. ", machine.tick is " .. type(machine.tick) ..
       ", stack=[" .. describe_stack(machine) .. "]")
@@ -369,9 +387,9 @@ script.on_event(defines.events.on_tick, function(event)
 
   if t.completed then return end
   if player.character then
-    if event.tick % 60 == 0 then
-      local labs, machines = Held.read(player)
-      Held.sample(t.held, labs, machines, 1)
+    if event.tick % HELD_EVERY == 0 then
+      local labs, machines, parts = Held.read(player)
+      Held.sample(t.held, labs, machines, HELD_EVERY / 60, parts)
     end
     watch_milestones(player, t, event.tick)
   end

@@ -20,6 +20,7 @@ require 'controllers/rules/empty_coal'
 require 'controllers/rules/rebuild_depleted'
 require 'controllers/rules/wire_poles'
 require 'controllers/rules/connect_belts'
+require 'controllers/rules/connect_pipes'
 require 'controllers/rules/research'
 require 'controllers/rules/research_after_blueprint'
 require 'controllers/rules/build_next'
@@ -36,6 +37,7 @@ require 'controllers/rules/hand_smelt'
 require 'controllers/rules/take_automated'
 require 'controllers/rules/precraft'
 require 'controllers/rules/preempt'
+require 'controllers/rules/queue_research'
 require 'controllers/rules/craft_wait'
 require 'controllers/rules/jam_timeout'
 
@@ -43,7 +45,7 @@ Rules = {};
 
 Rules.LIST = {
   -- upkeep, first each time the order is on top
-  Refuel, RefuelLittleByHand, StashSurplus, EmptyCoal, RebuildDepleted, WirePoles, ConnectBelts,
+  Refuel, RefuelLittleByHand, StashSurplus, EmptyCoal, RebuildDepleted, WirePoles, ConnectBelts, ConnectPipes,
   -- the step of the order, once no upkeep is due
   Research, ResearchAfterBlueprint, BuildNext, ResearchTopup, FeedAssemblers,
   -- building a blueprint
@@ -53,6 +55,8 @@ Rules.LIST = {
   -- the stack: upkeep that can't wait, upkeep while the crafting is waited
   -- for, a step that is stuck
   Preempt, CraftWait, JamTimeout,
+  -- the labs, whatever the bot does
+  QueueResearch,
 };
 
 local by_name = {};

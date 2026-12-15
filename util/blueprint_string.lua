@@ -18,7 +18,9 @@
      belts in front of it; a belt hands nothing to a building by itself;
    - an inserter takes from its pickup position (a belt, a furnace's
      result, a chest) and puts into its drop position; a burner inserter
-     carrying fuel fuels itself from it;
+     carrying fuel fuels itself from it. From a belt onto a belt it carries a
+     line on (a furnace block's coal off its through belt into the ore belt's
+     feeder): that feeder's head takes no line of its own;
    - a furnace smelts what it gets (fuel goes to its fuel slot);
    - an assembling machine makes its recipe (the blueprint's `recipe`) and
      an inserter can take the products; a lab takes the science packs it
@@ -32,7 +34,10 @@
      And the ingredients of an assembling machine that no inserter brings
      (slot "input"): the bot carries them; those an inserter brings only
      from the belt a line feeds (`takes`) have `line = true`: the bot
-     carries them while no line does (FeedAssemblers). And a chest that nothing fills
+     carries them while no line does (FeedAssemblers). A burner whose fuel
+     only a line brings has `line = true` and `via`, the belt its inserter
+     takes from: the bot fuels it while that belt has no coal (Refuel); a
+     burner inserter on the line needs nothing. And a chest that nothing fills
      but an inserter takes from (slot "chest"): the bot keeps it filled,
      and what it holds goes on from there like any other item. It holds
      what the assembling machines its inserters feed take and no building
@@ -106,6 +111,17 @@ local function mined_item(resource)
   local prototype = prototypes.entity[resource];
   for i, product in pairs(prototype and prototype.mineable_properties.products or {}) do
     if(product.type == "item") then
+      return product.name;
+    end
+  end
+  return nil;
+end
+
+-- The fluid mining `resource` gives (crude oil): its drill, a pumpjack, drops it nowhere.
+local function mined_fluid(resource)
+  local prototype = prototypes.entity[resource];
+  for i, product in pairs(prototype and prototype.mineable_properties.products or {}) do
+    if(product.type == "fluid") then
       return product.name;
     end
   end
@@ -229,14 +245,26 @@ end
      of that belt, an end that carries it)
    - takes: string; (optional) the item a line laid to the head of its belt
      brings (data.port_in: a head nothing of the blueprint puts anything on).
+   - carries: items; (optional) what a head brings with no line to lay (a
+     tail's belt goes on from the row it carries on): not a port
    - fed_by: string; (optional) the name of the one blueprint whose end its
-     head is joined to (a furnace line by its drills), kept as data.fed_by
+     head is joined to (a furnace line by its drills), kept as data.fed_by;
+     its coal comes from any end
      A blueprint may do both, with one item (a belt past an assembling
      machine and on) or two (a furnace block: ore in, plates out).
      Either may be a list of items, a belt each (a red science unit takes
      iron plates and copper plates): `ports` lists them all, {index=, item=,
      kind="in"|"out"}; a head goes to the item an inserter from its belt puts
      into a building that uses it. port_in and port_out are the first.
+   - tail: string; (optional) the name of the blueprint that carries on a standing row of this one without its
+     pump, built instead where a row has room (a power row), kept as data.tail
+   - carried: boolean; (optional) later rows carry this power row on, so the plan places it for the whole
+     line (Plan:place_line), kept as data.carried
+   - anchor: n; (optional) the last n buildings are those of the row it carries on (a tail: no pump of its own);
+     BlueprintLibrary takes them out of `buildings` into `anchors`
+   - lanes: {item = "left"|"right"}; (optional) the item rides that lane of its belt alone (a port's `lane`,
+     half the belt's rate); without it the belt carries the item on both. A port's `carrier` is "belt"; a pipe
+     port (fluids) is to be added the same way: the planner and ConnectBelts act on belt ports only.
    - shared: string; (optional) an ore: the blueprint's furnaces are those of
      another blueprint, whose drills drop that ore into them (red science at
      the furnaces of a burner iron column); they count as getting it and fuel
@@ -273,7 +301,8 @@ function BlueprintString.parse(spec)
   end
   local power = spec.resource == "water";
   local ore = spec.resource and not power and mined_item(spec.resource);
-  if(spec.resource and not power and not ore) then
+  local fluid = spec.resource and not power and not ore and mined_fluid(spec.resource);
+  if(spec.resource and not power and not ore and not fluid) then
     return nil, "nothing to mine in " .. tostring(spec.resource);
   end
 
@@ -453,11 +482,11 @@ function BlueprintString.parse(spec)
   for i, part in ipairs(parts) do
     if(part.kind == "mining-drill" and power) then
       errors[#errors + 1] = label(i) .. ": a power blueprint mines nothing";
-    elseif(part.kind == "mining-drill" and not ore) then
+    elseif(part.kind == "mining-drill" and not ore and not fluid) then
       errors[#errors + 1] = label(i) .. ": a drill, but the blueprint names no resource to mine";
     elseif(part.kind == "assembling-machine" and not recipe_items(part.recipe)) then
       errors[#errors + 1] = label(i) .. " has no recipe to make";
-    elseif(part.kind == "mining-drill") then
+    elseif(part.kind == "mining-drill" and not fluid) then
       local j = at(offset(part, part.prototype.vector_to_place_result));
       part.drops_into = j;
       if(not j or j == i) then
@@ -554,7 +583,9 @@ function BlueprintString.parse(spec)
   -- whether building j uses `item`
   local function consumes(j, item)
     local part = parts[j];
-    if(part.kind == "assembling-machine") then
+    if(item == FUEL and part.prototype.burner_prototype) then
+      return true;
+    elseif(part.kind == "assembling-machine") then
       return (select(2, recipe_items(part.recipe)) or {})[item] ~= nil;
     elseif(part.kind == "furnace") then
       return smelted(part.prototype, item) ~= nil;
@@ -566,10 +597,15 @@ function BlueprintString.parse(spec)
   -- whether an inserter takes from the belts on from head h into a building using `item`
   local function line_wants(h, item)
     local seen, todo = {[h] = true}, {h};
+    local function go(j)
+      if(not seen[j]) then seen[j] = true; todo[#todo + 1] = j; end
+    end
     while(#todo > 0) do
       local i = table.remove(todo);
-      for k, j in ipairs(parts[i].next or {}) do
-        if(not seen[j]) then seen[j] = true; todo[#todo + 1] = j; end
+      for k, j in ipairs(parts[i].next or {}) do go(j); end
+      -- (and on to a belt an inserter moves it to)
+      for k, other in ipairs(parts) do
+        if(other.kind == "inserter" and other.from == i and other.to and parts[other.to].next) then go(other.to); end
       end
     end
     for j, other in ipairs(parts) do
@@ -584,17 +620,43 @@ function BlueprintString.parse(spec)
   -- their plates on) whose belt an inserter takes from into a building using it
   local ports = {};
   local taken_at = {};
-  for n, item in ipairs(items_of(spec.takes)) do
+  -- belts an inserter fills off another belt of ours: no line of their own comes to their head
+  local tapped = {};
+  for i, other in ipairs(parts) do
+    if(other.kind == "inserter" and other.from and parts[other.from].next and other.to and parts[other.to].next) then
+      tapped[other.to] = true;
+    end
+  end
+  -- a head for `item` and its lane (a head takes two items when each has a lane of its own), taken for it
+  local function head_for(item)
     local head;
+    local lane = (spec.lanes or {})[item];
     for k, i in ipairs(heads) do
-      if(not head and not carries[i] and not taken_at[i] and line_wants(i, item)) then head = i; end
+      local used = taken_at[i];
+      if(not head and not carries[i] and not tapped[i] and (not used or (lane and not used.laneless and not used[lane])) and
+          line_wants(i, item)) then
+        head = i;
+      end
     end
     if(head) then
-      taken_at[head] = item;
-      ports[#ports + 1] = {index=head, item=item, kind="in"};
+      taken_at[head] = taken_at[head] or {};
+      if(lane) then taken_at[head][lane] = true; else taken_at[head].laneless = true; end
     else
       errors[#errors + 1] = "no head of a belt to take " .. item .. " at";
     end
+    return head, lane;
+  end
+  for n, item in ipairs(items_of(spec.takes)) do
+    local head, lane = head_for(item);
+    if(head) then
+      ports[#ports + 1] = {index=head, item=item, kind="in", carrier="belt", lane=lane};
+    end
+  end
+  -- what a head brings with no line to lay (`carries`: a tail's belt goes on from the row it carries on)
+  local carried = {};
+  for n, item in ipairs(items_of(spec.carries)) do
+    local head = head_for(item);
+    if(head) then carried[#carried + 1] = {index=head, item=item}; end
   end
   -- what an assembling machine gets only by those lines: the bot carries it
   -- while no line brings it (an input with `line = true`)
@@ -605,23 +667,35 @@ function BlueprintString.parse(spec)
       for item in pairs(receives[i] or {}) do own[i][item] = true; end
     end
   end
-  if(#ports > 0) then
-    for k, port in ipairs(ports) do
-      carries[port.index] = {[port.item] = true};
+  local own_fuel = {}; -- building index -> true when the blueprint's own parts bring it fuel
+  for i, part in ipairs(parts) do own_fuel[i] = (receives[i] or {})[FUEL]; end
+  if(#ports > 0 or #carried > 0) then
+    for k, list in ipairs({ports, carried}) do
+      for j, port in ipairs(list) do
+        carries[port.index] = carries[port.index] or {};
+        carries[port.index][port.item] = true;
+      end
     end
     follow();
   end
   -- the ports it sends from: an end carrying the item (a furnace block's plate
   -- belt, not its ore belt's end)
+  -- (one end may send two items when each rides a lane of its own: `lanes`, the two lanes of one belt)
   local sent_from = {};
   for n, item in ipairs(items_of(spec.sends)) do
     local tail;
+    local lane = (spec.lanes or {})[item];
     for k, i in ipairs(ends) do
-      if(not tail and not sent_from[i] and (carries[i] or {})[item]) then tail = i; end
+      local used = sent_from[i];
+      if(not tail and (carries[i] or {})[item] and
+          (not used or (lane and not used.laneless and not used[lane]))) then
+        tail = i;
+      end
     end
     if(tail) then
-      sent_from[tail] = true;
-      ports[#ports + 1] = {index=tail, item=item, kind="out"};
+      sent_from[tail] = sent_from[tail] or {};
+      if(lane) then sent_from[tail][lane] = true; else sent_from[tail].laneless = true; end
+      ports[#ports + 1] = {index=tail, item=item, kind="out", carrier="belt", lane=lane};
     else
       errors[#errors + 1] = "no open end of a belt to send " .. item .. " from";
     end
@@ -695,6 +769,15 @@ function BlueprintString.parse(spec)
     end
   end
 
+  -- the belt an inserter takes building i's fuel off, or nil
+  local function fuel_belt(i)
+    for j, other in ipairs(parts) do
+      if(other.kind == "inserter" and other.to == i and other.from and (carries[other.from] or {})[FUEL]) then
+        return other.from;
+      end
+    end
+    return nil;
+  end
   local inputs = {};
   local burns = {}; -- the burners fed fuel by the blueprint, for a fuel chest
   for i, part in ipairs(parts) do
@@ -711,7 +794,13 @@ function BlueprintString.parse(spec)
       inputs[#inputs + 1] = {building=i, type=stocked[i], slot="chest", ongoing=true};
     end
     if(part.prototype.burner_prototype) then
-      if(not fed[i]) then
+      if(fed[i] and not own_fuel[i]) then
+        -- fuel a line brings: the bot fuels the building while its inserter has none to take off the belt; a
+        -- burner inserter takes its own off the belt, from empty too
+        if(part.kind ~= "inserter") then
+          inputs[#inputs + 1] = {building=i, type=FUEL, slot="fuel", ongoing=true, line=true, via=fuel_belt(i)};
+        end
+      elseif(not fed[i]) then
         inputs[#inputs + 1] = {building=i, type=FUEL, slot="fuel", ongoing=true};
       elseif(part.kind == "inserter" and next(fuel_chests)) then
         -- a burner inserter fuels itself from the fuel it carries, once it
@@ -768,7 +857,7 @@ function BlueprintString.parse(spec)
   if(power or powered) then
     -- water in, power out: a pump, something that makes power; and in
     -- either kind, poles reaching every generator and consumer
-    if(power and not kinds["offshore-pump"]) then
+    if(power and not kinds["offshore-pump"] and not spec.anchor) then
       errors[#errors + 1] = "a power blueprint needs an offshore pump";
     end
     if(power and not kinds["generator"]) then
@@ -791,7 +880,7 @@ function BlueprintString.parse(spec)
     end
   end
   -- a lab with no machine making its packs is fed them by hand (the bot carries them)
-  if(not power and not spec.sends and #outputs == 0 and #pack_list == 0 and not kinds["lab"]) then
+  if(not power and not fluid and not spec.port_of and not spec.fluid_out and not spec.sends and #outputs == 0 and #pack_list == 0 and not kinds["lab"]) then
     errors[#errors + 1] = "nothing ends where the bot can take it (a furnace's result, a chest) or in a lab";
   end
   if(spec.product) then
@@ -803,8 +892,10 @@ function BlueprintString.parse(spec)
       return nil, "it makes no " .. spec.product, {errors=errors, warnings=warnings, flows=flows};
     end
   end
-  return {name=spec.name, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs,
-          partial=spec.partial,
+  return {name=spec.name, far=spec.far, port_of=spec.port_of, fluid_in=spec.fluid_in,
+    fluid_in_at=spec.fluid_in_at,
+    fluid_out=spec.fluid_out, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs,
+          partial=spec.partial, tail=spec.tail, carried=spec.carried,
           sends=spec.sends, takes=spec.takes, fed_by=spec.fed_by, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,
           power=power or nil, powered=powered or nil, packs=#pack_list > 0 and pack_list or nil,
           turns=orientation.turns, mirror=orientation.mirror,

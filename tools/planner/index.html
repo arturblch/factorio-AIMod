@@ -74,9 +74,10 @@ dialog .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
   <h1>Планировщик базы по этапам</h1>
   <label title="Карта: руда и вода у высадки из записи прогона мода (-Record)">карта: <select id="seed"></select></label>
   <span class="src" id="src"></span>
-  <label title="Куда идут ленты всех чертежей: база растёт от залежей в эту сторону. «Лучшее для карты» расставляет всё в каждом из четырёх направлений и оставляет лучшее (то же делает «Расставить всё», пока ничего не стоит). Смена снимает все чертежи и расставляет их заново">линии: <select id="orient"><option value="auto">лучшее для карты</option><option value="S">на юг</option><option value="W">на запад</option><option value="N">на север</option><option value="E">на восток</option></select> <span id="orientNote" class="src"></span></label>
+  <label title="Куда идут ленты всех чертежей: база растёт от залежей в эту сторону. Мод по умолчанию строит на юг (как -Orient). «Лучшее для карты» расставляет всё в каждом из четырёх направлений и оставляет лучшее. Смена снимает все чертежи и расставляет их заново">линии: <select id="orient"><option value="auto">лучшее для карты</option><option value="S">на юг</option><option value="W">на запад</option><option value="N">на север</option><option value="E">на восток</option></select> <span id="orientNote" class="src"></span></label>
   <label title="Зеркало: каждый чертёж отражён слева направо (линия идёт туда же, но печи, буры и ленты по другую сторону); как -Mirror мода. Чертёж с горелым буром не отражается (его выход не симметричен). «Лучшее» пробует с зеркалом и без при расстановке. Смена снимает все чертежи и расставляет их заново">зеркало: <select id="mirror"><option value="no">нет</option><option value="yes">да</option><option value="auto">лучшее для карты</option></select></label>
-  <button id="autoAll" type="button" title="Каждый не поставленный чертёж на место, найденное выбранным способом">Расставить всё</button>
+  <label title="Как расставлены перерабатывающие чертежи. «Как в моде» — план игры. Прототипы (layered.js), в моде их нет. «Слоистая» — печи, сборщики и наука встают рядами по тому, что берут, под своими поставщиками; буры и энергия там же. «Магистрали» — всё, что берёт плиты и детали, встаёт прямо на конец питающей ленты. Только для линий на юг. Смена расставляет всё заново">раскладка: <select id="layout"><option value="mod">как в моде</option><option value="coal">уголь бойлеров со стороны высадки (прототип)</option><option value="layered">слоистая (прототип)</option><option value="trunk">магистрали (прототип)</option></select></label>
+  <button id="autoAll" type="button" title="Весь порядок стройки расставляется заново так, как это делает мод в игре на этой карте">Расставить всё</button>
   <button id="clearStage" type="button">Снять этап</button>
   <button id="clearAll" type="button">Очистить всё</button>
   <button id="export" type="button">Экспорт / импорт</button>
@@ -112,7 +113,7 @@ dialog .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 <script>
 // The scripts are loaded with a fresh query each time: the static server sends Last-Modified only, and a
 // browser then keeps showing the planner as it was (2026-12-06: a screenshot of the old layout).
-for (const f of ['data.js', 'chip.js', 'planner.js']) document.write('<script src="' + f + '?t=' + Date.now() + '"><\/script>');
+for (const f of ['data.js', 'blueprints.js', 'chip.js', 'layered.js', 'planner.js']) document.write('<script src="' + f + '?t=' + Date.now() + '"><\/script>');
 </script>
 </body>
 </html>

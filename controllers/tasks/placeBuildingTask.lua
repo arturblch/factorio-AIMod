@@ -2,6 +2,7 @@ require 'task'
 require 'util'
 require 'util/inventories'
 require 'util/logger'
+require 'util/blueprint_string'
 require 'controllers/tasks/moveToPointTask'
 
 --[[
@@ -16,6 +17,8 @@ require 'controllers/tasks/moveToPointTask'
    - outside: {x0=, y0=, x1=, y1=}; (Optional) build from outside this area,
                       left or right of it: the drills of a column close cells
                       between them, and the character in one stays there
+   - replaces: {x=, y=}; (Optional) a tile's centre: a transport belt of ours
+                      there is mined to make room (a splitter put into a line)
 ]]--
 PlaceBuildingTask = Task:new()
 local log = Logger.makeLogger("PlaceBuildingTask");
@@ -107,10 +110,34 @@ function PlaceBuildingTask.standSpot(surface, position, box, attempt)
   return spots[(attempt - 1) % #spots + 1];
 end
 
+-- The collision box of `prototype` as it stands turned to `direction` (a boiler facing east is 2 x 3, not 3 x 2:
+-- unturned, the character was taken to be off the spot it stood on, and the building never went in).
+function PlaceBuildingTask.box(prototype, direction)
+  local box = prototype.collision_box;
+  local a = BlueprintString.rotate(box.left_top, direction);
+  local b = BlueprintString.rotate(box.right_bottom, direction);
+  return {left_top={x=math.min(a.x, b.x), y=math.min(a.y, b.y)}, right_bottom={x=math.max(a.x, b.x), y=math.max(a.y, b.y)}};
+end
+
+-- Mines the belt at self.replaces, once nothing else of the spot is in the way (else the belt stays and the
+-- placing finds it blocked). False when the belt could not be taken up.
+function PlaceBuildingTask:makeWay(player, box)
+  local at = self.replaces;
+  local old = player.surface.find_entities_filtered{name="transport-belt", force=player.force,
+    area={{at.x - 0.1, at.y - 0.1}, {at.x + 0.1, at.y + 0.1}}}[1];
+  if(not old) then return true; end
+  for i, entity in pairs(player.surface.find_entities_filtered{area={
+      {self.position.x + box.left_top.x, self.position.y + box.left_top.y},
+      {self.position.x + box.right_bottom.x, self.position.y + box.right_bottom.y}}}) do
+    if(entity ~= old and entity.type ~= "resource" and entity.type ~= "character") then return true; end
+  end
+  return player.mine_entity(old, true) == true;
+end
+
 function PlaceBuildingTask:tick (args)
   local player = args.player;
   local prototype = prototypes.entity[self.type];
-  local box = prototype.collision_box;
+  local box = PlaceBuildingTask.box(prototype, self.direction);
   local p = player.position;
   -- the character's own body blocks placement, so it must not stand on the spot
   local margin = 0.5;
@@ -162,6 +189,15 @@ function PlaceBuildingTask:tick (args)
         break; -- no room even so: the spot stays blocked
       end
     end
+    if(self.replaces and not self:makeWay(player, box)) then
+      if(not self.made_room) then
+        self.made_room = true;
+        args.machine:pushSingle(MakeRoomTask:new{item="transport-belt"});
+      else
+        self.failed = true;
+      end
+      return;
+    end
     if(player.surface.can_place_entity{name=self.type, position=self.position, direction=self.direction, force=player.force}) then
       local inventories = Inventories.get_all_inventories(player);
       for i, inv in ipairs(inventories) do
@@ -185,6 +221,7 @@ function PlaceBuildingTask:tick (args)
             end
             inv.remove({name=self.type, count=1});
             self.placed = entity;
+            if(entity.type == "electric-pole") then WirePoles.changed(); end
             if(self.building ~= nil) then
               self.building.entity = entity;
             end

@@ -29,6 +29,15 @@ function Orientation.key(o)
   return n.turns .. (n.mirror and "m" or "");
 end
 
+-- Every orientation, `turns` quarters (not mirrored) first.
+function Orientation.all(turns)
+  local list = {};
+  for k, mirror in ipairs({false, true}) do
+    for t = 0, 3 do list[#list + 1] = {turns=((turns or 0) + t) % 4, mirror=mirror}; end
+  end
+  return list;
+end
+
 -- The point {x=, y=} (or {x, y}) of a layout, in the orientation `o`.
 function Orientation.point(p, o)
   local n = Orientation.normal(o);

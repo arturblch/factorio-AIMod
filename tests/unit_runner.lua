@@ -13,6 +13,7 @@ require 'tests/lib/fixtures'
 
 require 'tests/unit/goal_machine_test'
 require 'tests/unit/recipes_test'
+require 'tests/unit/pipes_test'
 require 'tests/unit/gather_craft_test'
 require 'tests/unit/resource_manager_test'
 require 'tests/unit/blueprint_library_test'
@@ -51,6 +52,9 @@ require 'tests/unit/floorplan_test'
 require 'tests/unit/smelter_pair_test'
 require 'tests/unit/replace_burners_test'
 require 'tests/unit/held_test'
+require 'tests/unit/red_line_test'
+require 'tests/unit/coal_line_test'
+require 'tests/unit/coal_bus_test'
 
 -- shared state every test starts without
 T.global_before[#T.global_before + 1] = function()

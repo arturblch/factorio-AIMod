@@ -139,6 +139,7 @@ function AIMod.tick_bot(player, machine)
     CraftWait.tick(player, machine);
     Pickup.tick(player);
     Precraft.tick(player, machine);
+    QueueResearch.tick(player, machine);
     machine:tick{ player=player }
   end
 end

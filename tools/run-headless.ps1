@@ -65,7 +65,11 @@ param(
   # comma separated rules (controllers/rules.lua) to leave out of the run
   [string]$Off,
   # record the run as tests/recorder.lua has it, to record-<seed>.jsonl in the work folder
-  [switch]$Record
+  [switch]$Record,
+  # carry on from a saved scenario run (.zip) instead of playing from the start, for -Minutes of game time.
+  # Scenario, seed, plan and the rules left out are those of the save: the switches for them do nothing.
+  [string]$Save,
+  [int]$Minutes = 10
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
@@ -172,7 +176,8 @@ if ($Unit) {
 }
 
 $runs = New-Object System.Collections.Generic.List[object]
-foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
+$runList = if ($Save) { @("save") } else { @($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() }) }
+foreach ($s in $runList) {
   $runLog = Join-Path $WorkDir "run-$s.log"
   if (Test-Path $botLogPath) { [System.IO.File]::Delete($botLogPath) } # see the 8.3 note above
   if ([System.IO.File]::Exists($recordPath)) { [System.IO.File]::Delete($recordPath) }
@@ -191,6 +196,12 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   if ($Record) { $flags += "record" }
   if ($Off) { $flags += "off:" + (($Off -split ',' | ForEach-Object { $_.Trim() }) -join '+') }
   $all += @("--test-arg", ($flags -join ","))
+  if ($Save) {
+    $all = @("--config", "`"$cfg`"", "--mod-directory", "`"$mods`"",
+      "--test-save", "`"$((Resolve-Path -LiteralPath $Save).Path)`"", "--test-ticks", "$($Minutes * 3600)")
+    # play on past the milestone of the save's scenario, which would otherwise end the run
+    if ($After) { $all += @("--test-arg", "after:$After") }
+  }
   $p = Start-Process -FilePath $Factorio -ArgumentList $all -NoNewWindow -Wait -PassThru -RedirectStandardOutput $runLog
   if ($Record -and [System.IO.File]::Exists($recordPath)) { [System.IO.File]::Copy($recordPath, (Join-Path $WorkDir "record-$s.jsonl"), $true) }
   $lines = @(Get-Content $runLog -Encoding UTF8)
@@ -199,6 +210,12 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   $completed = $test | Where-Object { $_ -match '^COMPLETED' } | Select-Object -First 1
   # the milestones at the end of the run
   $milestones = $test | Where-Object { $_ -match '^milestones: ' } | Select-Object -Last 1
+  # a run from a save is cut off after its minutes: no end of the scenario, the last snapshot tells where it got
+  if ($Save -and -not $completed -and $p.ExitCode -eq 0 -and $errors.Count -eq 0) {
+    $completed = "ran $Minutes minutes from $(Split-Path -Leaf $Save)"
+    $milestones = $test | Where-Object { $_ -match '^\s*milestones: ' } | Select-Object -Last 1
+    if ($milestones) { $milestones = $milestones.Trim() }
+  }
   # what held each milestone (tests/held.lua)
   $held = @($test | Where-Object { $_ -match '^held ' } | ForEach-Object { "  $_" })
   # the line that ended a failed run

@@ -112,13 +112,18 @@ function StageTask:extend(player)
       return;
     end
   end
+  -- (a power row that found no place once is looked for again by the next stage: water was searched from
+  -- where the character stood then, and without the row the stage builds nothing, 2026-12-11)
+  if(not self.round and storage.fill_full and storage.fill_full[player.index]) then
+    storage.fill_full[player.index][StageTask.POWER_ROW] = nil;
+  end
+  self.round = self.round or 0;
   for i, name in ipairs(self.fill) do
     if(full(player, name)) then
       self.filled = true;
       return;
     end
   end
-  self.round = self.round or 0;
   if(self.round % #self.fill == 0 and StageTask.short_of_power(player, self.fill)) then
     if(full(player, StageTask.POWER_ROW)) then
       self.filled = true;
@@ -138,11 +143,12 @@ function StageTask:extend(player)
   self.round = self.round + 1;
 end
 
--- The first placed blueprint of ours the stage takes down, or nil.
+-- The first placed blueprint of ours the stage takes down, or nil; one that
+-- can't be walked to is passed by (RebuildBlueprintTask.left_alone).
 function StageTask:to_remove(player)
   for i, name in ipairs(self.remove or {}) do
     for j, blueprint in ipairs(Rule.blueprints(player)) do
-      if(blueprint.name == name) then
+      if(blueprint.name == name and not RebuildBlueprintTask.left_alone(blueprint)) then
         return blueprint;
       end
     end
@@ -175,6 +181,7 @@ function StageTask:achieved (args)
   if(not (self.checked or self.background or self.yielded)) then
     self.checked = true;
     self:check(args.player);
+    Floorplan.release_unbuilt(args.player, self.key);
   end
   return true;
 end
@@ -228,6 +235,9 @@ function StageTask:check(player)
   log("Stage " .. (self.id or "own") .. " through at " .. minutes(game.tick) .. " min" ..
     (self.expected_end and (", expected " .. minutes(self.expected_end)) or "") .. ": " .. self:describe(player) ..
     (#lacking > 0 and (" - short: " .. table.concat(lacking, ", ")) or ""), #lacking > 0 and "WARN" or "INFO");
+  for _, row in ipairs(ConnectBelts.budget(player)) do
+    if(row.want > math.min(row.make, row.carry) + 1e-9) then log("Belt supply short: " .. ConnectBelts.budget_line(row), "WARN"); end
+  end
   if(#lacking > 0 and not storage.ore_depleted) then
     storage.ore_depleted = game.tick - RebuildDepleted.levels.settle;
   end

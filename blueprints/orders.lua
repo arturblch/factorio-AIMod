@@ -68,6 +68,10 @@ return {
       {build = {"MiniMallGears", "MiniMallBelts"}, needs = {stages = {"R23"}}},
       {id = "R25", build = {"GearAssembler", "GearAssembler", "GearAssembler"}},
       {id = "R27", build = {"CopperDrills", "CopperFurnacesMerged"}, needs = {researched = {"electric-mining-drill"}}},   -- up to 9 drills of 8, furnaces 12 (R28 with it)
+      -- the mod's own: red science on two belts, iron and copper plates from the furnace lines, the packs into a lab
+      -- of each unit. Copper no longer goes to the red machines by hand (the leg's loss: the machines of
+      -- RedScienceAtColumn stood without copper 61-78 % of the time while the bot carried it)
+      {build = {"RedScienceLine", "RedScienceLine", "RedScienceLine"}, needs = {stages = {"R27"}}},
       {id = "R32", build = {"SteamPowerRow4"}},                                    -- boilers and engines 4 (R33 with it)
       {id = "R34", build = {"IronDrillPair", "IronFurnaceLine"}, needs = {researched = {"electric-mining-drill", "logistics"}}},   -- up to 18 drills of 15, furnaces 24 (R35 with it)
       {id = "R36", build = {"GearAssembler", "GearAssembler", "GearAssembler", "GearAssembler"}},
@@ -81,15 +85,43 @@ return {
       {id = "R44", fill = {"IronDrillPair", "IronFurnaceLine"}, fill_max = 2, needs = {researched = {"electric-mining-drill", "logistics"}}},
       {id = "R46", build = {"GearAssembler", "GearAssembler"}},
       -- the replay takes its 24 burner coal drills down here (24:48) and puts 38 electric ones on their ground:
-      -- up to three columns of 9, which with those of R39 is about what the base burns
-      {id = "R48", remove = {"CoalRing4"}, build = {"CoalColumn", "CoalColumn", "CoalColumn"}, optional = true,
+      -- up to three columns of 9, which with those of R39 is about what the base burns. The first sends its coal on
+      -- a belt to the boilers (a line feeds 16; boilers fed by hand were more than half of the bot's refuel stops),
+      -- the second to the furnace blocks, each passing on what it doesn't burn:
+      -- here, since before it the burners hold the near coal and a column for the boilers went 430 belt tiles off
+      {id = "R48", remove = {"CoalRing4"}, build = {"CoalBeltColumn", "CoalBeltColumn", "CoalColumn"}, optional = true,
         needs = {researched = {"electric-mining-drill"}}},
       -- the 8 burner copper drills go first, as in the replay (27:05), then as many electric ones as fit (44 there)
       {id = "R49", remove = {"CopperColumn4"}, fill = {"CopperDrillPair", "CopperFurnaceLine"}, fill_max = 2,
         needs = {researched = {"electric-mining-drill", "logistics"}}},
     }},
     {milestone = "oil-gathering", stages = {
-      {build = {"SteamPower", "GreenScience", "ScienceStation"}},                 -- the mod's own; the second steam plant carries the electric mine
+      -- the mod's own: inserters and belts for the green science machines, which the leg to oil lacked (the green machines
+      -- stood without inserters 43 % of the time while the bot had none to carry)
+      {build = {"PreGreenScience"}, needs = {stages = {"R27"}}},
+      -- the mod's own: stations on belts, each a red and a green machine and four labs on their pack belt, in place of
+      -- GreenScience and ScienceStation (the second steam plant carries the electric mine). Five stations and a second
+      -- PreGreenScience for the last two: oil 133.3 against 139.0 min with three (minute-60 save of seed 4,
+      -- 2026-12-10, one run each)
+      {build = {"SteamPower", "SteamPowerRow4", "PackStation", "PackStation", "PackStation", "PreGreenScience",
+        "PackStation", "PackStation"}},
+      -- steel off the iron plate belt (the replay builds these first on the way to oil, R51): last here, since
+      -- nothing takes steel before the pumpjacks and the plates are short for the green science
+      {id = "R51", build = {"SteelFurnaces"}, needs = {researched = {"steel-processing"}}},
+      -- the first crude oil, whose mining researches oil processing: one pumpjack on the nearest well, powered by a
+      -- line of poles (R85 of the route, of 16 there). It waits for the milestone's own research
+      -- and the tank its crude is piped into, mostly underground (rule connect_pipes)
+      {id = "R85", build = {"Pumpjack", "OilPort"}, needs = {researched = {"oil-gathering"}}},
+      -- 3 refineries of the route's column of 10 on the crude of the port (as many as a few pumpjacks feed; user,
+      -- 2026-12-11), then its 4 plastic plants on the petroleum,
+      -- with a coal column of their own for the belt they take
+      {id = "R87", build = {"Refinery"}, needs = {researched = {"oil-processing"}}},
+      {id = "R76", research = {"plastics"}, needs = {researched = {"oil-processing"}}},
+      {id = "R90", build = {"CoalBeltColumn", "SteamPowerRow4", "PlasticPlant"}, needs = {researched = {"plastics"}}},
+      -- the rest of R85's 16 pumpjacks, after the plastic they feed: those the map has no well for are left out
+      -- (seed 4: one well near, then 5 in a field 275 tiles from the port, which feeds the column)
+      {id = "R85-more", build = {"Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack", "Pumpjack"},
+        optional = true, needs = {researched = {"plastics"}}},
     }},
   },
 };

@@ -12,7 +12,13 @@ local log = Logger.makeLogger("Floorplan");
      sender's end)}}; a slot is "<stage key>#<n>" or, a fill pair's,
      "<stage key>#f<pair>.<n>" (StageTask:slot_of);
    - nets: {{o=, t= (slots), item=, w=, from=, till=, tiles={{x, y, dir 0..3,
-     kind "b"|"i"|"o"}} or nil (no way)}};
+     kind "b"|"i"|"o"}} or nil (no way), and on the coal bus: tap={x=, y=, d=
+     (the bus's tile and way), sx=, sy= (the splitter's other half), on= (the
+     id of the net split)}, whose tiles start past the splitter, or join={x=,
+     y=, d= (into the bus), on=}, o's end coming into the bus's side (t: only
+     what the net is counted to); failed= once the game gives a tap or a join
+     up (connect_belts)}};
+   - row_y: the height of the furnace row;
    - fills: {[stage key] = pairs placed}, stage_index: {[stage key] = i};
    - reserved: {[tile key] = {{id=, from=, till=}}}: the ground of every cell
      and planned belt, kept from anything else that stands at the same time
@@ -48,7 +54,7 @@ local function plan_of(player, fp)
   local stages = MilestoneGoalTask.stages(fp and fp.order or storage.floorplan_order or AIMod.DEFAULT_ORDER);
   return Floorplan.new{map=map, stages=stages, library=BlueprintLibrary.get, variants=BlueprintLibrary.variants,
     seed=surface.map_gen_settings.seed, replace=Rules.on(player, "replace_burners"),
-    turns=(storage.orientation or {}).turns, landing={0, 0}}, stages;
+    turns=(storage.orientation or {}).turns, landing={0, 0}, row_y=fp and fp.row_y}, stages;
 end
 
 -- Holds the tiles of `keys` for id (a cell's buildings, the tiles ahead of
@@ -73,7 +79,9 @@ Floorplan.net_id = net_id;
 
 local function store_cell(fp, c)
   fp.cells[c.id] = {x=c.at.x, y=c.at.y, after=c.at.after, name=c.name, from=c.from, till=finite(c.till),
-    over=c.over and true or nil}; -- (burner drills go for it)
+    over=c.over and true or nil, -- (burner drills go for it)
+    tail=c.tail and true or nil, -- (its blueprint's tail, carrying on a row)
+    orient=c.orient}; -- (turned otherwise than the base: a power row)
   reserve(fp, c.id, c.bld_keys or {}, c.from, finite(c.till));
   reserve(fp, c.id, c.prt_keys or {}, c.from, finite(c.till), true);
 end
@@ -83,10 +91,12 @@ local function store_net(fp, n)
     tiles = {};
     for i, t in ipairs(n.path.tiles) do tiles[i] = {t[1], t[2], t[3], t[4]}; end
   end
-  local stored = {o=n.o.id, t=n.t.id, item=n.item, w=n.w, from=n.from, till=finite(n.till), tiles=tiles};
+  local stored = {o=n.o.id, t=n.t.id, item=n.item, w=n.w, from=n.from, till=finite(n.till), tiles=tiles,
+    tap=n.tap, join=n.join};
   fp.nets[#fp.nets + 1] = stored;
   local keys = {};
   for i, t in ipairs(tiles or {}) do keys[i] = key(t[1], t[2]); end
+  if(n.tap) then keys[#keys + 1] = key(n.tap.sx, n.tap.sy); end
   reserve(fp, net_id(stored), keys, n.from, finite(n.till));
 end
 
@@ -122,7 +132,7 @@ function Floorplan.compute(player, order)
   if(Router.stats) then _G.log("[Floorplan] routes " .. serpent.line(Router.stats)); Router.stats = nil; end
   for name, acc in pairs(timers) do _G.log{"", "[Floorplan] ", name, " ", acc}; end
   profiler.stop();
-  local fp = {order=order, cells={}, nets={}, fills=P.fills, stage_index={}, reserved={}, stats=stats};
+  local fp = {order=order, cells={}, nets={}, fills=P.fills, stage_index={}, reserved={}, stats=stats, row_y=P.row_y};
   -- (the ore the bot keeps away from while the stages up to `upto` run)
   if(P.far_upto > 0) then
     fp.far = {rects=P:far_rects(), upto=P.far_upto};
@@ -134,6 +144,9 @@ function Floorplan.compute(player, order)
   local left = {};
   for i, c in ipairs(P.cells) do
     if(c.at) then store_cell(fp, c); else left[#left + 1] = c.id .. " " .. c.name; end
+    if(c.at and (c.tail or c.bp.power)) then
+      log("  " .. c.id .. " " .. c.bp.name .. " at " .. c.at.x .. ", " .. c.at.y, "INFO");
+    end
     if(c.over) then
       local old = {};
       for j, o in ipairs(c.over) do old[j] = o.id .. " " .. o.name; end
@@ -143,7 +156,8 @@ function Floorplan.compute(player, order)
   if(#left > 0) then log("  not placed (the bot's search when built): " .. table.concat(left, ", "), "INFO"); end
   for i, n in ipairs(P.nets) do
     store_net(fp, n);
-    log("  belt " .. net_id(fp.nets[#fp.nets]) .. ": " .. (n.path and (#n.path.tiles .. " tiles, " .. n.path.ug .. " underground") or "no way"), "INFO");
+    log("  belt " .. net_id(fp.nets[#fp.nets]) .. ": " .. (n.path and (#n.path.tiles .. " tiles, " .. n.path.ug .. " underground") or "no way") ..
+      (n.tap and (", split off at " .. n.tap.x .. ", " .. n.tap.y) or n.join and (", into the side at " .. n.join.x .. ", " .. n.join.y) or ""), "INFO");
   end
   storage.floorplan = storage.floorplan or {};
   storage.floorplan[player.index] = fp;
@@ -205,7 +219,7 @@ function Floorplan.why(player, task, position)
     if(task:onPortTile(player, {x=x + 0.5, y=y + 0.5})) then return "the tile beside a line's end"; end
     local area = {{x + 0.1, y + 0.1}, {x + 0.9, y + 0.9}};
     for i, e in pairs(surface.find_entities_filtered{area=area, force=player.force}) do
-      if(e.type ~= "character") then return "ours: " .. e.name; end
+      if(e.type ~= "character" and not (task.reusing and task.reusing[e.unit_number])) then return "ours: " .. e.name; end
     end
     if(surface.count_entities_filtered{area=area, type="cliff", limit=1} > 0) then return "a cliff"; end
     local ore = surface.find_entities_filtered{area=area, type="resource", limit=1}[1];
@@ -260,6 +274,19 @@ function Floorplan.avoid(player, except)
   end
 end
 
+-- The ground held for the power tails not built yet (cells with `tail`), as a function of (x, y), or nil.
+function Floorplan.tails(player)
+  local fp = Floorplan.get(player);
+  if(not fp) then return nil; end
+  return function(x, y)
+    for i, r in ipairs(fp.reserved[key(floor(x), floor(y))] or {}) do
+      local cell = fp.cells[r.id];
+      if(cell and cell.tail) then return true; end
+    end
+    return false;
+  end
+end
+
 -- The index of the stage running now (the first not through), for what is not in the plan.
 -- Whether (x, y) lies on far ore the bot keeps away from at this stage: building there and mining there
 -- (see Floorplan.C.FAR_*). Nothing is closed without a plan or once the stages up to FAR_UNTIL are past.
@@ -292,9 +319,26 @@ function Floorplan.release(player, slot)
   unreserve(fp, slot);
   local kept = {};
   for i, n in ipairs(fp.nets) do
-    if(n.o == slot or n.t == slot) then unreserve(fp, net_id(n)); else kept[#kept + 1] = n; end
+    -- (a column joining the bus stands without the block its belt is counted to)
+    if(n.o == slot or (n.t == slot and not n.join)) then unreserve(fp, net_id(n)); else kept[#kept + 1] = n; end
   end
   fp.nets = kept;
+end
+
+-- Lets go of the slots of stage `key` that stand unbuilt now it is through (a fill that found no place, a blueprint
+-- given up on): their lines will not come, and what they were to feed is free for another end.
+function Floorplan.release_unbuilt(player, key)
+  local fp = Floorplan.get(player);
+  if(not (fp and key)) then return; end
+  local prefix, gone = key .. "#", {};
+  for slot, cell in pairs(fp.cells) do
+    if(slot:sub(1, #prefix) == prefix and not cell.built) then gone[#gone + 1] = slot; end
+  end
+  table.sort(gone);
+  for i, slot in ipairs(gone) do
+    log("Stage " .. key .. " is through without " .. slot .. " " .. fp.cells[slot].name .. ": released from the plan", "INFO");
+    Floorplan.release(player, slot);
+  end
 end
 
 -- The planned net from slot o's end to slot t's head of `item`, or nil.
@@ -309,7 +353,9 @@ end
 function Floorplan.net_at(player, slot, item, kind)
   local fp = Floorplan.get(player);
   for i, n in ipairs(fp and fp.nets or {}) do
-    if(n.item == item and ((kind == "out" and n.o == slot) or (kind == "in" and n.t == slot))) then return n; end
+    -- (a tap is not its column's own line, nor a join the head's)
+    if(n.item == item and not n.failed and
+        ((kind == "out" and n.o == slot and not n.tap) or (kind == "in" and n.t == slot and not n.join))) then return n; end
   end
   return nil;
 end
@@ -359,9 +405,13 @@ function Floorplan.spot(player, task)
   local fp = Floorplan.get(player);
   local cell = fp and task.slot and fp.cells[task.slot];
   if(not cell or cell.name ~= task.blueprint.name) then return nil; end
+  if(cell.orient and not cell.tail) then task.blueprint = BlueprintLibrary.get(cell.name, cell.orient); end
   -- (against a column's burner buildings: BuildBlueprintTask:findAtColumn finds
   -- the spot, the ground the plan holds beside the column being its own)
   if(task.blueprint.shared) then return nil; end
+  -- (planned to carry on a row: BuildBlueprintTask:findAtTail looks there first; it found no row to carry on,
+  -- so the whole row goes elsewhere)
+  if(cell.tail) then return Floorplan.replan(player, task); end
   local burners = cell.over and Rules.on(player, "replace_burners") and task:burners(player) or nil;
   local position = fits(player, task, cell.x, cell.y, cell.after, burners);
   if(position) then return position; end
@@ -386,7 +436,11 @@ function Floorplan.replan(player, task)
   if(not s) then Floorplan.release(player, slot); return nil; end
   for id, stored in pairs(fp.cells) do
     local c = P.cell[id];
-    if(c and id ~= slot) then c.at, c.till = {x=stored.x, y=stored.y, after=stored.after}, stored.till or INF; end
+    if(c and id ~= slot) then
+      c.at, c.till = {x=stored.x, y=stored.y, after=stored.after}, stored.till or INF;
+      if(stored.orient) then P:turn(c, stored.orient); end
+      if(stored.tail) then P:to_tail(c, stored.orient); end
+    end
   end
   for i, c in ipairs(P.cells) do
     if(c.at) then P:put(c); end
@@ -396,8 +450,11 @@ function Floorplan.replan(player, task)
     local o, t = P.cell[stored.o], P.cell[stored.t];
     if(o and t) then
       local n = P:net(o, t, stored.item, stored.w);
-      if(stored.o == slot or stored.t == slot) then
+      n.tap, n.join = stored.tap, stored.join;
+      if(stored.o == slot or (stored.t == slot and not stored.join)) then
         mine[#mine + 1] = n;
+        -- (the splitter's other half stays free of the cell placed anew)
+        if(n.tap) then SiteMap.add(P.map.use, key(n.tap.sx, n.tap.sy), {from=n.from, till=n.till}); end
       elseif(stored.tiles) then
         local ug_at = {};
         for j, tile in ipairs(stored.tiles) do if(tile[4] ~= "b") then ug_at[key(tile[1], tile[2])] = true; end end
@@ -412,6 +469,7 @@ function Floorplan.replan(player, task)
     local found = (s.kind == "burner" and P:place_burner(s)) or P:autoplace(s);
     cands = found and {{x=s.at.x, y=s.at.y}} or {};
     s.at = nil;
+    if(found and s.orient) then task.blueprint = s.bp; end
   else
     cands = P:candidates(s, mine);
   end

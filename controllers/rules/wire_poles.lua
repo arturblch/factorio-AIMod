@@ -9,8 +9,11 @@ require 'controllers/rules/rule'
   between the steps of the order, so not before a blueprint is built).
   Applies while two networks of ours stand apart. The search over all our poles
   is not for every tick: its answer is kept (storage.wire_poles_check) and
-  worked out again once the number of our poles changes or RECHECK ticks
-  have passed, so a blueprint's poles are seen the tick it stands.
+  worked out again once the bot has put up or taken down buildings of its own
+  (WirePoles.changed, so a blueprint's poles are seen the tick it stands) or
+  RECHECK ticks have passed (anything else that happens to a pole). Not by
+  counting the poles every tick: a search of the whole surface goes through
+  all its chunks, about 5 ms with 3000 of them (seed 4, end of the logistic stage).
 ]]
 WirePoles = Rule:new{name="wire_poles", kind="upkeep",
   does="lays poles between the nearest two networks of ours that stand apart"};
@@ -20,14 +23,18 @@ WirePoles.RECHECK = 30;
 function WirePoles.when(player)
   local surface = player.surface;
   if(not surface) then return false; end
-  local poles = surface.count_entities_filtered{force=player.force, type="electric-pole"};
   storage.wire_poles_check = storage.wire_poles_check or {};
   local check = storage.wire_poles_check[player.index];
-  if(not check or check.poles ~= poles or game.tick - check.tick >= WirePoles.RECHECK) then
-    check = {tick=game.tick, poles=poles, apart=ConnectPowerTask.pair(surface, player.force) ~= nil};
+  if(not check or game.tick - check.tick >= WirePoles.RECHECK) then
+    check = {tick=game.tick, apart=ConnectPowerTask.pair(surface, player.force) ~= nil};
     storage.wire_poles_check[player.index] = check;
   end
   return check.apart;
+end
+
+-- A pole of ours was put up or taken down: look again at the next asking.
+function WirePoles.changed()
+  storage.wire_poles_check = nil;
 end
 
 function WirePoles:run(context)

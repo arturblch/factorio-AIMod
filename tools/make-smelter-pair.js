@@ -7,7 +7,8 @@
   - blueprints/src/drill-pair-merged.json: two of drill-column-belt side by side, their belts joined by a
     splitter into one end (needs logistics researched);
   - blueprints/src/furnace-line24.json: furnace-block-merged twice as long, 24 stone furnaces: what that
-    end's one lane (7.5 ore/s: the head side-loads) keeps busy.
+    end's one lane (7.5 ore/s: the head side-loads) keeps busy;
+  - the coal row of both furnace blocks (blueprints/src/furnace-block-merged.json is made by hand otherwise).
   Prints their blueprint strings for blueprints/library.lua.
 */
 'use strict';
@@ -47,7 +48,36 @@ function drills() {
   entity(list, 'transport-belt', 4.5, 15.5, SOUTH);
   entity(list, 'splitter', 4, 16.5, SOUTH);
   entity(list, 'transport-belt', 3.5, 17.5, SOUTH);
+  // nothing laid under the splitter's other side, or half the ore would go onto it
+  entity(list, 'small-electric-pole', 4.5, 17.5);
   write('drill-pair-merged', 'Two electric drill columns joined by a splitter into one ore belt', 'electric-mining-drill', list);
+}
+
+// ---- coal for the furnaces, on the free tiles of the head's row (the block no taller for it): in from the west
+// and off north to the next block; an inserter takes it off that belt into the west feeder, whose lane of the
+// ore belt the furnaces' inserters take it from (0.83 a second: 24 furnaces burn 0.54). The end is listed first:
+// `sends` coal takes the first end carrying it. The head is listed
+// last, after the ore's: a head takes the first item it can, and the coal head's belt reaches the ore inserters.
+const COAL_END = ['transport-belt', -2.5, 2.5, NORTH];
+const COAL_IN = [['inserter', -1.5, 2.5, WEST], ['transport-belt', -0.5, 2.5, EAST],
+  ['transport-belt', -3.5, 2.5, EAST]];
+
+function withCoal(entities) {
+  const [, x, y] = COAL_END;
+  if (entities.some(e => e.position.x === x && e.position.y === y)) return entities;
+  const list = [];
+  entity(list, ...COAL_END);
+  for (const e of entities) entity(list, e.name, e.position.x, e.position.y, e.direction);
+  for (const part of COAL_IN) entity(list, ...part);
+  return list;
+}
+
+function block() {
+  const file = path.join(SRC, 'furnace-block-merged.json');
+  const object = JSON.parse(fs.readFileSync(file, 'utf8'));
+  object.blueprint.entities = withCoal(object.blueprint.entities);
+  fs.writeFileSync(file, JSON.stringify(object, null, 1) + '\n');
+  console.log('furnace-block-merged\n' + encode(object) + '\n');
 }
 
 // ---- the furnaces: furnace-block-merged with 12 furnaces a side
@@ -60,7 +90,8 @@ function furnaces() {
   entity(list, 'transport-belt', 2.5, 2.5, WEST);
   entity(list, 'transport-belt', 0.5, 2.5, EAST);
   entity(list, 'transport-belt', 1.5, 2.5, SOUTH);
-  for (let y = top; y <= last; y++) entity(list, 'transport-belt', 1.5, y, SOUTH);
+  // (the last turned into the inserter beside it: a line laid past an open end would get what it carries)
+  for (let y = top; y <= last; y++) entity(list, 'transport-belt', 1.5, y, y < last ? SOUTH : EAST);
   for (let i = 0; i < ROWS; i++) {
     const row = top + 2 * i;
     entity(list, 'stone-furnace', 4, row + 0.5);
@@ -77,8 +108,10 @@ function furnaces() {
   for (let y = top; y <= round; y++) entity(list, 'transport-belt', 6.5, y, SOUTH);
   for (let y = top; y < round; y++) entity(list, 'transport-belt', -3.5, y, SOUTH);
   for (let x = -3.5; x <= 5.5; x++) entity(list, 'transport-belt', x, round, EAST);
-  write('furnace-line24', '24 stone furnaces either side of an ore belt, all plates on one belt', 'stone-furnace', list);
+  write('furnace-line24', '24 stone furnaces either side of an ore belt, all plates on one belt', 'stone-furnace',
+    withCoal(list));
 }
 
 drills();
 furnaces();
+block();

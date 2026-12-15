@@ -3,6 +3,7 @@
 
 # results of local runs
 .claude/runs/
+.claude/saves/
 
 # the planner's data, from a local run record (node tools/planner/build-data.js)
 tools/planner/data.js

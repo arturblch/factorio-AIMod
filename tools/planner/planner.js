@@ -1,9 +1,9 @@
 /*
   The base planner: the ground of one seed, the stages of a plan of blueprints/orders.lua, and where
-  each blueprint of each stage stands. Checks a spot as BuildBlueprintTask:canBuildAtPosition does
-  (land, the ore a drill mines and no other, nothing of ours under it, a blueprint that mines nothing
-  off ore, water in front of a pump), with every placement standing from its stage until a later
-  stage's `remove` takes it down. Data: data.js, from build-data.js.
+  each blueprint of each stage stands. The blueprints are made of their strings as the mod makes them
+  (blueprints.js), the base is planned as the mod plans it (chip.js): "place all" is the game's plan of
+  that map (check-maps.js holds the two together). This file draws it, lets a blueprint be moved by hand
+  and counts what the layout gives. Data: data.js, from build-data.js.
 */
 'use strict';
 const D = window.PLANNER_DATA;
@@ -33,6 +33,10 @@ const inBox = (x, y) => x >= BX0 && x <= BX1 && y >= BY0 && y <= BY1;
 const idx = (x, y) => (y - BY0) * GW + (x - BX0);
 for (const [y, x, l] of MAP.water) for (let k = 0; k < l; k++) water[idx(x + k, y)] = 1;
 ORES.forEach((n, i) => { for (const [x, y] of ORE_TILES[n]) ore[idx(x, y)] = i + 1; });
+const BLOCKED_TILES = tilesOf(MAP.blocked || []);   // (cliffs and what stands at the start)
+const rock = new Uint8Array(GW * GH);
+for (const [x, y] of BLOCKED_TILES) rock[idx(x, y)] = 1;
+const WATER_TILES = tilesOf(MAP.water);
 const oreAt = (x, y) => inBox(x, y) ? ORES[ore[idx(x, y)] - 1] || null : null;
 const waterAt = (x, y) => !inBox(x, y) || water[idx(x, y)] === 1;
 
@@ -41,7 +45,8 @@ const waterAt = (x, y) => !inBox(x, y) || water[idx(x, y)] === 1;
 const STAGES = [];
 for (const s of D.sections) for (const st of s.stages) { st.milestone = s.milestone; st.index = STAGES.length; STAGES.push(st); }
 const STAGE = Object.fromEntries(STAGES.map(s => [s.id, s]));
-const KEY = `aimod-planner:${SEED}:${D.plan}`;
+// ("mod": a layout saved by the placing before the mod's own plan was ported is not shown as if it were it)
+const KEY = `aimod-planner:mod:${SEED}:${D.plan}`;
 let plan = load() || { fills: {}, at: {} };   // fills: stage -> pairs; at: slot id -> {x, y, v}
 
 plan.patches = plan.patches || {};             // patch key -> {stages: [stage id]}: which stages mine it
@@ -50,7 +55,7 @@ plan.patches = plan.patches || {};             // patch key -> {stages: [stage i
 // Ore tiles of one kind within 2 tiles of each other make a patch. Its size is told in electric drills,
 // as speedrunners name patches ("iron 87"): drills in columns either side of a belt, every 7 tiles across
 // and 3 down (IronDrills), the best offset; `fit` counts a drill whose centre is on the patch, `strict`
-// one whose whole 5x5 area is this ore (what the bot builds: canBuildAtPosition).
+// one whose whole 5x5 area is this ore (what the mod's plan counts; the bot puts a drill up with any of it).
 const patchOf = new Int32Array(GW * GH).fill(-1);
 const PATCHES = [];
 (function findPatches() {
@@ -143,66 +148,69 @@ function rebuildSlots() {
 }
 rebuildSlots();
 
-const bpOf = s => D.blueprints[s.name];
+const LIB = Blueprints.library(D.blueprints, D.recipes);
+// (a power row planned to carry on another is its blueprint's tail: chip.js, append)
+const nameOf = s => plan.at[s.id] && plan.at[s.id].tail || ghost && ghost.s === s && ghost.tail ? D.blueprints[s.name].tail : s.name;
+const bpOf = s => D.blueprints[nameOf(s)];
 let ghost = null;                   // {s, x, y, v} following the mouse
 const vOf = s => ghost && ghost.s === s ? ghost.v || 0 : (plan.at[s.id] && plan.at[s.id].v) || 0;
-const shapeOf = s => oriented(bpOf(s), vOf(s), s);
+// (a power row turned otherwise than the base: plan.at.o = {turns, mirror}, chip.js placeLine)
+const orientOf = s => ghost && ghost.s === s ? ghost.o : plan.at[s.id] && plan.at[s.id].o;
 
 // ---------------------------------------------------------------- orientation of the base
 // Speedrunners pick one orientation for the whole run (research.md, section 8, rule 1). Every belt
 // blueprint of the library runs south; with another orientation every blueprint is turned the same
-// way (its buildings, the areas its drills mine, the water in front of a pump, its belt ends), so the
-// lines run that way. `plan.orient`: the way the lines run, S (the library's), W, N or E; `plan.orientAuto`
-// (the default of a new plan): the best of the four for the map, picked when everything is placed.
+// way, so the lines run that way (util/orientation.lua). `plan.orient`: the way the lines run, S (the
+// library's), W, N or E; `plan.orientAuto` (the default of a new plan): the best of the four for the map,
+// picked when everything is placed.
 const ORIENTS = ['S', 'W', 'N', 'E'];                 // clockwise quarter turns from the library's
 const ORIENT_RU = { S: 'на юг', W: 'на запад', N: 'на север', E: 'на восток' };
 const turnsNow = () => Math.max(0, ORIENTS.indexOf(plan.orient || 'S'));
+const baseOrient = () => ({ turns: turnsNow(), mirror: !!plan.mirror });
 // The way the lines run (v) and the axis across them (u), so that across = x when they run south.
 const lineV = () => [[0, 1], [-1, 0], [0, -1], [1, 0]][turnsNow()];
-const along = (x, y) => { const [vx, vy] = lineV(); return x * vx + y * vy; };
-const across = (x, y) => { const [vx, vy] = lineV(); return x * vy - y * vx; };
-// A shape turned clockwise by a quarter: tile x, y of a w x h shape goes to h-1-y, x.
-function turn1(sh) {
-  const H = sh.h, pt = ([x, y]) => [H - 1 - y, x];
-  const parts = sh.parts.map(p => {
-    const q = { ...p, x: H - p.y - p.h, y: p.x, w: p.h, h: p.w };
-    if (p.d != null) q.d = (p.d + 4) % 16;
-    if (p.mine) q.mine = [H - 1 - p.mine[3], p.mine[0], H - 1 - p.mine[1], p.mine[2]];
-    if (p.water) q.water = p.water.map(pt);
-    return q;
-  });
-  const port = ([x, y, d]) => [H - 1 - y, x, (d + 4) % 16];
-  return { ...sh, w: sh.h, h: sh.w, parts, ports: { in: sh.ports.in.map(port), out: sh.ports.out.map(port) } };
+// The blueprint of slot `s` as the mod has it: in its orientation, in its layout.
+function modBp(s) {
+  const list = LIB.variants(nameOf(s), orientOf(s) || baseOrient());
+  return list[Math.min(vOf(s), list.length - 1)];
 }
-// A shape flipped left-right (util/orientation.lua: x -> -x, a direction d -> 16 - d, before the turns).
-function mirror1(sh) {
-  const W = sh.w, md = d => (16 - d) % 16, pt = ([x, y]) => [W - 1 - x, y];
-  const parts = sh.parts.map(p => {
-    const q = { ...p, x: W - p.x - p.w };
-    if (p.d != null) q.d = md(p.d);
-    if (p.mine) q.mine = [W - 1 - p.mine[2], p.mine[1], W - 1 - p.mine[0], p.mine[3]];
-    if (p.water) q.water = p.water.map(pt);
-    return q;
-  });
-  const port = ([x, y, d]) => [W - 1 - x, y, md(d)];
-  return { ...sh, parts, ports: { in: sh.ports.in.map(port), out: sh.ports.out.map(port) } };
+
+// ---------------------------------------------------------------- shapes
+const kindName = n => n === 'burner-mining-drill' ? 'bdrill' : n === 'electric-mining-drill' ? 'edrill' : n === 'pumpjack' ? 'pumpjack'
+  : /furnace/.test(n) ? 'furnace' : /^assembling-machine/.test(n) ? 'asm' : n === 'lab' ? 'lab' : n === 'boiler' ? 'boiler'
+  : n === 'steam-engine' ? 'engine' : n === 'offshore-pump' ? 'pump' : /underground/.test(n) ? 'ubelt' : /belt|splitter/.test(n) ? 'belt'
+  : /inserter/.test(n) ? 'ins' : /pole/.test(n) ? 'pole' : /chest/.test(n) ? 'chest' : n === 'storage-tank' ? 'tank' : 'other';
+const views = new WeakMap();
+// A blueprint of the mod's as parts to draw and count: {w, h, parts, anchors, ports: {in, out}: [[x, y, d]],
+// byItem: {in: {item: [x, y, d]}, out}}, d 0/4/8/12. The buildings come first, in the mod's order (a drill left
+// out is told by its place), then those of another blueprint (shared).
+function viewOf(bp) {
+  let v = views.get(bp);
+  if (v) return v;
+  const sh = Blueprints.shape(bp, D.recipes);
+  const part = (b, extra) => {
+    const proto = Blueprints.ENTITY[b.type], t = Blueprints.footprint(proto, [b.x, b.y], b.direction);
+    const p = { k: kindName(b.type), n: b.type, x: t.x0, y: t.y0, w: t.x1 - t.x0 + 1, h: t.y1 - t.y0 + 1, d: b.direction || 0, ...extra };
+    if (b.recipe) p.r = b.recipe;
+    if (proto.type === 'mining-drill') { const m = Blueprints.miningArea(proto, [b.x, b.y]); p.mine = [m.x0, m.y0, m.x1, m.y1]; }
+    if (proto.type === 'offshore-pump') p.water = Blueprints.waterTiles(proto, [b.x, b.y], b.direction);
+    return p;
+  };
+  const ports = { in: [], out: [] }, byItem = { in: {}, out: {} };
+  for (const kind of ['in', 'out']) for (const [item, p] of Object.entries(sh.ports[kind])) {
+    const at = [p.x, p.y, p.d * 4];
+    byItem[kind][item] = at;
+    if (!ports[kind].some(q => q[0] === at[0] && q[1] === at[1])) ports[kind].push(at);
+  }
+  v = {
+    label: bp.label, w: sh.w, h: sh.h, ports, byItem,
+    parts: [...bp.buildings.map(b => part(b)), ...(bp.shared_buildings || []).map(b => part(b, { shared: true }))],
+    anchors: (bp.anchors || []).map(b => part(b, { anchor: true })),
+  };
+  views.set(bp, v);
+  return v;
 }
-const mirrorCache = new Map();
-const mirrored = sh => { if (!mirrorCache.has(sh)) mirrorCache.set(sh, mirror1(sh)); return mirrorCache.get(sh); };
-// A burner drill drops at an offset that is not symmetric, so a layout with one is no layout flipped
-// (the mod's library falls back to the turned one the same way): such a blueprint is never mirrored.
-const mirrorable = bp => !bp.variants.some(v => v.parts.some(p => p.n === 'burner-mining-drill'));
-// Every blueprint in the base's one orientation, as the mod has it (`-Orient`, `-Mirror`).
-const oriented = (bp, v) => turned(bp.variants[Math.min(v, bp.variants.length - 1)], turnsNow(), mirrorable(bp) && !!plan.mirror);
-const turnedCache = new Map();
-function turned(sh, n = turnsNow(), mir = false) {
-  if (mir) sh = mirrored(sh);
-  if (!n) return sh;
-  if (!turnedCache.has(sh)) turnedCache.set(sh, [sh]);
-  const list = turnedCache.get(sh);
-  for (let k = list.length; k <= n; k++) list[k] = turn1(list[k - 1]);
-  return list[n];
-}
+const shapeOf = s => viewOf(modBp(s));
 const overlaps = (a, b) => a.from < b.until && b.from < a.until;
 const standsAt = (s, i) => s.from <= i && i < s.until;
 
@@ -211,168 +219,147 @@ const standsAt = (s, i) => s.from <= i && i < s.until;
 // the belts laid between them (`s` then the belt: {id, item, o, t, from, until, tiles}).
 let occ = new Map();
 let BELTS = [], NOWAY = [];        // the belts laid, the pairs with no way (connect_belts: "No way")
-// tile -> [{s, item, out}]: the tile ahead of each end and behind each head of what is placed, where its
-// line runs or is to run; nothing else is built on it (ConnectBelts.port_tiles, onPortTile)
-let PORT_AT = new Map();
+let PLAN = null;                   // the mod's plan with what stands in it (chip.js): what a spot is checked by
 const occAdd = (x, y, e) => { const k = x + ',' + y; if (!occ.has(k)) occ.set(k, []); occ.get(k).push(e); };
-// Built in the order of the plan: each placement is checked against those before it (what stands
-// when it is built: the later one of two that collide is the one at fault), and a partial
-// blueprint's drills that find no room take none. The belts between what stands
-// are the plan's nets (chip.js: layRoutes), and they take their tiles from what comes later.
+// a mod's plan of the page's stages on this map, nothing placed. `pairs`: as many pairs of a fill stage as the
+// page has, if more than the order says
+function newPlan(pairs) {
+  const map = new Chip.SiteMap(MAP.box, WATER_TILES, ORE_TILES, BLOCKED_TILES);
+  const stages = STAGES.map(st => ({
+    key: st.id, build: st.build, fill: st.fill, remove: st.remove, needs: st.needs, milestone: st.milestone,
+    fill_max: pairs ? Math.max(st.fill_max || Chip.C.FILL_MAX, plan.fills[st.id] || 0) : st.fill_max,
+  }));
+  const kept = Object.keys(plan.patches || {}).length;   // (the one thing the mod has not)
+  return new Chip.Plan({
+    map, stages, shape: bp => Blueprints.shape(bp, D.recipes), seed: Number(SEED), turns: turnsNow(), landing: [0, 0],
+    library: (name, o) => LIB.get(name, o || baseOrient()), variants: name => LIB.variants(name, baseOrient()),
+    allow: kept ? (cell, x, y) => { const pt = patchAt(x, y); return !pt || !SLOT[cell.id] || patchAllowed(pt, SLOT[cell.id]); } : null,
+  });
+}
+// The cell of slot `s` in `p`, with the blueprint the page has it as.
+function cellOf(p, s) {
+  const c = p.cell[s.id];
+  if (c) { c.bp = modBp(s); c.shape = Blueprints.shape(c.bp, D.recipes); c.orient = orientOf(s); c.tail = nameOf(s) !== s.name; }
+  return c;
+}
+// What the mod says of a spot, told for the page.
+const WHY = {
+  outside: 'за краем карты', water: 'на воде', blocked: 'скала или чужая постройка', building: 'занято', belt: 'занято лентой',
+  port: 'здесь пойдёт лента от конца или к голове', 'on-ore': 'на руде (бот ставит такие только вне руды)', 'no-water': 'перед насосом нет воды',
+  'off-ore': 'бур не весь на руде', far: 'дальняя залежь: до электробуров бот туда не ходит', kept: 'залежь отведена другим этапам',
+  'end-blocked': 'конец ленты упирается', 'head-blocked': 'перед головой ленты занято', 'lines-meet': 'здесь пойдёт лента другого предмета',
+};
+function spot(p, c, X, Y, inLine) {
+  const report = { bad: [], why: new Set() };
+  const r = p.check(c, X, Y, inLine, report);
+  const why = [...report.why].map(w => w === 'few-drills' ? `буров встаёт ${r.placed}, нужно хотя бы ${c.bp.partial.min_drills}`
+    : w.startsWith('other-ore:') ? `бур захватит ${ORE_RU[w.slice(10)] || w.slice(10)}` : WHY[w] || w);
+  return { ok: r.ok, bad: report.bad, skipped: r.skip, drills: c.shape.electric + c.shape.burners, placed: r.placed, built: r.built, problems: r.ok ? [] : why, why };
+}
+const itemOf = after => after && (after.item || after);   // (a plan saved before keeps {item})
+// A spot for slot `s` at x, y moved by hand, as what stands is checked (fill): every rule against the cells
+// before it in the order, and no building on one that comes after it (a blueprint in line stands at the end of
+// the one before, which that one alone would call blocked). Not against the belts: every belt is laid anew
+// after a hand edit (chipReroute), and one with no way is said so. `after`: the item whose line it carries on,
+// if the spot is good only as that.
+function check(s, X, Y) {
+  const c = cellOf(PLAN, s);
+  const later = PLAN.cells.slice(PLAN.cells.indexOf(c) + 1).filter(l => l.at);
+  for (const n of PLAN.nets) Chip.take(PLAN.map, n);
+  for (const l of later) PLAN.take(l);
+  let r = spot(PLAN, c, X, Y);
+  if (!r.ok) for (const item of c.shape.takes) {
+    const q = spot(PLAN, c, X, Y, item);
+    if (q.ok) { r = { ...q, after: item }; break; }
+  }
+  for (const l of later) PLAN.put(l);
+  for (const n of PLAN.nets) Chip.put(PLAN.map, n);
+  // (a later column's drill gives way: it is left out)
+  const meets = p => later.some(l => Chip.overlaps(l, c) && l.shape.parts.some(q => !(q.drill && l.bp.partial) &&
+    !(l.res && l.res.skip.has(q.index)) &&
+    X + p.x0 <= l.at.x + q.x1 && X + p.x1 >= l.at.x + q.x0 && Y + p.y0 <= l.at.y + q.y1 && Y + p.y1 >= l.at.y + q.y0));
+  if (c.shape.parts.some((p, i) => !r.skipped.has(i) && meets(p))) {
+    r = { ...r, ok: false, problems: [...new Set([...r.problems, WHY.building])] };
+  }
+  return r;
+}
+// `p` with everything of plan.at put into it, in the order of the cells (as the mod puts a plan back), but `except`.
+function fill(p, except) {
+  // (what is taken down stays so, whether or not it stands now)
+  for (const c of p.cells) if ((plan.replaced || {})[c.id] != null) c.till = Math.min(c.till, plan.replaced[c.id]);
+  for (const c of p.cells) {
+    const s = SLOT[c.id], a = s && plan.at[c.id];
+    if (!a) continue;
+    cellOf(p, s);
+    if (c.id === except) continue;
+    c.at = { x: a.x, y: a.y, after: itemOf(a.after) };
+    s.res = spot(p, c, a.x, a.y, c.at.after);
+    p.put(c);
+  }
+}
+const netOf = (p, r) => {
+  const o = p.cell[r.o], t = p.cell[r.t];
+  if (!(o && t && o.at && t.at)) return null;
+  const n = p.net(o, t, r.item, r.w);
+  if (r.tap) n.tap = r.tap;
+  if (r.join) n.join = r.join;
+  return n;
+};
+// A laid belt of plan.routes back into the mod's grid, as it is.
+function lay(p, n, tiles) {
+  if (!tiles) return;
+  const ugAt = new Set(tiles.filter(t => t[3] !== 'b').map(t => p.map.key(t[0], t[1])));
+  n.path = { tiles: n.tap ? tiles.slice(1) : tiles, ug: tiles.filter(t => t[3] === 'i').length, ugAt };
+  Chip.put(p.map, n);
+}
+// Everything placed and its belts, for drawing, checking and counting.
 function rebuildOcc() {
-  occ = new Map(); BELTS = []; NOWAY = []; PORT_AT = new Map();
+  occ = new Map(); BELTS = []; NOWAY = [];
+  PLAN = newPlan(true);
+  for (const s of SLOTS) s.res = null;
+  fill(PLAN);
   for (const s of SLOTS) {
-    const a = plan.at[s.id]; if (!a) { s.res = null; continue; }
-    s.res = check(s, a.x, a.y, shapeOf(s), false, a.after && a.after.item);
+    const a = plan.at[s.id]; if (!a || !s.res) continue;
     shapeOf(s).parts.forEach((p, i) => {
       if (p.shared || s.res.skipped.has(i)) return;
       for (let x = p.x; x < p.x + p.w; x++) for (let y = p.y; y < p.y + p.h; y++) occAdd(a.x + x, a.y + y, { s, p });
     });
-    const pp = portsOf(shapeOf(s), bpOf(s));
-    for (const [kind, ahead] of [['out', 1], ['in', -1]]) for (const [item, p] of Object.entries(pp[kind])) {
-      const [dx, dy] = DIRV[p[2]] || [0, 1], k = (a.x + p[0] + dx * ahead) + ',' + (a.y + p[1] + dy * ahead);
-      if (!PORT_AT.has(k)) PORT_AT.set(k, []);
-      PORT_AT.get(k).push({ s, item, out: kind === 'out' });
-    }
   }
-  layRoutes();
-}
-// A spot for slot `s` at x, y: what is wrong with it. Mirrors BuildBlueprintTask:canBuildAtPosition;
-// a partial blueprint's drills go where they can (skipped otherwise), at least `partial` of them.
-function check(s, X, Y, shape = shapeOf(s), quick = false, inLine = null) {
-  const bp = bpOf(s);
-  const bad = [], skipped = new Set(), why = new Set();
-  let drills = 0, placed = 0;
-  const others = (x, y) => (occ.get(x + ',' + y) || []).filter(o => o.s !== s && overlaps(o.s, s));
-  shape.parts.forEach((p, i) => {
-    if (quick && !bp.partial && bad.length) return;   // (a search: the first fault is enough)
-    const isDrill = p.k === 'bdrill' || p.k === 'edrill';
-    const mine = [];
-    const fail = (x, y, w) => { mine.push([x, y]); why.add(w); };
-    if (p.shared) {
-      // must stand on the same building of another blueprint (a burner column's furnaces)
-      const o = others(X + p.x, Y + p.y).find(o => o.p.n === p.n && o.s.from <= s.from);
-      if (!o) fail(X + p.x, Y + p.y, `общие ${p.n === 'stone-furnace' ? 'печи' : 'здания'} должны совпасть с колонной`);
-    } else {
-      for (let x = X + p.x; x < X + p.x + p.w; x++) for (let y = Y + p.y; y < Y + p.y + p.h; y++) {
-        if (!inBox(x, y)) { fail(x, y, 'за краем карты'); continue; }
-        if (waterAt(x, y)) fail(x, y, 'на воде');   // (a pump too stands on land, its front over water)
-        const here = others(x, y);
-        if (here.length) fail(x, y, here.some(o => o.p.laid) ? 'занято лентой' : 'занято');
-        else if ((PORT_AT.get(x + ',' + y) || []).some(o => o.s !== s && overlaps(o.s, s) && !(inLine && o.out && o.item === inLine)))
-          fail(x, y, 'здесь пойдёт лента от конца или к голове');
-        if (!bp.resource && !bp.shared && oreAt(x, y)) fail(x, y, 'на руде (бот ставит такие только вне руды)');
-      }
-      for (const [x, y] of p.water || []) if (!waterAt(X + x, Y + y)) fail(X + x, Y + y, 'перед насосом нет воды');
-      if (p.mine) for (let x = X + p.mine[0]; x <= X + p.mine[2]; x++) for (let y = Y + p.mine[1]; y <= Y + p.mine[3]; y++) {
-        const o = oreAt(x, y);
-        if (o !== bp.resource) fail(x, y, o ? `бур захватит ${ORE_RU[o] || o}` : 'бур не весь на руде');
-      }
-      if (p.mine) {
-        const cx = X + (p.mine[0] + p.mine[2] >> 1), cy = Y + (p.mine[1] + p.mine[3] >> 1), pt = patchAt(cx, cy);
-        if (pt && !patchAllowed(pt, s)) fail(cx, cy, `залежь «${pt.name}» отведена другим этапам`);
-      }
+  for (const r of plan.routes || []) {
+    const n = netOf(PLAN, r);
+    if (!n) continue;
+    PLAN.nets.push(n);
+    lay(PLAN, n, r.tiles);
+    const o = SLOT[r.o], t = SLOT[r.t], from = Math.max(o.from, t.from), until = Math.min(o.until, t.until);
+    if (!r.tiles) {
+      const e = Chip.ends(n);
+      if (e) NOWAY.push({ o, t, item: r.item, from, until, a: [e.s[0] + 0.5, e.s[1] + 0.5], b: [e.g[0] + 0.5, e.g[1] + 0.5] });
+      continue;
     }
-    if (isDrill) drills++;
-    if (mine.length && isDrill && bp.partial) { skipped.add(i); return; }
-    if (isDrill) placed++;
-    bad.push(...mine);
-  });
-  // portsFree: the tile ahead of each open end and behind each head free of anything but what one walks
-  // over (a belt too blocks it), unless the head is in line after a sender's end (`inLine`: its item)
-  const pp = portsOf(shape, bp);
-  for (const [kind, ahead] of [['out', 1], ['in', -1]]) for (const [item, p] of Object.entries(pp[kind])) {
-    if (kind === 'in' && item === inLine) continue;
-    const [dx, dy] = DIRV[p[2]] || [0, 1], x = X + p[0] + dx * ahead, y = Y + p[1] + dy * ahead;
-    if (!inBox(x, y) || waterAt(x, y) || others(x, y).length) { bad.push([x, y]); why.add(kind === 'out' ? 'конец ленты упирается' : 'перед головой ленты занято'); }
+    const belt = { id: `belt:${o.id}>${t.id}|${r.item}`, item: r.item, o, t, from, until, tiles: r.tiles, name: 'лента' };
+    for (const [x, y] of r.tiles) occAdd(x, y, { s: belt, p: { k: 'belt', n: 'transport-belt', x, y, w: 1, h: 1, laid: true } });
+    BELTS.push(belt);
   }
-  if (bp.partial && placed < bp.partial) why.add(`буров встаёт ${placed}, нужно хотя бы ${bp.partial}`);
-  const ok = bad.length === 0 && !(bp.partial && placed < bp.partial);
-  return { ok, bad, skipped, drills, placed, problems: ok ? [] : [...why], why: [...why] };
 }
 
 // ---------------------------------------------------------------- belts between blueprints
-// The belt lines of a shape with what they carry: [{head, end, picks, drops}] (an inserter picks up
-// on the side it faces and drops on the other; a drill drops in front of its body).
 const DIRV = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
-const shapeLines = new Map();
-function linesOf(sh) {
-  if (shapeLines.has(sh)) return shapeLines.get(sh);
-  const belt = new Map();
-  for (const p of sh.parts) if (p.k === 'belt') for (let x = p.x; x < p.x + p.w; x++) for (let y = p.y; y < p.y + p.h; y++) belt.set(x + ',' + y, p);
-  const out = [];
-  for (const [x, y] of sh.ports.in) {
-    const tiles = new Set(); let cx = x, cy = y, b;
-    while ((b = belt.get(cx + ',' + cy)) && !tiles.has(cx + ',' + cy)) {
-      tiles.add(cx + ',' + cy);
-      const [dx, dy] = DIRV[b.d] || [0, 1];
-      // a splitter is two tiles wide: on from whichever of them has a belt ahead (turned, its first
-      // tile is not the one its output belt leaves)
-      if (b.w * b.h > 1) {
-        const side = [[cx, cy], [cx + Math.abs(dy), cy + Math.abs(dx)], [cx - Math.abs(dy), cy - Math.abs(dx)]]
-          .find(([tx, ty]) => belt.get(tx + ',' + ty) === b && belt.has((tx + dx) + ',' + (ty + dy)));
-        if (side) { tiles.add(side[0] + ',' + side[1]); cx = side[0]; cy = side[1]; }
-      }
-      cx += dx; cy += dy;
-    }
-    let picks = false, drops = false;
-    for (const p of sh.parts) {
-      const v = DIRV[p.d] || [0, -1];
-      if (p.k === 'ins') {
-        if (tiles.has((p.x + v[0]) + ',' + (p.y + v[1]))) picks = true;
-        if (tiles.has((p.x - v[0]) + ',' + (p.y - v[1]))) drops = true;
-      } else if (p.k === 'edrill' && tiles.has((p.x + 1 + 2 * v[0]) + ',' + (p.y + 1 + 2 * v[1]))) drops = true;
-    }
-    const end = sh.ports.out.find(([ex, ey]) => tiles.has(ex + ',' + ey));
-    out.push({ head: [x, y], end, picks, drops, tiles });
-  }
-  shapeLines.set(sh, out);
-  return out;
-}
-// The ports of a blueprint's shape by item, as util/blueprint_string.lua gives them: for each item it
-// takes, the first head nothing of it puts anything on whose belt an inserter takes from into a building
-// using the item; for each item it sends, an item it takes runs on to the end of that belt (a furnace
-// block's ore, an assembler's plates), anything else leaves by the end of a belt its buildings put things
-// on (the plates of a furnace block, the ore of a drill column). {in: {item: [x, y, d]}, out: {...}}.
-const portCache = new Map();
-function portsOf(sh, bp) {
-  const key = bp.name;
-  if (!portCache.has(sh)) portCache.set(sh, new Map());
-  const cache = portCache.get(sh);
-  if (cache.has(key)) return cache.get(key);
-  const lines = linesOf(sh), at = new Map();
-  for (const p of sh.parts) if (!p.shared) for (let x = p.x; x < p.x + p.w; x++) for (let y = p.y; y < p.y + p.h; y++) at.set(x + ',' + y, p);
-  const uses = (p, item) => p && (p.k === 'asm' ? !!(p.r && D.recipes[p.r] && D.recipes[p.r].ingredients[item]) : p.k === 'furnace' ? /-ore$/.test(item) : p.k === 'lab' || p.k === 'chest');
-  const feeds = (l, item) => sh.parts.some(p => {
-    if (p.k !== 'ins') return false;
-    const v = DIRV[p.d] || [0, -1];
-    return l.tiles.has((p.x + v[0]) + ',' + (p.y + v[1])) && uses(at.get((p.x - v[0]) + ',' + (p.y - v[1])), item);
-  });
-  const portAt = (list, xy) => xy && list.find(p => p[0] === xy[0] && p[1] === xy[1]);
-  const r = { in: {}, out: {} }, taken = new Map(), sentFrom = new Set();
-  for (const item of bp.takes) {
-    const l = lines.find(l => !l.drops && !taken.has(l) && feeds(l, item));
-    if (l) { taken.set(l, item); r.in[item] = portAt(sh.ports.in, l.head); }
-  }
-  for (const item of bp.sends) {
-    const own = [...taken].find(([, i]) => i === item);
-    const l = own ? own[0] : lines.find(l => l.drops && l.end && !sentFrom.has(l));
-    if (l && l.end) { sentFrom.add(l); r.out[item] = l.end; }
-  }
-  cache.set(key, r);
-  return r;
-}
+// The ports of a shape by item, as util/blueprint_string.lua gives them (blueprints.js).
+const portsOf = sh => sh.byItem;
 // Where slot `s` takes `item` in (its head) and sends it out (an open end), shape-relative [x, y, d].
-const portFor = (s, item, kind, sh = shapeOf(s)) => portsOf(sh, bpOf(s))[kind][item] || null;
-const abs = (s, p) => [plan.at[s.id].x + p[0], plan.at[s.id].y + p[1]];
-const dirOf = p => DIRV[p[2]] || lineV();
+const portFor = (s, item, kind, sh = shapeOf(s)) => portsOf(sh)[kind][item] || null;
 
 // The heads of what stands at stage i that no belt feeds (whether a pair was tried for them or no sender
 // was there to try), and the pairs tried with no way (each logs "No way" in the mod).
+// (an item on the other lane of a head some belt feeds is fed by that belt)
+function twinFed(s, item, fed) {
+  const own = portFor(s, item, 'in');
+  return bpOf(s).takes.some(other => other !== item && fed.has(s.id + '|' + other) && (q => q && q[0] === own[0] && q[1] === own[1] && q[2] === own[2])(portFor(s, other, 'in')));
+}
 function unfed(i) {
   const fed = new Set(BELTS.filter(b => standsAt(b, i)).map(b => b.t.id + '|' + b.item)), out = [];
   for (const s of SLOTS) if (plan.at[s.id] && standsAt(s, i)) for (const item of bpOf(s).takes)
-    if (portFor(s, item, 'in') && !fed.has(s.id + '|' + item)) out.push(`${s.id} ${s.name} (${item})`);
+    if (portFor(s, item, 'in') && !fed.has(s.id + '|' + item) && !twinFed(s, item, fed)) out.push(`${s.id} ${s.name} (${item})`);
   return { noway: out.length, nowayList: out, pairs: NOWAY.filter(n => standsAt(n, i)).length };
 }
 // The belts standing at stage i ({t, o, item, d, tiles}) and the pairs left with no way ({..., failed}).
@@ -407,10 +394,13 @@ function wants(s, item) {
   for (const p of shapeOf(s).parts) {
     const r = p.k === 'asm' && p.r && D.recipes[p.r];
     if (r && r.ingredients[item]) n += r.ingredients[item] * (D.speeds[p.n] || 0.5) / r.energy;
+    if (p.k === 'boiler' && item === 'coal') n += 0.45;   // (1.8 MW off 4 MJ of coal)
+    if (p.k === 'furnace' && item === 'coal') n += 0.0225;   // (90 kW off 4 MJ of coal)
   }
   return n;
 }
-const drillsOf = o => o.res ? o.res.placed : shapeOf(o).parts.filter(p => p.k === 'edrill').length;
+// (what digs: the drills the bot puts up, not only those the plan counts)
+const drillsOf = o => o.res ? o.res.built : shapeOf(o).parts.filter(p => p.k === 'edrill').length;
 // The flows at stage i along the belts laid (links): drill columns put ore on (a belt carries at most
 // RATE.belt), furnace blocks smelt what reaches them and put the plates of the furnaces with an output
 // inserter on a belt on theirs (the others into chests), the rest of the ore runs on; an assembler takes
@@ -439,11 +429,11 @@ function flowModel(i, ls) {
     memo.set(k, 0);   // (a loop of belts gives nothing)
     const bp = bpOf(o), ore = bp.takes.find(x => /-ore$/.test(x));
     let f = 0;
-    if (/-ore$/.test(item)) {
+    if (/-ore$/.test(item) || item === 'coal') {
       f = inflow(o, item, d);
       if (bp.partial && bp.sends.includes(item)) f += RATE.ed * drillsOf(o);
       f = Math.min(f, RATE.belt);
-      if (bp.takes.includes(item)) f -= smelt(o, item, d);
+      if (bp.takes.includes(item)) f -= item === 'coal' ? Math.min(f, wants(o, item)) : smelt(o, item, d);
     } else {
       f = inflow(o, item, d);
       if (ore && bp.sends.includes(item)) { smelt(o, ore, d); f += R(o).belt; }
@@ -479,105 +469,100 @@ function walkTo(i) {
   return n;
 }
 
-// ---------------------------------------------------------------- placing as the bot does
-let OFFSETS = null;   // a spiral, nearest first
-function spiral() {
-  if (OFFSETS) return OFFSETS;
-  OFFSETS = [];
-  for (let dx = -110; dx <= 110; dx++) for (let dy = -110; dy <= 110; dy++) if (dx * dx + dy * dy <= 110 * 110) OFFSETS.push([dx, dy, dx * dx + dy * dy]);
-  OFFSETS.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
-  return OFFSETS;
-}
+// ---------------------------------------------------------------- placing as the mod does (chip.js)
 function centre(s) { const a = plan.at[s.id], sh = shapeOf(s); return [a.x + sh.w / 2, a.y + sh.h / 2]; }
-
-// Where the bot would look from: beside our nearest blueprint on the same ore (a power blueprint
-// beside any), a taker beside the sender of what it takes, else the base (the landing at first).
-function origin(s) {
-  const bp = bpOf(s);
-  const before = SLOTS.filter(o => o !== s && plan.at[o.id] && o.from <= s.from && standsAt(o, s.from));
-  const last = list => list.length ? centre(list[list.length - 1]) : null;
-  if (bp.resource && bp.resource !== 'water') return last(before.filter(o => bpOf(o).resource === bp.resource)) || [0, 0];
-  if (bp.takes.length) {
-    const senders = before.filter(o => bpOf(o).sends.some(i => bp.takes.includes(i)));
-    if (senders.length) { const o = senders[senders.length - 1], e = bpOf(o).sends.map(i => portFor(o, i, 'out')).find(Boolean); return e ? abs(o, e) : centre(o); }
-  }
-  const power = before.filter(o => bpOf(o).resource === 'water');
-  return last(power) || last(before) || [0, 0];
+// (a tap's belt is drawn from its splitter's other half on)
+const routeOf = n => ({ o: n.o.id, t: n.t.id, item: n.item, w: n.w, tap: n.tap, join: n.join,
+  tiles: n.path ? (n.tap ? [[n.tap.sx, n.tap.sy, n.tap.d, 'b'], ...n.path.tiles] : n.path.tiles) : null });
+const routeKey = r => `${r.o}>${r.t}|${r.item}`;
+// The belts of plan.routes after `nets` were laid: those whose ends do not both stand are kept, without tiles,
+// for when the blueprint is put back.
+function keepRoutes(nets) {
+  const laid = nets.map(routeOf), done = new Set(laid.map(routeKey));
+  return [...laid, ...(plan.routes || []).filter(r => !done.has(routeKey(r))).map(r => ({ ...r, tiles: null }))];
 }
-
+const atOf = c => ({
+  x: c.at.x, y: c.at.y, v: c.layout || 0,
+  ...(c.at.after ? { after: c.at.after } : {}), ...(c.orient ? { o: c.orient } : {}), ...(c.tail ? { tail: true } : {}),
+});
+let CHIPSTAT = null;
+// The whole order planned at once, as the game does when the bot is set up (Plan:place_all).
+function chipPlaceAll() {
+  const t0 = Date.now();
+  plan.at = {}; plan.replaced = {}; plan.routes = [];
+  const p = newPlan(false);
+  const trunk = plan.layout === 'trunk' ? Layered.trunk(p, plan.layeredOpt) : null;
+  const coal = plan.layout === 'coal' ? Layered.coalSide(p, plan.layeredOpt) : null;
+  const stats = p.placeAll();
+  if (coal) stats.coal = coal;
+  if (trunk) stats.trunk = { docked: trunk.docked.size, mirrored: trunk.mirrored.size, off: [...trunk.off] };
+  // (the prototype of layered.js: the mod's plan, its processing blocks placed again in rows)
+  if (plan.layout === 'layered') stats.layered = Layered.arrange(p, { recipes: D.recipes, ...plan.layeredOpt });
+  plan.fills = { ...p.fills };
+  for (const c of p.cells) {
+    if (c.at) plan.at[c.id] = atOf(c);
+    for (const o of c.over || []) plan.replaced[o.id] = o.till;
+  }
+  plan.routes = p.nets.map(routeOf);
+  CHIPSTAT = { ...stats, ms: Date.now() - t0 };
+  rebuildSlots();
+  rebuildOcc();
+  return CHIPSTAT;
+}
+// After a hand edit: the nets of plan.routes laid again on what stands (nothing moved).
+function chipReroute() {
+  const p = newPlan(true);
+  fill(p);
+  for (const r of plan.routes || []) { const n = netOf(p, r); if (n) p.nets.push(n); }
+  p.routeAll();
+  plan.routes = keepRoutes(p.nets);
+  rebuildOcc();
+}
+// One slot placed with the others where they are (the A key), as the mod places a cell anew
+// (Floorplan.replan, controllers/floorplan.lua): the best of the plan's spots by the length of its belts. A slot
+// the plan has no belt of yet is placed as the plan places one (Plan:place). Whether it was.
 function autoplace(s) {
-  const bp = bpOf(s), nv = bp.variants.length;
-  const [ox, oy] = origin(s).map(Math.round);
-  const by = (list, anchor) => list.map(([x, y]) => [x - anchor[0], y - anchor[1], (x - ox) ** 2 + (y - oy) ** 2]).sort((a, b) => a[2] - b[2]);
-  const at = (x, y, v) => { plan.at[s.id] = { x, y, v }; };
-  for (let v = 0; v < nv; v++) {
-    const sh = oriented(bp, v);
+  const p = newPlan(true);
+  delete plan.at[s.id];
+  fill(p, s.id);
+  const c = p.cell[s.id];
+  if (!c) return false;
+  const routes = plan.routes || [];
+  const touches = r => r.o === s.id || r.t === s.id;
+  const mine = [];
+  for (const r of routes) {
+    const o = p.cell[r.o], t = p.cell[r.t];
+    if (!o || !t || !(touches(r) ? (o === c || o.at) && (t === c || t.at) : o.at && t.at)) continue;
+    const n = p.net(o, t, r.item, r.w);
+    if (touches(r)) mine.push(n); else lay(p, n, r.tiles);
+    p.nets.push(n);
+  }
+  const had = p.nets.length;
+  if (c.kind === 'attached') {
+    if (!p.cells.some(host => host.kind === 'burner' && p.attach(c, host))) return false;
+  } else if (!c.kind) {
+    if (!p.autoplace(c)) return false;
+  } else if (!mine.length) {
+    if (!p.place(c)) return false;
+  } else {
     let cands;
-    if (bp.shared) {
-      // the shared buildings on those of a column standing
-      const sp = sh.parts.find(p => p.shared);
-      cands = [];
-      for (const o of SLOTS) if (o !== s && plan.at[o.id] && overlaps(o, s) && o.from <= s.from)
-        for (const p of shapeOf(o).parts) if (p.n === sp.n && !p.shared) {
-          const a = plan.at[o.id];
-          cands.push([a.x + p.x - sp.x, a.y + p.y - sp.y, (a.x + p.x - ox) ** 2 + (a.y + p.y - oy) ** 2]);
-        }
-      cands.sort((a, b) => a[2] - b[2]);
-    } else if (bp.resource === 'water') {
-      const pump = sh.parts.find(p => p.water);
-      cands = by(tilesOf(MAP.water), pump.water[pump.water.length - 1]).slice(0, 20000);
-    } else if (bp.resource) {
-      // the anchor: the top left tile any drill mines (the bot's anchor is the first one)
-      const anchors = sh.parts.filter(p => p.mine).map(p => [p.mine[0], p.mine[1]]);
-      anchors.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-      const list = bp.partial ? anchors : anchors.slice(0, 1);
-      cands = [];
-      const tiles = (ORE_TILES[bp.resource] || []).filter(([x, y]) => { const pt = patchAt(x, y); return !pt || patchAllowed(pt, s); });
-      for (const an of list) cands.push(...by(tiles, an));
-      cands.sort((a, b) => a[2] - b[2]);
-    } else {
-      cands = spiral().map(([dx, dy, d]) => [ox + dx - Math.floor(sh.w / 2), oy + dy - Math.floor(sh.h / 2), d]);
+    if ((!c.shape.takes.length && !c.shape.sends.length) || c.bp.power) {
+      const found = (c.kind === 'burner' && p.placeBurner(c)) || p.autoplace(c);
+      cands = found ? [{ x: c.at.x, y: c.at.y }] : [];
+      c.at = null;
+    } else cands = p.candidates(c, mine);
+    let best = null, bc = Infinity;
+    for (const spotAt of cands.slice(0, Chip.C.TOP * 2)) {
+      const v = p.tryAt(c, spotAt, mine);
+      if (v < bc || !best) { best = spotAt; bc = v; }
     }
-    if (bp.partial) {
-      // the spot taking most drills among the nearest that take any (findPartialLocation)
-      let best = null, tried = 0;
-      const seen = new Set();
-      for (const [x, y] of cands) {
-        const k = x + ',' + y; if (seen.has(k)) continue; seen.add(k);
-        const r = check(s, x, y, sh);
-        if (r.ok && (!best || r.placed > best.placed)) best = { x, y, placed: r.placed };
-        if (r.ok && ++tried > 400) break;
-        if (seen.size > 6000) break;
-      }
-      if (best) { at(best.x, best.y, v); return true; }
-    } else {
-      for (const [x, y] of cands) if (check(s, x, y, sh, true).ok) { at(x, y, v); return true; }
-    }
+    if (!best) return false;
+    p.settle(c, best, mine);
   }
-  return false;
-}
-
-// Burner buildings on ore (util/floorplan.lua, place_burner): on the patch the bot would pick, as near
-// the landing as fits, next to the others of their ore.
-function placeBurner(s) {
-  const bp = bpOf(s), sh = shapeOf(s);
-  const [ox, oy] = origin(s);
-  const mates = SLOTS.filter(o => o !== s && plan.at[o.id] && bpOf(o).resource === bp.resource && !bpOf(o).partial && overlaps(o, s)).map(centre);
-  const patches = PATCHES.filter(p => p.ore === bp.resource && patchAllowed(p, s))
-    .sort((p, q) => Math.hypot(p.cx - ox, p.cy - oy) - Math.hypot(q.cx - ox, q.cy - oy));
-  for (const p of patches) {
-    const [x0, y0, x1, y1] = p.box;
-    let best = null;
-    for (let X = x0 - sh.w; X <= x1; X++) for (let Y = y0 - sh.h; Y <= y1; Y++) {
-      const cx = X + sh.w / 2, cy = Y + sh.h / 2;
-      const near = mates.length ? Math.min(...mates.map(([mx, my]) => Math.hypot(cx - mx, cy - my))) : Math.abs(across(cx, cy) - across(p.cx, p.cy));
-      const score = Math.hypot(cx, cy) + 0.5 * near;
-      if (best && score >= best.score) continue;
-      if (check(s, X, Y, sh, true).ok) best = { X, Y, score };
-    }
-    if (best) { plan.at[s.id] = { x: best.X, y: best.Y, v: vOf(s) }; return true; }
-  }
-  return false;
+  plan.at[s.id] = atOf(c);
+  const done = [...mine, ...p.nets.slice(had)].map(routeOf), keys = new Set(done.map(routeKey));
+  plan.routes = [...routes.filter(r => !keys.has(routeKey(r))), ...done];
+  return true;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -588,7 +573,7 @@ let sel = null;                     // selected slot id
 let hover = null;                   // tile under the mouse
 const KIND = {
   bdrill: ['#6d4c2f', 'D'], edrill: ['#2f5f8f', 'E'], furnace: ['#8a7f73', 'F'], asm: ['#4f86a8', 'A'], lab: ['#3a9a8f', 'L'],
-  boiler: ['#d2691e', 'B'], engine: ['#b8860b', 'S'], pump: ['#1f7fbf', 'W'], belt: ['#e2b100', ''], ubelt: ['#c99a00', 'u'],
+  tank: ['#6d6d6d', 'T'], pumpjack: ['#5b3a78', 'P'], boiler: ['#d2691e', 'B'], engine: ['#b8860b', 'S'], pump: ['#1f7fbf', 'W'], belt: ['#e2b100', ''], ubelt: ['#c99a00', 'u'],
   ins: ['#7a8b3a', ''], pole: ['#7a5230', ''], chest: ['#a8742f', ''], pipe: ['#8f9aa3', ''], other: ['#999', '?'],
 };
 const KIND_RU = { bdrill: 'бур на топливе', edrill: 'электробур', furnace: 'печь', asm: 'сборщик', lab: 'лаборатория', boiler: 'бойлер', engine: 'паровая машина', pump: 'насос', belt: 'лента', ins: 'манипулятор', pole: 'столб', chest: 'сундук' };
@@ -598,9 +583,9 @@ function paintTerrain() {
   terrain = document.createElement('canvas'); terrain.width = GW; terrain.height = GH;
   const g = terrain.getContext('2d'), img = g.createImageData(GW, GH);
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const land = rgb('#fbfbf2'), sea = rgb('#bfe3ee'), oc = ORES.map(n => rgb(ORE_COLOR[n] || '#999999'));
+  const land = rgb('#fbfbf2'), sea = rgb('#bfe3ee'), cliff = rgb('#8d8a80'), oc = ORES.map(n => rgb(ORE_COLOR[n] || '#999999'));
   for (let i = 0; i < GW * GH; i++) {
-    const c = water[i] ? sea : ore[i] ? oc[ore[i] - 1] : land;
+    const c = rock[i] ? cliff : water[i] ? sea : ore[i] ? oc[ore[i] - 1] : land;
     img.data.set([c[0], c[1], c[2], 255], i * 4);
   }
   g.putImageData(img, 0, 0);
@@ -753,8 +738,8 @@ function renderStages() {
         const c = document.createElement('span');
         const res = s.res;
         c.className = 'slot' + (res ? (res.ok ? ' ok' : ' bad') : '') + (sel === s.id ? ' sel' : '') + (s.until <= cur ? ' rm' : '');
-        c.dataset.slot = s.id; c.title = `${s.id} ${bpOf(s).variants[0].label}`;
-        c.innerHTML = `<i></i>${s.name}${res && bpOf(s).partial ? ` <span class="tm">${res.placed}/${res.drills}</span>` : ''}`;
+        c.dataset.slot = s.id; c.title = `${s.id} ${bpOf(s).layouts[0].label}`;
+        c.innerHTML = `<i></i>${s.name}${res && bpOf(s).partial ? ` <span class="tm">${res.built}/${res.drills}</span>` : ''}`;
         row.append(c);
       }
       if (st.fill.length) {
@@ -903,7 +888,7 @@ function renderPatches(t) {
   const list = PATCHES.filter(p => p.fit >= 4 && p.ore !== 'crude-oil').sort((a, b) => a.dist - b.dist);
   $('patchList').innerHTML = list.map(p => `<div class="pr" data-key="${p.key}">` +
     `<span class="sw" style="background:${ORE_COLOR[p.ore] || '#999'}"></span><b>${p.name}</b>` +
-    `<span class="m" title="буров по сетке колонн / из них целиком на руде (как строит бот)">${p.fit}/${p.strict}</span>` +
+    `<span class="m" title="буров по сетке колонн / из них целиком на руде (только такие считает план мода; бот ставит и с краю)">${p.fit}/${p.strict}</span>` +
     `<span class="m">${p.dist} кл.</span><span title="наших буров на ней после этапа">${t.perPatch[p.key] || 0}</span>` +
     `<input type="text" value="${patchStages(p).join(' ')}" placeholder="все этапы" aria-label="Этапы для залежи ${p.name}"></div>`).join('');
 }
@@ -912,7 +897,7 @@ function renderInfo() {
   const s = ghost ? ghost.s : sel && SLOT[sel];
   if (s) {
     const bp = bpOf(s), sh = shapeOf(s), a = ghost || plan.at[s.id], res = ghost ? ghost.res : s.res;
-    lines.push(`<b>${s.name}</b> <span class="m">${s.id} · ${sh.w}×${sh.h}${bp.variants.length > 1 ? ` · вариант ${vOf(s) + 1}/${bp.variants.length} (V)` : ''}</span>`);
+    lines.push(`<b>${s.name}</b> <span class="m">${s.id} · ${sh.w}×${sh.h}${bp.layouts.length > 1 ? ` · вариант ${vOf(s) + 1}/${bp.layouts.length} (V)` : ''}</span>`);
     lines.push(`<div class="m">${sh.label}</div>`);
     const facts = [];
     if (bp.resource) facts.push(bp.resource === 'water' ? 'у воды' : 'добывает ' + (ORE_RU[bp.resource] || bp.resource));
@@ -922,7 +907,7 @@ function renderInfo() {
     if (s.until !== Infinity) facts.push('снимается в ' + STAGES[s.until].id);
     if (facts.length) lines.push(`<div>${facts.join(' · ')}</div>`);
     if (a && res) {
-      lines.push(`<div>x ${a.x}, y ${a.y}${res.drills ? ` · буров на руде ${res.placed} из ${res.drills}` : ''}</div>`);
+      lines.push(`<div>x ${a.x}, y ${a.y}${res.drills ? ` · бот поставит буров: ${res.built} из ${res.drills} (план считает только целиком на руде: ${res.placed})` : ''}</div>`);
       lines.push(res.ok ? '<div class="g">Бот здесь построит</div>' : `<div class="p">${res.problems.join('; ')}</div>`);
     } else lines.push('<div class="m">Не поставлен: щёлкните по карте или нажмите A — ближайшее место, как ищет бот.</div>');
   } else {
@@ -932,7 +917,7 @@ function renderInfo() {
   if (hover) {
     const o = oreAt(hover[0], hover[1]);
     const here = (occ.get(hover[0] + ',' + hover[1]) || []).filter(x => standsAt(x.s, cur)).map(x => `${x.s.name} (${x.s.id})`);
-    lines.push(`<div class="m" style="margin-top:6px">клетка ${hover[0]}, ${hover[1]} · ${waterAt(hover[0], hover[1]) ? 'вода' : o ? ORE_RU[o] || o : 'земля'}${here.length ? ' · ' + here.join(', ') : ''}</div>`);
+    lines.push(`<div class="m" style="margin-top:6px">клетка ${hover[0]}, ${hover[1]} · ${waterAt(hover[0], hover[1]) ? 'вода' : inBox(hover[0], hover[1]) && rock[idx(hover[0], hover[1])] ? 'скала' : o ? ORE_RU[o] || o : 'земля'}${here.length ? ' · ' + here.join(', ') : ''}</div>`);
   }
   $('info').innerHTML = lines.join('');
 }
@@ -1000,7 +985,8 @@ $('autoAll').onclick = () => {
 };
 // Everything taken down and placed anew with the lines running `o`: how it went.
 function placeAllIn(o, m = !!plan.mirror) {
-  plan = { fills: {}, at: {}, patches: plan.patches, orient: o, orientAuto: plan.orientAuto, mirror: m, mirrorAuto: plan.mirrorAuto, cur };
+  plan = { fills: {}, at: {}, patches: plan.patches, orient: o, orientAuto: plan.orientAuto, mirror: m, mirrorAuto: plan.mirrorAuto, cur,
+    layout: plan.layout, layeredOpt: plan.layeredOpt };
   rebuildSlots(); rebuildOcc();
   chipPlaceAll();
   return report(o, m);
@@ -1019,7 +1005,7 @@ function report(o, m) {
     onBelt: fs.belt, chest: fs.chest, takers: `${pair('iron-plate')} · ${pair('copper-plate')}`,
     walk: Math.round(walkTo(last)) };
 }
-if (plan.orientAuto === undefined) plan.orientAuto = !plan.orient;   // (a plan saved before: its own)
+plan.orientAuto = !!plan.orientAuto;   // (the mod builds with the lines running south unless told otherwise)
 const showOrient = () => {
   $('orient').value = plan.orientAuto ? 'auto' : plan.orient || 'S';
   $('mirror').value = plan.mirrorAuto ? 'auto' : plan.mirror ? 'yes' : 'no';
@@ -1033,6 +1019,11 @@ $('orient').onchange = () => {
   if (!plan.orientAuto) plan.orient = v;
   if (plan.orientAuto || plan.mirrorAuto) return pickBest();
   placeAllIn(v); changed(); showOrient(); tellFailed();
+};
+$('layout').value = plan.layout || 'mod';
+$('layout').onchange = () => {
+  plan.layout = $('layout').value;
+  placeAllIn(plan.orient || 'S'); changed(); showOrient(); tellFailed();
 };
 $('mirror').onchange = () => {
   const v = $('mirror').value;
@@ -1058,7 +1049,7 @@ function pickBest(mirrorNow = !!plan.mirror) {
   tellFailed();
 }
 $('clearStage').onclick = () => { for (const s of SLOTS) if (s.stage.index === cur) delete plan.at[s.id]; delete plan.fills[STAGES[cur].id]; rebuildSlots(); changed(); };
-$('clearAll').onclick = () => { if (confirm('Снять все чертежи со всех этапов?')) { plan = { fills: {}, at: {}, patches: plan.patches, orient: plan.orient, orientAuto: plan.orientAuto, mirror: plan.mirror, mirrorAuto: plan.mirrorAuto, cur }; rebuildSlots(); changed(); } };
+$('clearAll').onclick = () => { if (confirm('Снять все чертежи со всех этапов?')) { plan = { fills: {}, at: {}, patches: plan.patches, orient: plan.orient, orientAuto: plan.orientAuto, mirror: plan.mirror, mirrorAuto: plan.mirrorAuto, cur, layout: plan.layout }; rebuildSlots(); changed(); } };
 
 let drag = null;
 function hitTest(x, y) {
@@ -1072,7 +1063,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.button === 2) return;
   if (ghost) {
     if (ghost.res && ghost.res.ok || e.shiftKey) {
-      plan.at[ghost.s.id] = { x: ghost.x, y: ghost.y, v: ghost.v || 0 };
+      plan.at[ghost.s.id] = { x: ghost.x, y: ghost.y, v: ghost.v || 0, o: ghost.o, tail: ghost.tail, after: ghost.res && ghost.res.after };
       sel = ghost.s.id; ghost = null; changed();
     }
     return;
@@ -1094,8 +1085,8 @@ cv.addEventListener('pointermove', e => {
   if (drag && drag.slot && !drag.moved && Math.hypot(e.offsetX - drag.px, e.offsetY - drag.py) > 4) {
     drag.moved = true;
     const a = plan.at[drag.slot.id];
-    ghost = { s: drag.slot, x: a.x, y: a.y, v: a.v || 0, dx: drag.dx, dy: drag.dy };
-    drag.old = { x: a.x, y: a.y };
+    ghost = { s: drag.slot, x: a.x, y: a.y, v: a.v || 0, o: a.o, tail: a.tail, dx: drag.dx, dy: drag.dy };
+    drag.old = { x: a.x, y: a.y, after: a.after };
   }
   if (ghost) {
     const sh = shapeOf(ghost.s);
@@ -1109,7 +1100,8 @@ cv.addEventListener('pointerup', e => {
       // drop where it is if it fits (Shift: anyway), else back where it was
       const ok = ghost.res && ghost.res.ok || e.shiftKey;
       const at = ok ? ghost : drag.old;
-      plan.at[ghost.s.id] = { x: at.x, y: at.y, v: ghost.v || 0 };
+      const after = ok ? ghost.res && ghost.res.after : drag.old.after;
+      plan.at[ghost.s.id] = { x: at.x, y: at.y, v: ghost.v || 0, o: ghost.o, tail: ghost.tail, after };
       ghost = null; changed();
     } else render();
   }
@@ -1132,8 +1124,8 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') setStage(cur - 1);
   else if ((e.key === 'Delete' || e.key === 'Backspace') && s) { delete plan.at[s.id]; ghost = null; changed(); }
   else if ((e.key === 'a' || e.key === 'ф') && s) { ghost = null; delete plan.at[s.id]; rebuildOcc(); if (!autoplace(s)) alert(`${s.name}: места нет`); select(s.id, false); changed(); }
-  else if ((e.key === 'v' || e.key === 'м') && s && bpOf(s).variants.length > 1) {
-    const v = (vOf(s) + 1) % bpOf(s).variants.length;
+  else if ((e.key === 'v' || e.key === 'м') && s && bpOf(s).layouts.length > 1) {
+    const v = (vOf(s) + 1) % bpOf(s).layouts.length;
     if (ghost && ghost.s === s) ghost.v = v; else if (plan.at[s.id]) plan.at[s.id].v = v;
     changed();
   } else return;

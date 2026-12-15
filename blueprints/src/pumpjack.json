@@ -1,0 +1,11 @@
+{
+ "blueprint": {
+  "label": "Pumpjack: one on a crude oil well, a pole beside it",
+  "item": "blueprint",
+  "icons": [{"signal": {"name": "pumpjack"}, "index": 1}],
+  "entities": [
+   {"entity_number": 1, "name": "pumpjack", "position": {"x": 1.5, "y": 1.5}},
+   {"entity_number": 2, "name": "small-electric-pole", "position": {"x": 3.5, "y": 1.5}}
+  ]
+ }
+}

@@ -56,6 +56,25 @@ T.describe("Router", function()
     for _, t in ipairs(path.tiles) do T.falsy(t[1] == 6, "nothing on the wall") end
   end)
 
+  -- a belt can't turn back on its own tile to face the way an underground entrance wants
+  T.it("never crosses itself to turn into an underground entrance", function()
+    local map = grid()
+    for x = 0, 20 do map.blocked[SiteMap.key(x, 6)] = true end
+    -- a pocket to turn in, and the ground below the nearest columns taken
+    for x = 0, 20 do map.blocked[SiteMap.key(x, 3)] = true end
+    wall(map, 6, 0, 5)
+    wall(map, 8, 7, 12)
+    wall(map, 10, 6, 12)
+    local path = Router.route(map, net("a", true), { s = { 10, 5 }, sd = 2, g = { 10, 14 }, gd = 2 }, INF)
+    T.truthy(path, "a way")
+    local on = {}
+    for _, t in ipairs(path.tiles) do
+      local k = SiteMap.key(t[1], t[2])
+      T.falsy(on[k], "tile " .. t[1] .. "," .. t[2] .. " twice")
+      on[k] = true
+    end
+  end)
+
   T.it("makes two crossing belts share no tile and repeats itself", function()
     local function lay()
       local map = grid()

@@ -9,6 +9,7 @@ require 'controllers/tasks/research_trigger_task'
 require 'util/inventories'
 require 'util/recipes'
 require 'util/blueprint_string'
+require 'util/orientation'
 require 'controllers/blueprints/library'
 require 'controllers/blueprints/plan'
 require 'controllers/rules'
@@ -39,6 +40,7 @@ local log = Logger.makeLogger("BuildBlueprintTask");
 
 local MAX_ATTEMPTS = 3;
 local BAD_SPOT_RADIUS = 8; -- don't retry closer than this to a spot that failed
+local REPAIRS = 2; -- rounds of placing again what is missing before the blueprint is moved
 
 -- Done once every building of the blueprint stands, or when it gave up.
 -- (Only checked when this task is on top again, i.e. after the build tasks.)
@@ -66,17 +68,19 @@ function BuildBlueprintTask:fail(player, message)
   BlueprintPlan.clear(self.plan);
   self.plan = nil;
   self.failed = true;
+  -- (a tail given up on: the blueprint the order names)
+  local name = (self.full or self.blueprint).name;
   if(self.optional) then
     log("No more " .. self.blueprint.name .. ": " .. message, "INFO");
     storage.fill_full = storage.fill_full or {};
     storage.fill_full[player.index] = storage.fill_full[player.index] or {};
-    storage.fill_full[player.index][self.blueprint.name] = true;
+    storage.fill_full[player.index][name] = true;
     Floorplan.release(player, self.slot);
     return;
   end
   log(message, "WARN");
   player.print("AIMod: " .. message);
-  record_failure(player, self.blueprint.name);
+  record_failure(player, name);
   Floorplan.release(player, self.slot);
 end
 
@@ -90,7 +94,73 @@ function BuildBlueprintTask:abort(args)
     "WARN");
 end
 
--- Called when the build tasks are done but a building is missing.
+-- The area a partial blueprint (a drill column) is built from outside of, see
+-- PlaceBuildingTask; nil for the others.
+local function outside_of(blueprint, corner)
+  if(not blueprint.partial) then
+    return nil;
+  end
+  local outside;
+  for i, building in ipairs(blueprint.buildings) do
+    local area = BlueprintString.footprint(prototypes.entity[building.type],
+      {x=corner.x + building.position.x, y=corner.y + building.position.y}, building.direction or defines.direction.north);
+    outside = outside or {x0=area.x0, y0=area.y0, x1=area.x1 + 1, y1=area.y1 + 1};
+    outside.x0, outside.y0 = math.min(outside.x0, area.x0), math.min(outside.y0, area.y0);
+    outside.x1, outside.y1 = math.max(outside.x1, area.x1 + 1), math.max(outside.y1, area.y1 + 1);
+  end
+  return outside;
+end
+
+local function build_task(blueprint, building, outside)
+  return BuildBuildingTask:new{type=building.type,
+                               building=building,
+                               position={x=blueprint.corner.x + building.position.x, y=blueprint.corner.y + building.position.y},
+                               direction=building.direction or defines.direction.north,
+                               outside=outside};
+end
+
+--[[
+  A building that didn't go up (no way to its tile for the moment, something
+  standing there) is placed again where the blueprint is: moved for one belt
+  tile, the copper furnaces of seed 4 ended up without their lines, and red
+  science stood without copper (2026-12-11).
+]]
+function BuildBlueprintTask:placeMissing(args)
+  local player = args.player;
+  local blueprint = self.built;
+  local missing, counts, names = {}, {}, {};
+  for i, building in ipairs(blueprint.buildings) do
+    if(not building.skipped and not blueprint:entity(i)) then
+      missing[#missing + 1] = building;
+      counts[building.type] = (counts[building.type] or 0) + 1;
+      names[#names + 1] = building.type;
+    end
+  end
+  local crafts = {};
+  for i, type in ipairs(BuildBlueprintTask.craft_order(counts)) do
+    local short = counts[type] - Inventories.count_with_queue(player, type);
+    local recipe = prototypes.recipe[type];
+    if(short > 0 and recipe) then
+      crafts[#crafts + 1] = CraftRecipeTask:new{recipe=type,
+        qty=math.ceil(short / math.max(Recipes.product_amount(recipe, type) or 1, 1)), background=true};
+    end
+  end
+  if(#crafts > 0) then
+    args.machine:pushStart(crafts);
+    return;
+  end
+  self.repairs = (self.repairs or 0) + 1;
+  log(self.blueprint.name .. " at " .. self.location.x .. ", " .. self.location.y .. " is missing " ..
+    table.concat(names, ", ") .. ": placing again (" .. self.repairs .. " of " .. REPAIRS .. ")", "INFO");
+  local outside = outside_of(blueprint, blueprint.corner);
+  local tasks = {};
+  for i, building in ipairs(missing) do
+    tasks[#tasks + 1] = build_task(blueprint, building, outside);
+  end
+  args.machine:pushStart(tasks);
+end
+
+-- Called when a building is still missing after that.
 function BuildBlueprintTask:retryElsewhere(player)
   local missing = {};
   for i, building in ipairs(self.built.buildings) do
@@ -103,6 +173,7 @@ function BuildBlueprintTask:retryElsewhere(player)
       missing[#missing + 1] = building.type;
     end
   end
+  WirePoles.changed(); -- (its poles with it)
   storage.resource_managers[player.index]:unregister_source(self.source);
   BlueprintPlan.clear(self.plan);
   self.plan = nil;
@@ -112,6 +183,7 @@ function BuildBlueprintTask:retryElsewhere(player)
   log(self.blueprint.name .. " at " .. self.location.x .. ", " .. self.location.y .. " is missing " ..
     table.concat(missing, ", ") .. " (attempt " .. self.attempts .. ")", "WARN");
   self.location, self.built, self.source, self.goal_set, self.reuse, self.skip = nil, nil, nil, false, nil, nil;
+  self.repairs = nil;
   if(self.attempts >= MAX_ATTEMPTS) then
     self:fail(player, "could not build " .. self.blueprint.name .. " after " .. self.attempts .. " attempts");
   end
@@ -164,6 +236,10 @@ function BuildBlueprintTask:toString()
 end
 
 local SEARCH_RADII = {100, 250};
+-- (power by water not found within those of the character: round the start, where it does not matter where the
+-- character happens to stand)
+local WATER_FROM_START = {350, 600};
+local FAR_FIRST = 350; -- the first step further for a blueprint with `far`
 local impassibleTiles = {
   "out-of-map",
   "deepwater",
@@ -294,7 +370,21 @@ function BuildBlueprintTask.pump_fits(surface, name, at, direction)
   return true;
 end
 
+-- Whether a nest or a worm stands where the blueprint at `position` would: the game takes no building on
+-- one (the oil field 275 tiles from the port, 2026-12-11: three pumpjacks failed and the rest were given up).
+function BuildBlueprintTask:onNest(player, position)
+  local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge;
+  for i, item in pairs(self.blueprint.geometry) do
+    local x, y = position.x + item.position.x + TILE_OFFSET, position.y + item.position.y + TILE_OFFSET;
+    x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x), math.max(y1, y);
+  end
+  if(x0 > x1) then return false; end
+  return player.surface.count_entities_filtered{area={{math.floor(x0), math.floor(y0)},
+    {math.floor(x1) + 1, math.floor(y1) + 1}}, force="enemy", type={"unit-spawner", "turret"}, limit=1} > 0;
+end
+
 function BuildBlueprintTask:canBuildAtPosition(player, position)
+  if(self:touchesPipes(player, position) or self:onNest(player, position)) then return false; end
   --for each item in the geometry, verify
   --  a) it's dry land - or water where the blueprint needs water (in front of
   --     an offshore pump), or either on the shore under the pump
@@ -565,6 +655,87 @@ function BuildBlueprintTask:findAtColumn(player)
   return nil;
 end
 
+-- Whether `entity` is a boiler (anchor.type) of ours facing as the anchor does, or nil.
+local function row_end(player, anchor, position)
+  local entity = player.surface.find_entity(anchor.type, position);
+  if(entity and entity.force.name == player.force.name
+      and entity.direction == (anchor.direction or defines.direction.north)) then
+    return entity;
+  end
+  return nil;
+end
+
+--[[
+  A blueprint with a tail (blueprint.tail, a power row): the spot where the tail carries on a row of ours - its
+  anchor on the row's last boiler, the rest on free ground past it, no pump and no new stretch of shore - while
+  the row stays within Floorplan.C.ROW_BOILERS; the spot the plan has for it first. self.blueprint becomes the
+  tail (self.full keeps the whole one). Nil when no row has room.
+]]
+function BuildBlueprintTask:findAtTail(player)
+  local name = self.blueprint.tail;
+  local first = BlueprintLibrary.get(name);
+  local anchor = first and first.anchors and first.anchors[1];
+  if(not anchor) then return nil; end
+  -- the boilers of our power rows, and the plan's spot for this tail: {x, y, orient}
+  local spots = {};
+  local fp = Rules.on(player, "floorplan") and Floorplan.get(player);
+  local cell = fp and self.slot and fp.cells[self.slot];
+  if(cell and cell.tail) then
+    local tail = BlueprintLibrary.get(name, cell.orient);
+    local a = tail.anchors[1];
+    spots[1] = {x=cell.x + a.position.x, y=cell.y + a.position.y, orient=cell.orient or Orientation.base()};
+  end
+  local manager = storage.resource_managers[player.index];
+  for i, source in ipairs(manager and manager.sources or {}) do
+    local blueprint = source.blueprint;
+    for j, building in ipairs(blueprint and blueprint.power and blueprint.buildings or {}) do
+      local entity = building.type == anchor.type and blueprint:entity(j);
+      if(entity) then spots[#spots + 1] = {x=entity.position.x, y=entity.position.y}; end
+    end
+  end
+  local full = self.blueprint;
+  for i, spot in ipairs(spots) do
+    -- (a row of ours may be turned any way: the tail turned as it is, the wrong turn finds no room)
+    for k, orient in ipairs(spot.orient and {spot.orient} or Orientation.all(Orientation.base().turns)) do
+      local tail = BlueprintLibrary.get(name, orient);
+      anchor = tail.anchors[1];
+      local entity = row_end(player, anchor, spot);
+      if(entity) then
+        -- from one boiler of the row to the one before it: the anchor and the tail's boiler next to it
+        local back, own = nil, 0;
+        for j, b in ipairs(tail.buildings) do
+          if(b.type == anchor.type) then
+            own = own + 1;
+            local dx, dy = anchor.position.x - b.position.x, anchor.position.y - b.position.y;
+            if(not back or dx * dx + dy * dy < back.x * back.x + back.y * back.y) then back = {x=dx, y=dy}; end
+          end
+        end
+        local length, boiler = 0, entity;
+        while(boiler) do
+          length = length + 1;
+          boiler = row_end(player, anchor, {x=spot.x + length * back.x, y=spot.y + length * back.y});
+        end
+        if(length + own <= Floorplan.C.ROW_BOILERS) then
+          local position = {x=math.floor(spot.x - anchor.position.x + 0.5) + 0.5,
+            y=math.floor(spot.y - anchor.position.y + 0.5) + 0.5};
+          self.blueprint, self.reusing = tail, {[entity.unit_number]=true};
+          local fits = not self:isBadSpot(position) and self:canBuildAtPosition(player, position);
+          if(not fits and spot.orient) then
+            log("No room to carry on the row at " .. spot.x .. ", " .. spot.y .. ": " .. Floorplan.why(player, self, position), "INFO");
+          end
+          self.reusing = nil;
+          if(fits) then
+            self.full = full;
+            return position;
+          end
+          self.blueprint = full;
+        end
+      end
+    end
+  end
+  return nil;
+end
+
 -- For a blueprint that runs on our power (blueprint.powered): the spot where its
 -- first pole is as close as it can be to a pole of ours on a network, yet
 -- within the wire reach of both, so the game wires them together. Our poles
@@ -585,7 +756,9 @@ function BuildBlueprintTask:findInLine(player)
   if(#heads == 0) then
     return nil;
   end
-  local senders = (ConnectBelts.open(player, true));
+  -- (a block with fluid takes only an end that has the item: its pipe reaches anywhere, a belt does not.
+  -- In line with the dry coal end of a furnace line the plastic plant got none, 2026-12-11)
+  local senders = (ConnectBelts.open(player, not self.blueprint.fluid_in));
   table.sort(senders, function(a, b)
     return util.distance(player.position, a.entity.position) < util.distance(player.position, b.entity.position);
   end);
@@ -638,6 +811,11 @@ function BuildBlueprintTask:findPoweredLocation(player)
   -- a blueprint that takes a line stands as near as it can to the end it is
   -- to be fed from; the others nearest the player
   local from = player.position;
+  -- one that takes a fluid stands as near as it can to the tank that holds it
+  if(self.blueprint.fluid_in) then
+    local tank = ConnectPipes.tank(player, self.blueprint.fluid_in);
+    if(tank) then from = tank.position; end
+  end
   local taken = {};
   for i, port in ipairs(self.blueprint.ports or {}) do
     if(port.kind == "in") then taken[port.item] = true; end
@@ -1066,6 +1244,12 @@ end
 -- Center of the blueprint's geometry tile (0, 0), or nil: the spot nearest the
 -- search origin where it fits.
 function BuildBlueprintTask:findLocation(player)
+  -- (a spot tried before was the tail's: the whole blueprint again)
+  if(self.full) then self.blueprint, self.full = self.full, nil; end
+  if(self.blueprint.tail) then
+    local position = self:findAtTail(player);
+    if(position) then return position; end
+  end
   -- one fed by a blueprint of its own (fed_by) waits for one to stand with its end free
   if(self.blueprint.fed_by and #ConnectBelts.waiting_for(player, self.blueprint) == 0) then
     log(self.blueprint.name .. ": no " .. self.blueprint.fed_by .. " of ours waits for it", "WARN");
@@ -1125,7 +1309,52 @@ function BuildBlueprintTask:findAtSource(player)
   return nil;
 end
 
+-- The port of a fluid: by our building nearest a pumpjack of ours, so the pipe is short and the tank stays at
+-- the base. Nil while no pumpjack stands.
+function BuildBlueprintTask:findAtPumpjack(player)
+  local pumps, others = {}, {};
+  for i, blueprint in ipairs(Rule.blueprints(player)) do
+    for j, building in ipairs(blueprint.buildings or {}) do
+      local entity = building.entity;
+      if(entity and entity.valid) then
+        if(building.type == "pumpjack") then pumps[#pumps + 1] = entity;
+        -- (the pumpjack's own pole is no part of the base)
+        elseif(not blueprint.far) then others[#others + 1] = entity; end
+      end
+    end
+  end
+  local best, distance;
+  for i, pump in ipairs(pumps) do
+    for j, entity in ipairs(others) do
+      local d = util.distance(pump.position, entity.position);
+      if(not distance or d < distance) then best, distance = entity.position, d; end
+    end
+  end
+  return best and self:searchAround(player, best, 0);
+end
+
+-- Whether a blueprint with fluid, put at `position`, would leave less than two tiles to a pipe or a tank of
+-- ours: against one the fluids meet (a plant's gas inlet on the crude pipe), and a single tile between is the
+-- joint of both, where no pipe can be led (2026-12-11).
+function BuildBlueprintTask:touchesPipes(player, position)
+  local blueprint = self.blueprint;
+  if(not (blueprint.fluid_in or blueprint.fluid_out)) then return false; end
+  for i, building in ipairs(blueprint.buildings) do
+    local prototype = prototypes.entity[building.type];
+    local x, y = position.x + building.position.x, position.y + building.position.y;
+    local w, h = prototype.tile_width / 2 + 2, prototype.tile_height / 2 + 2;
+    if(player.surface.count_entities_filtered{area={{x - w + 0.1, y - h + 0.1}, {x + w - 0.1, y + h - 0.1}},
+        force=player.force, type={"pipe", "pipe-to-ground", "storage-tank"}} > 0) then
+      return true;
+    end
+  end
+  return false;
+end
+
 function BuildBlueprintTask:searchLocation(player)
+  if(self.blueprint.port_of) then
+    return self:findAtPumpjack(player);
+  end
   if(self.blueprint.shared) then
     return self:findAtColumn(player);
   end
@@ -1144,8 +1373,16 @@ function BuildBlueprintTask:searchLocation(player)
   local origin = self:searchOrigin(player);
   local anchor = BuildBlueprintTask.anchor(self.blueprint);
   if(self.blueprint.power) then
-    for i, radius in ipairs(SEARCH_RADII) do
-      for j, water in ipairs(shore_tiles(player.surface, origin, radius)) do
+    local searches = {};
+    for i, radius in ipairs(SEARCH_RADII) do searches[#searches + 1] = {origin, radius}; end
+    local start = player.force.get_spawn_position(player.surface);
+    for i, radius in ipairs(WATER_FROM_START) do searches[#searches + 1] = {start, radius, generate=true}; end
+    for i, search in ipairs(searches) do
+      if(search.generate) then
+        player.surface.request_to_generate_chunks(search[1], math.ceil(search[2] / 32));
+        player.surface.force_generate_chunk_requests();
+      end
+      for j, water in ipairs(shore_tiles(player.surface, search[1], search[2])) do
         local position = {x=water.x - anchor.x, y=water.y - anchor.y};
         if(not self:isBadSpot(position) and self:canBuildAtPosition(player, position)) then
           return position;
@@ -1154,7 +1391,16 @@ function BuildBlueprintTask:searchLocation(player)
     end
     return nil;
   end
-  for i, radius in ipairs(SEARCH_RADII) do
+  local radii = SEARCH_RADII;
+  if(self.blueprint.far) then radii = {SEARCH_RADII[1], SEARCH_RADII[2], FAR_FIRST, self.blueprint.far}; end
+  for i, radius in ipairs(radii) do
+    if(radius > SEARCH_RADII[#SEARCH_RADII]) then
+      -- (nothing near: the map that far out is generated, as the plan of the base does near the landing. In
+      -- steps: with 600 tiles round at once, 3330 chunks, the whole surface's searches made the game 3 times
+      -- slower, 2026-12-11)
+      player.surface.request_to_generate_chunks(origin, math.ceil(radius / 32));
+      player.surface.force_generate_chunk_requests();
+    end
     local resources = player.surface.find_entities_filtered{position=origin, radius=radius, name=self.blueprint.resource}
     table.sort(resources, function(a, b)
       return util.distance(origin, a.position) < util.distance(origin, b.position);
@@ -1224,18 +1470,23 @@ function BuildBlueprintTask:tick (args)
 
   if(self.built) then
     -- the build tasks are done but achieved() said a building is missing
-    self:retryElsewhere(player);
+    if((self.repairs or 0) < REPAIRS) then
+      self:placeMissing(args);
+    else
+      self:retryElsewhere(player);
+    end
     return;
   end
 
   if(not self.location) then
-    if(self.blueprint.resource == nil and not self.blueprint.powered) then
+    if(self.blueprint.resource == nil and not self.blueprint.powered and not self.blueprint.port_of) then
       self:fail(player, "don't know where to put " .. self.blueprint.name .. ": it needs no resource");
       return;
     end
     self.location = self:findLocation(player);
     if(not self.location) then
-      local where = self.blueprint.resource and (self.blueprint.resource .. " spot within " .. SEARCH_RADII[#SEARCH_RADII] .. " tiles")
+      local reach = self.blueprint.power and WATER_FROM_START[#WATER_FROM_START] or SEARCH_RADII[#SEARCH_RADII];
+      local where = self.blueprint.resource and (self.blueprint.resource .. " spot within " .. reach .. " tiles")
         or "spot in wire reach of our poles";
       self:fail(player, "no place to build " .. self.blueprint.name .. ": no suitable " .. where);
       return;
@@ -1305,17 +1556,8 @@ function BuildBlueprintTask:tick (args)
   local corner = {x=math.floor(self.location.x), y=math.floor(self.location.y)};
   blueprint.corner = corner; -- (BuildBlueprintTask.corner_of)
   blueprint.slot = self.slot; -- (its cell in the plan: ConnectBelts follows the planned belts)
-  -- a partial one (a drill column) is built from beside it, see PlaceBuildingTask
-  local outside;
-  if(blueprint.partial) then
-    for i, building in ipairs(blueprint.buildings) do
-      local area = BlueprintString.footprint(prototypes.entity[building.type],
-        {x=corner.x + building.position.x, y=corner.y + building.position.y}, building.direction or defines.direction.north);
-      outside = outside or {x0=area.x0, y0=area.y0, x1=area.x1 + 1, y1=area.y1 + 1};
-      outside.x0, outside.y0 = math.min(outside.x0, area.x0), math.min(outside.y0, area.y0);
-      outside.x1, outside.y1 = math.max(outside.x1, area.x1 + 1), math.max(outside.y1, area.y1 + 1);
-    end
-  end
+  -- a partial one (a drill column) is built from beside it
+  local outside = outside_of(blueprint, corner);
   local tasks = {};
   for i, building in pairs(blueprint.buildings) do
     local reused = self.reuse and self.reuse[i];
@@ -1324,12 +1566,7 @@ function BuildBlueprintTask:tick (args)
     elseif(reused and reused.valid) then
       building.entity = reused; -- ours already (the power blueprint's lab)
     else
-      local building_position = {x=corner.x + building.position.x, y=corner.y + building.position.y};
-      tasks[#tasks + 1] = BuildBuildingTask:new{type=building.type,
-                                                building=building,
-                                                position=building_position,
-                                                direction=building.direction or defines.direction.north,
-                                                outside=outside}
+      tasks[#tasks + 1] = build_task(blueprint, building, outside);
     end
   end
   -- nearest first from where the character stands, each next one nearest to
