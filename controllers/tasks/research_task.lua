@@ -61,20 +61,101 @@ function ResearchTask.assemblers(player, pack)
   return result;
 end
 
+-- The ingredients of `machine`'s recipe the bot carries to it ({name = true}):
+-- all of them, but those an inserter of its blueprint brings, from another
+-- machine of it (the gears of a red science unit) or from a belt a line of
+-- ours feeds (its copper, once the line is laid). With no player, all.
+-- `seen` (optional): one check's lookups, shared by its calls (the machines'
+-- blueprints and the lines, ConnectBelts.fed): nothing is built meanwhile.
+local function owner(player, machine, seen)
+  if(not seen.owners) then
+    seen.owners = {};
+    for i, blueprint in ipairs(Rule.blueprints(player)) do
+      for index, building in ipairs(blueprint.buildings or {}) do
+        local entity = building.entity;
+        if(entity and entity.valid and entity.unit_number and not seen.owners[entity.unit_number]) then
+          seen.owners[entity.unit_number] = {blueprint=blueprint, index=index};
+        end
+      end
+    end
+  end
+  return seen.owners[machine.unit_number];
+end
+
+function ResearchTask.carried(machine, player, seen)
+  local all = {};
+  for i, ingredient in pairs(machine.get_recipe().ingredients) do all[ingredient.name] = true; end
+  if(not player or not storage.resource_managers or not storage.resource_managers[player.index]) then
+    return all;
+  end
+  seen = seen or {};
+  local own = owner(player, machine, seen);
+  if(own) then
+    local blueprint, index = own.blueprint, own.index;
+    -- what building `b` gets from the bot: its inputs no line brings yet
+    local function by_hand(b)
+      local result = {};
+      for j, input in ipairs(blueprint.inputs) do
+        if(input.building == b and input.slot == "input" and
+            not ConnectBelts.supplied(player, blueprint, input, seen)) then
+          result[input.type] = true;
+        end
+      end
+      return result;
+    end
+    local result = by_hand(index);
+    -- an ingredient another machine of the blueprint makes for it counts as
+    -- brought only once that one gets everything by line, or, fed by none
+    -- (from a building it shares), can give one now: until then the bot
+    -- carries it (the gears, while the gear machine waits for iron; a red
+    -- science at a column whose furnace gives nothing)
+    local function empty(b)
+      for j, input in ipairs(blueprint.inputs) do
+        if(input.building == b) then return false; end
+      end
+      local e = blueprint.buildings[b].entity;
+      if(not (e and e.valid) or e.is_crafting() or not e.get_inventory(defines.inventory.crafter_output).is_empty()) then
+        return false;
+      end
+      local recipe, input = e.get_recipe(), e.get_inventory(defines.inventory.crafter_input);
+      for j, ingredient in pairs(recipe and recipe.ingredients or {}) do
+        if(input.get_item_count(ingredient.name) < ingredient.amount) then return true; end
+      end
+      return false;
+    end
+    for name in pairs(all) do
+      if(not result[name]) then
+        for b, other in ipairs(blueprint.buildings) do
+          if(b ~= index and other.recipe == name and (next(by_hand(b)) or empty(b))) then result[name] = true; end
+        end
+      end
+    end
+    return result;
+  end
+  return all;
+end
+
 -- The packs `machine` holds or will make from what it holds: its output,
--- the craft under way and as many crafts as its ingredients allow.
-function ResearchTask.in_machine(machine, pack)
+-- the craft under way and as many crafts as its ingredients allow - those the
+-- bot carries (ResearchTask.carried, with `player`): what inserters bring
+-- doesn't run out, and a machine they bring everything to counts FULL_PACKS.
+function ResearchTask.in_machine(machine, pack, player, seen)
   local recipe = machine.get_recipe();
   local made = 1;
   for i, product in pairs(recipe.products) do
     if(product.name == pack) then made = product.amount or 1; end
   end
+  local carried = ResearchTask.carried(machine, player, seen);
   local input = machine.get_inventory(defines.inventory.crafter_input);
   local crafts = math.huge;
   for i, ingredient in pairs(recipe.ingredients) do
-    crafts = math.min(crafts, math.floor(input.get_item_count(ingredient.name) / ingredient.amount));
+    if(carried[ingredient.name]) then
+      crafts = math.min(crafts, math.floor(input.get_item_count(ingredient.name) / ingredient.amount));
+    end
   end
-  if(crafts == math.huge) then crafts = 0; end
+  if(crafts == math.huge) then
+    return next(carried) == nil and FULL_PACKS or 0;
+  end
   if(machine.is_crafting()) then crafts = crafts + 1; end
   return machine.get_inventory(defines.inventory.crafter_output).get_item_count(pack) + crafts * made;
 end
@@ -173,6 +254,21 @@ function ResearchTask.usable_in_labs(labs, tech, item)
   return total;
 end
 
+-- The labs (unit numbers) that inserters feed from the belt `start` or any belt it leads on to (`taking`: belt unit
+-- number -> labs), as a list.
+function ResearchTask.belt_labs(start, taking)
+  local labs, seen, queue, count = {}, {}, {start}, 0;
+  while(#queue > 0 and count < 400) do
+    local belt = table.remove(queue);
+    if(belt.valid and not seen[belt.unit_number]) then
+      seen[belt.unit_number], count = true, count + 1;
+      for i, id in ipairs(taking[belt.unit_number] or {}) do labs[#labs + 1] = id; end
+      for i, next_belt in ipairs(belt.belt_neighbours.outputs) do queue[#queue + 1] = next_belt; end
+    end
+  end
+  return labs;
+end
+
 -- Our labs in groups joined by the inserters that pass packs from lab to lab,
 -- each with the assembling machines on a network whose inserter puts one of
 -- the packs of `tech` into it: {{labs = {...}, machines = {pack = {...}}}, ...}.
@@ -193,8 +289,21 @@ function ResearchTask.groups(player, tech)
     return player.surface.find_entities_filtered{position=position, force=player.force,
       type={"lab", "assembling-machine"}}[1];
   end
-  local feeds = {};
-  for i, inserter in ipairs(player.surface.find_entities_filtered{force=player.force, type="inserter"}) do
+  local feeds, taking = {}, {};
+  local inserters = player.surface.find_entities_filtered{force=player.force, type="inserter"};
+  -- (labs taking from a belt: belt tile -> labs)
+  local function belt_at(position)
+    return player.surface.find_entities_filtered{position=position, force=player.force,
+      type={"transport-belt", "underground-belt", "splitter"}}[1];
+  end
+  for i, inserter in ipairs(inserters) do
+    local belt, lab = belt_at(inserter.pickup_position), at(inserter.drop_position);
+    if(belt and lab and parent[lab.unit_number or -1]) then
+      taking[belt.unit_number] = taking[belt.unit_number] or {};
+      table.insert(taking[belt.unit_number], lab.unit_number);
+    end
+  end
+  for i, inserter in ipairs(inserters) do
     local from, to = at(inserter.pickup_position), at(inserter.drop_position);
     if(from and to and parent[to.unit_number]) then
       if(parent[from.unit_number]) then
@@ -202,6 +311,13 @@ function ResearchTask.groups(player, tech)
       elseif(makes[from.unit_number]) then
         feeds[#feeds + 1] = {made=makes[from.unit_number], lab=to.unit_number};
       end
+    elseif(from and makes[from.unit_number] and belt_at(inserter.drop_position)) then
+      -- a machine putting packs on a belt: the labs along the belt downstream share them, as one group
+      local first;
+      for j, lab_id in ipairs(ResearchTask.belt_labs(belt_at(inserter.drop_position), taking)) do
+        if(first) then parent[root(lab_id)] = root(first); else first = lab_id; end
+      end
+      if(first) then feeds[#feeds + 1] = {made=makes[from.unit_number], lab=first}; end
     end
   end
   local groups, by_root = {}, {};
@@ -236,9 +352,10 @@ end
 -- the complete groups holding the fewest (it runs out first) among those with
 -- less than their share of what is left: the group's by its labs, split evenly
 -- over its machines of that pack so that they all work at once.
-function ResearchTask.grouped(player, tech, after)
+function ResearchTask.grouped(player, tech, after, seen)
   local ingredients = tech.research_unit_ingredients;
   if(#ingredients < 2) then return nil; end
+  seen = seen or {};
   local first = ingredients[1];
   local left = math.ceil((ResearchTask.packs_wanted(player.force, tech, after)[first.name] or 0) / first.amount);
   local short, total_labs, complete = left, 0, {};
@@ -258,7 +375,7 @@ function ResearchTask.grouped(player, tech, after)
       end
       local count = 0;
       for j, machine in ipairs(group.machines[ingredient.name]) do
-        count = count + ResearchTask.in_machine(machine, ingredient.name);
+        count = count + ResearchTask.in_machine(machine, ingredient.name, player, seen);
       end
       units = math.min(units, math.floor(count / ingredient.amount));
     end
@@ -276,7 +393,7 @@ function ResearchTask.grouped(player, tech, after)
     for k, ingredient in ipairs(ingredients) do
       local machines = group.machines[ingredient.name];
       for j, machine in ipairs(machines) do
-        local held = ResearchTask.in_machine(machine, ingredient.name);
+        local held = ResearchTask.in_machine(machine, ingredient.name, player, seen);
         local lacking = math.ceil(share / #machines) - held;
         if(lacking > 0 and (not best or held < best.held)) then
           best = make_delivery(machine, ingredient.name, held, lacking, short);
@@ -292,8 +409,9 @@ end
 -- What the labs still lack for the rest of the research, counting what our
 -- assembling machines will make for them: {pack = count}. For a pack that
 -- machines make, `after`'s research counts too (packs_wanted).
-function ResearchTask.missing(player, tech, after)
-  local grouped = ResearchTask.grouped(player, tech, after);
+function ResearchTask.missing(player, tech, after, seen)
+  seen = seen or {};
+  local grouped = ResearchTask.grouped(player, tech, after, seen);
   if(grouped) then
     return grouped.short > 0 and {[grouped.pack]=grouped.short} or {};
   end
@@ -305,7 +423,7 @@ function ResearchTask.missing(player, tech, after)
     if(#machines > 0) then count = wanted[item]; end
     local short = count - ResearchTask.usable_in_labs(labs, tech, item);
     for i, machine in ipairs(machines) do
-      short = short - ResearchTask.in_machine(machine, item);
+      short = short - ResearchTask.in_machine(machine, item, player, seen);
     end
     if(short > 0) then result[item] = short; end
   end
@@ -317,14 +435,15 @@ end
 -- holding fewer than `below` of them - or {pack=, amount=} without a machine:
 -- packs the labs still lack, to hand-craft.
 function ResearchTask.next_delivery(player, tech, after, below)
-  local grouped = ResearchTask.grouped(player, tech, after);
+  local seen = {};
+  local grouped = ResearchTask.grouped(player, tech, after, seen);
   if(grouped) then
     if(grouped.short > 0 and grouped.held < below) then
       return grouped;
     end
     return nil;
   end
-  local missing = ResearchTask.missing(player, tech, after);
+  local missing = ResearchTask.missing(player, tech, after, seen);
   local packs = {};
   for pack in pairs(missing) do packs[#packs + 1] = pack; end
   table.sort(packs); -- same order on every run
@@ -338,7 +457,7 @@ function ResearchTask.next_delivery(player, tech, after, below)
     -- so that they finish together
     local machine, held, total = nil, math.huge, short;
     for j, other in ipairs(machines) do
-      local count = ResearchTask.in_machine(other, pack);
+      local count = ResearchTask.in_machine(other, pack, player, seen);
       total = total + count;
       if(count < held) then machine, held = other, count; end
     end
@@ -350,7 +469,7 @@ function ResearchTask.next_delivery(player, tech, after, below)
 end
 
 -- {item = count} of ingredients for `packs` packs of `machine`'s recipe.
-local function ingredients_for(machine, pack, packs)
+local function ingredients_for(machine, pack, packs, player)
   local recipe = machine.get_recipe();
   local made = 1;
   for i, product in pairs(recipe.products) do
@@ -358,8 +477,9 @@ local function ingredients_for(machine, pack, packs)
   end
   local crafts = math.ceil(packs / made);
   local result = {};
+  local carried = ResearchTask.carried(machine, player);
   for i, ingredient in pairs(recipe.ingredients) do
-    result[ingredient.name] = ingredient.amount * crafts;
+    if(carried[ingredient.name]) then result[ingredient.name] = ingredient.amount * crafts; end
   end
   return result;
 end
@@ -406,7 +526,7 @@ function ResearchTask:needs (args)
   local delivery = self:current_delivery(args.player);
   if(not delivery) then return nil; end
   if(delivery.machine) then
-    return ingredients_for(delivery.machine, delivery.pack, delivery.amount);
+    return ingredients_for(delivery.machine, delivery.pack, delivery.amount, args.player);
   end
   return {[delivery.pack] = math.min(delivery.amount, BATCH)};
 end
@@ -415,7 +535,7 @@ end
 -- missing first, then walks there and puts them in.
 function ResearchTask:feed(args, machine, pack, packs)
   local player = args.player;
-  local wanted = ingredients_for(machine, pack, packs);
+  local wanted = ingredients_for(machine, pack, packs, player);
   local names = {};
   for name in pairs(wanted) do names[#names + 1] = name; end
   table.sort(names); -- same order on every run

@@ -75,7 +75,11 @@ end
 T.describe("Green science blueprints", function()
   T.it("read without errors or warnings, with their packs", function()
     for _, case in ipairs({ { "green-science-north", { GREEN } }, { "science-station", { RED, GREEN } } }) do
-      local data, problem, checks = BlueprintString.parse{ name = case[1], blueprint = LIBRARY.blueprints[case[1]] }
+      local spec = { name = case[1], blueprint = LIBRARY.blueprints[case[1]] }
+      for _, entry in ipairs(LIBRARY.entries) do
+        if(entry.blueprint == case[1]) then spec.takes, spec.sends, spec.lanes = entry.takes, entry.sends, entry.lanes; end
+      end
+      local data, problem, checks = BlueprintString.parse(spec)
       T.truthy(data, tostring(problem))
       T.same(checks.errors, {}, case[1] .. " errors")
       T.same(checks.warnings, {}, case[1] .. " warnings")
@@ -131,10 +135,12 @@ T.describe("Building green science", function()
         if entity.type == "lab" then labs = labs + 1 end
         if entity.type == "electric-pole" then
           T.eq(entity.electric_network_id, pole.electric_network_id, "pole " .. i .. " wired")
-        else
+        elseif entity.type ~= "transport-belt" then
           T.truthy(supplied(placed, entity), entity.name .. " " .. i .. " in a pole's supply area")
         end
-        if entity.type == "inserter" then
+        local fed_by_belt = entity.type == "inserter" and at(placed, entity.pickup_position) and
+          at(placed, entity.pickup_position).type == "transport-belt"
+        if entity.type == "inserter" and not fed_by_belt then
           inserters = inserters + 1
           local from, to = at(placed, entity.pickup_position), at(placed, entity.drop_position)
           T.truthy(from and (from.type == "lab" or from.type == "assembling-machine"), "inserter " .. i .. " takes")
@@ -211,6 +217,41 @@ T.describe("ResearchTask by lab groups", function()
       second.destroy()
       green.get_inventory(defines.inventory.crafter_output).insert{ name = GREEN, count = 100 }
       T.same(ResearchTask.missing(player, tech), {}, "all supplied")
+    end)
+  end)
+end)
+
+T.describe("Labs on a pack belt", function()
+  local player
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 } }
+  end)
+
+  T.it("the labs taking from a belt are one group that the machines putting packs on it feed", function()
+    with_research(AFTER_GREEN, function()
+      local surface = Lab.surface()
+      local function make(name, position, extra)
+        extra = extra or {}
+        extra.name, extra.position, extra.force = name, position, "player"
+        return surface.create_entity(extra)
+      end
+      local red = make("assembling-machine-1", { 4.5, 5.5 }, { recipe = RED })
+      local green = make("assembling-machine-1", { 10.5, 5.5 }, { recipe = GREEN })
+      make("inserter", { 6.5, 5.5 }, { direction = defines.direction.west })
+      make("inserter", { 8.5, 5.5 }, { direction = defines.direction.east })
+      for y = 5.5, 13.5 do make("transport-belt", { 7.5, y }, { direction = defines.direction.south }) end
+      make("small-electric-pole", { 6.5, 3.5 }); make("small-electric-pole", { 8.5, 3.5 })
+      make("small-electric-pole", { 6.5, 7.5 }); make("small-electric-pole", { 6.5, 11.5 }); make("small-electric-pole", { 6.5, 15.5 })
+      make("lab", { 4.5, 9.5 }); make("lab", { 10.5, 9.5 }); make("lab", { 4.5, 13.5 })
+      make("inserter", { 6.5, 9.5 }, { direction = defines.direction.east })
+      make("inserter", { 8.5, 9.5 }, { direction = defines.direction.west })
+      make("inserter", { 6.5, 13.5 }, { direction = defines.direction.east })
+      local groups = ResearchTask.groups(player, game.forces.player.technologies["engine"])
+      T.eq(#groups, 1, "one group")
+      T.eq(#groups[1].labs, 3, "the three labs of the belt")
+      T.same({ groups[1].machines[RED][1] == red, groups[1].machines[GREEN][1] == green }, { true, true }, "both machines feed it")
     end)
   end)
 end)

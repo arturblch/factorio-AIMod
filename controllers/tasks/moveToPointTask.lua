@@ -3,7 +3,7 @@ require 'util'
 require('util/passable');
 require 'util/unreachable'
 
-local accuracy = 1;
+local ACCURACY = 1;
 local STUCK_TICKS = 180; -- 3 s without real progress means the way is blocked
 local STUCK_DISTANCE = 0.5;
 local LOST_TICKS = 600; -- 10 s of walking without getting closer: lost
@@ -12,10 +12,27 @@ local LOST_TICKS = 600; -- 10 s of walking without getting closer: lost
 -- a free spot (at most ESCAPE_TICKS) and asks again from there, once.
 local ESCAPE_DISTANCE = 1.5;
 local ESCAPE_TICKS = 60;
+-- Wedged (at the water's edge, say) with no spot around that the game calls
+-- free: it walks each of the 8 ways in turn, WIGGLE_TICKS each, until it has
+-- got WIGGLE_DISTANCE away.
+local WIGGLE_TICKS = 30;
+local WIGGLE_DISTANCE = 1;
+-- Still no route from the step aside (a cell between the drills of a column,
+-- which steering got into past its pole and the pathfinder sees no way out
+-- of): the same, but this far, before it gives up.
+local WIGGLE_OUT_DISTANCE = 3;
+local WIGGLE = {"south", "west", "north", "east", "southwest", "northwest", "northeast", "southeast"};
 -- A route to an entity that only has to be within reach ends this much
 -- short of the reach around the spot next to it (that spot is up to ~3 tiles
 -- from the entity's centre).
 local WITHIN_REACH_MARGIN = 4;
+-- A walk to reach an entity ends only once it is this much inside the reach:
+-- one ending right at its edge left the next task out of reach as soon as
+-- the character moved a little (2026-12-05, seed 950356627: the character on
+-- a belt pressed against a furnace, a burner 10.05 tiles off with a reach of
+-- 10; the walk ended at once, FuelBuildingTask found it out of reach the
+-- next tick and walked again, every 3 ticks for 15 minutes).
+local REACH_MARGIN = 1;
 local num_projections = 6;
 local max_turn_rate = 10; -- degrees
 local collision_turn_rate = max_turn_rate * 2;
@@ -62,6 +79,12 @@ end
    - reach: boolean; (Optional) stop as soon as `entity` is within reach.
             Needed for big entities such as huge rocks, whose center the
             character can never get close to.
+   - accuracy: number; (Optional) how near the target the walk ends (times
+            sqrt 2), ACCURACY without
+   - near: {x=, y=, distance=}; (Optional) the walk also ends once the
+            character is within `distance` of that point (a building to place
+            there: the route goes on to the target, the character stops as
+            soon as the spot is in reach)
   Walking is done by steering (feelers dodge trees and rocks). When that gets
   stuck (buildings, water, cliffs) the game's pathfinder is asked for a
   route, which is then followed waypoint by waypoint. If that gets stuck as
@@ -69,10 +92,14 @@ end
 ]]
 function MoveToPointTask:achieved (args)
   local player = args.player;
-  local maxDistance = (2 * (accuracy^2))^0.5
+  local maxDistance = (2 * ((self.accuracy or ACCURACY)^2))^0.5
   local reached = self.stuck or util.distance(player.position, {x=self.x, y=self.y}) < maxDistance
   if(self.reach and self.entity ~= nil) then
-    reached = reached or (not self.entity.valid) or player.can_reach_entity(self.entity);
+    reached = reached or (not self.entity.valid) or
+      (player.can_reach_entity(self.entity) and MoveToPointTask.well_within_reach(player, self.entity));
+  end
+  if(self.near) then
+    reached = reached or util.distance(player.position, self.near) <= self.near.distance;
   end
   if(reached) then
     self:destroyFeelers();
@@ -80,6 +107,23 @@ function MoveToPointTask:achieved (args)
     player.walking_state = {walking = false, direction = defines.direction.north};
   end
   return reached
+end
+
+-- Whether `entity`'s box is REACH_MARGIN or more inside `player`'s reach
+-- (true when the reach is unknown).
+function MoveToPointTask.well_within_reach(player, entity)
+  local reach = player.reach_distance;
+  local box = entity.bounding_box;
+  if(type(reach) ~= "number" or reach > 1000 or not box) then
+    return true;
+  end
+  local p = player.position;
+  local lt, rb = box.left_top or box[1], box.right_bottom or box[2];
+  local x0, y0 = lt.x or lt[1], lt.y or lt[2];
+  local x1, y1 = rb.x or rb[1], rb.y or rb[2];
+  local dx = math.max(x0 - p.x, 0, p.x - x1);
+  local dy = math.max(y0 - p.y, 0, p.y - y1);
+  return (dx * dx + dy * dy) ^ 0.5 <= reach - REACH_MARGIN;
 end
 
 function MoveToPointTask:giveUp(player, reason)
@@ -116,7 +160,10 @@ function MoveToPointTask:checkProgress(player)
   local stuck = game.tick - self.progress_tick > STUCK_TICKS;
   local lost = steering and game.tick - self.closer_tick > LOST_TICKS;
   if(stuck or lost) then
-    if(self.path_requested) then
+    if(self.path_requested and stuck and not self.wiggled) then
+      -- (wedged among trees the pathfinder routes past: seed 4 at (137.4, 6.7))
+      self:startWiggle(player, WIGGLE_OUT_DISTANCE);
+    elseif(self.path_requested) then
       self:giveUp(player, stuck and "Stuck even on the pathfinder's route" or "Lost even after the pathfinder's route");
     else
       log(string.format("%s at (%.1f, %.1f), asking the pathfinder", stuck and "Blocked" or "Not getting closer", p.x, p.y), "INFO");
@@ -135,8 +182,14 @@ function MoveToPointTask:requestPath(player)
     -- only reach is needed: a burner packed among the buildings of a column
     -- has no free tile within that radius on our side, and the bot stood on
     -- a smelting lane's belt asking for a route to it for the rest of the run
-    if(self.within_reach and player.reach_distance) then
-      radius = math.max(radius, player.reach_distance - WITHIN_REACH_MARGIN);
+    -- (not once such a request found no route: the pathfinder said so for a
+    -- radius of 6 from everywhere, with routes at 2.5 and 4 - the bot walked
+    -- to an assembler behind a lake for ever)
+    if(self.within_reach and player.reach_distance and not self.narrow) then
+      local wide = player.reach_distance - WITHIN_REACH_MARGIN;
+      if(wide > radius) then
+        radius, self.wide = wide, true;
+      end
     end
   end
   self.path_requested = true;
@@ -173,7 +226,13 @@ function MoveToPointTask:followPath(player)
       self.waypoint = 1;
     elseif(result.try_again_later) then
       self:requestPath(player);
+    elseif(self.wide and not self.narrow) then
+      self.narrow = true;
+      self:requestPath(player);
     elseif(not self.escaped and self:startEscape(player)) then
+      return true;
+    elseif(not self.wiggled) then
+      self:startWiggle(player, WIGGLE_OUT_DISTANCE);
       return true;
     else
       self:giveUp(player, "No route");
@@ -219,15 +278,23 @@ function MoveToPointTask:escapeSpot(player)
   return nil;
 end
 
+function MoveToPointTask:startWiggle(player, distance)
+  local p = player.position;
+  self.wiggled = true;
+  self.wiggle = {from={x=p.x, y=p.y}, way=1, started=game.tick, distance=distance};
+  log(string.format("No route from (%.1f, %.1f), trying every way out", p.x, p.y), "INFO");
+end
+
 function MoveToPointTask:startEscape(player)
   local spot = self:escapeSpot(player);
-  if(not spot) then
-    return false;
-  end
+  local p = player.position;
   self.escaped = true;
+  if(not spot) then
+    self:startWiggle(player, WIGGLE_DISTANCE);
+    return true;
+  end
   self.escape = spot;
   self.escape_until = game.tick + ESCAPE_TICKS;
-  local p = player.position;
   log(string.format("No route from (%.1f, %.1f), stepping to (%.1f, %.1f) to ask again", p.x, p.y, spot.x, spot.y), "INFO");
   return true;
 end
@@ -242,6 +309,19 @@ function MoveToPointTask:destroyFeelers()
     end
   end
   self.feelers = nil;
+end
+
+-- Interrupted (Task:interrupt): the walk starts over from wherever the
+-- character is when it is back on top: the route, the escape and the progress
+-- so far belong to the old position.
+function MoveToPointTask:interrupt(args)
+  Task.interrupt(self, args);
+  self:destroyFeelers();
+  self.path, self.path_requested, self.request_id, self.waypoint, self.following_done = nil, nil, nil, nil, nil;
+  self.escape, self.escape_until, self.escaped, self.wiggle, self.wiggled = nil, nil, nil, nil, nil;
+  self.wide, self.narrow = nil, nil;
+  self.progress_position, self.progress_tick, self.best_distance, self.closer_tick = nil, nil, nil, nil;
+  self.current_bearing = nil;
 end
 
 function MoveToPointTask:toString()
@@ -307,8 +387,25 @@ function MoveToPointTask:clampBearing()
   self.current_bearing = self.current_bearing % 360;
 end
 
+function MoveToPointTask:tickWiggle(player)
+  local wiggle = self.wiggle;
+  local way = wiggle.way + math.floor((game.tick - wiggle.started) / WIGGLE_TICKS);
+  self.progress_tick = game.tick; -- trying the ways out isn't being stuck
+  if(util.distance(player.position, wiggle.from) >= (wiggle.distance or WIGGLE_DISTANCE) or way > #WIGGLE) then
+    self.wiggle = nil;
+    player.walking_state = {walking = false, direction = defines.direction.north};
+    self:requestPath(player);
+    return;
+  end
+  player.walking_state = {walking = true, direction = defines.direction[WIGGLE[way]]};
+end
+
 function MoveToPointTask:tick (args)
   local player = args.player;
+  if(self.wiggle) then
+    self:tickWiggle(player);
+    return;
+  end
   self:checkProgress(player);
   if(self.stuck) then
     return;

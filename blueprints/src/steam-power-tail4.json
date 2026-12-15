@@ -1,0 +1,256 @@
+{
+ "blueprint": {
+  "label": "Steam power tail: four boilers and engines that carry on a row (the last boiler, east, is the end of the row they join: not built)",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "steam-engine"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "boiler",
+    "position": {
+     "x": 10.5,
+     "y": 7
+    }
+   },
+   {
+    "entity_number": 2,
+    "name": "boiler",
+    "position": {
+     "x": 7.5,
+     "y": 7
+    }
+   },
+   {
+    "entity_number": 3,
+    "name": "boiler",
+    "position": {
+     "x": 4.5,
+     "y": 7
+    }
+   },
+   {
+    "entity_number": 4,
+    "name": "boiler",
+    "position": {
+     "x": 1.5,
+     "y": 7
+    }
+   },
+   {
+    "entity_number": 5,
+    "name": "steam-engine",
+    "position": {
+     "x": 10.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 6,
+    "name": "steam-engine",
+    "position": {
+     "x": 7.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 7,
+    "name": "steam-engine",
+    "position": {
+     "x": 4.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 8,
+    "name": "steam-engine",
+    "position": {
+     "x": 1.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 9,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 10.5,
+     "y": 0.5
+    }
+   },
+   {
+    "entity_number": 10,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 6.5,
+     "y": 0.5
+    }
+   },
+   {
+    "entity_number": 11,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 1.5,
+     "y": 0.5
+    }
+   },
+   {
+    "name": "burner-inserter",
+    "position": {
+     "x": 10.5,
+     "y": 8.5
+    },
+    "direction": 8,
+    "entity_number": 12
+   },
+   {
+    "name": "burner-inserter",
+    "position": {
+     "x": 7.5,
+     "y": 8.5
+    },
+    "direction": 8,
+    "entity_number": 13
+   },
+   {
+    "name": "burner-inserter",
+    "position": {
+     "x": 4.5,
+     "y": 8.5
+    },
+    "direction": 8,
+    "entity_number": 14
+   },
+   {
+    "name": "burner-inserter",
+    "position": {
+     "x": 1.5,
+     "y": 8.5
+    },
+    "direction": 8,
+    "entity_number": 15
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 11.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 16
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 10.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 17
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 9.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 18
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 8.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 19
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 7.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 20
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 21
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 5.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 22
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 4.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 23
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 3.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 24
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 25
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 26
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 27
+   },
+   {
+    "name": "boiler",
+    "position": {
+     "x": 13.5,
+     "y": 7
+    },
+    "entity_number": 28
+   }
+  ]
+ }
+}

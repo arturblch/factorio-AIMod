@@ -1,6 +1,7 @@
 require 'util'
 require 'util/logger'
 require 'util/pickup'
+require 'util/orientation'
 require 'controllers/tasks/gatherResourcesTask'
 require 'controllers/tasks/placeBuildingTask'
 require 'controllers/tasks/craftRecipeTask'
@@ -21,11 +22,13 @@ require 'controllers/tasks/research_task'
 require 'controllers/tasks/stage_task'
 require 'controllers/tasks/lay_belt_task'
 require 'controllers/tasks/milestone_goal_task'
+require 'controllers/tasks/rebuild_blueprint_task'
 require 'controllers/managers/chest_resource_source'
 require 'controllers/managers/research_resource_source'
 require 'controllers/blueprints/library'
 require 'controllers/managers/resource_manager'
 require 'controllers/milestone'
+require 'controllers/splits_gui'
 require 'controllers/goalMachine'
 
 -- Every class whose instances end up in `storage` must be registered, otherwise
@@ -69,6 +72,7 @@ local persistent_classes = {
   CollectBlueprintOutputTask = CollectBlueprintOutputTask,
   TakeFromChestTask = TakeFromChestTask,
   MakeRoomTask = MakeRoomTask,
+  RebuildBlueprintTask = RebuildBlueprintTask,
 }
 for name, class in pairs(persistent_classes) do
   class.__index = class
@@ -82,6 +86,13 @@ AIMod = { classes = persistent_classes }
 -- milestone it researches up to.
 AIMod.DEFAULT_ORDER = "replay";
 AIMod.DEFAULT_MILESTONE = "oil-gathering";
+
+-- The way the base is laid out: every blueprint is built turned that way and the lines run along it
+-- (util/orientation.lua). `turns` 0..3 make the lines run south, west, north, east; `mirror` flips
+-- every blueprint left-right first. Set before the first blueprint is built; nothing turned by default.
+function AIMod.set_orientation(turns, mirror)
+  storage.orientation = Orientation.normal{turns=turns, mirror=mirror};
+end
 
 function AIMod.init_storage()
   storage.resource_managers = storage.resource_managers or {};
@@ -122,7 +133,13 @@ end
 
 function AIMod.tick_bot(player, machine)
   if(not machine:achieved{ player=player }) then
+    -- the stack first: a stuck step dropped, an urgent upkeep put on top
+    JamTimeout.tick(player, machine);
+    Preempt.tick(player, machine);
+    CraftWait.tick(player, machine);
     Pickup.tick(player);
+    Precraft.tick(player, machine);
+    QueueResearch.tick(player, machine);
     machine:tick{ player=player }
   end
 end
@@ -133,6 +150,24 @@ script.on_configuration_changed(AIMod.init_storage)
 script.on_event(defines.events.on_player_created, function(event)
   AIMod.setup_bot(game.get_player(event.player_index));
 end);
+
+-- Ore ran out somewhere: the rebuild_depleted rule looks for drills of ours
+-- left without ore. Only noted here: the rule decides between the steps.
+script.on_event(defines.events.on_resource_depleted, function(event)
+  storage.ore_depleted = storage.ore_depleted or event.tick;
+end)
+
+-- The splits panel: the tick a milestone is reached kept, the panel brought
+-- up to date once a second.
+script.on_event(defines.events.on_research_finished, function(event)
+  SplitsGui.research_finished(event.research.name, event.tick);
+end)
+
+script.on_nth_tick(60, function(event)
+  for i, player in pairs(game.connected_players) do
+    SplitsGui.update(player);
+  end
+end)
 
 -- Answers to MoveToPointTask's pathfinder requests; the task picks its own up.
 script.on_event(defines.events.on_script_path_request_finished, function(event)

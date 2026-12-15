@@ -16,5 +16,8 @@ function BuildNext:run(context)
   context.taken[index] = true;
   local blueprint = BlueprintLibrary.get(context.order[index]);
   log("Building " .. blueprint.name .. ", " .. index .. " of " .. #context.order .. " of the build order", "INFO");
-  return {BuildBlueprintTask:new{blueprint=blueprint}};
+  -- (one of a stage's `fill`: finding no place for it is no failure)
+  -- (its cell in the plan of the base, if it has one: Floorplan)
+  return {BuildBlueprintTask:new{blueprint=blueprint, slot=context.slots and context.slots[index] or nil,
+    optional=context.optional_from and index >= context.optional_from or nil}};
 end

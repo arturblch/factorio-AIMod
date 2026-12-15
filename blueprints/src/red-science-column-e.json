@@ -1,0 +1,16 @@
+{"blueprint":{"label":"Red science at the east furnaces of a burner iron column (the furnaces are the column's): plates by inserter into a gear machine, the gears into a red science machine, the packs into a lab","item":"blueprint",
+  "icons": [{"signal": {"name": "automation-science-pack"}, "index": 1}],
+  "entities": [
+    {"entity_number": 1, "name": "inserter", "position": {"x": 2.5, "y": 1.5}, "direction": 12},
+    {"entity_number": 2, "name": "inserter", "position": {"x": 2.5, "y": 2.5}, "direction": 12},
+    {"entity_number": 3, "name": "assembling-machine-1", "position": {"x": 4.5, "y": 1.5}, "recipe": "iron-gear-wheel"},
+    {"entity_number": 4, "name": "inserter", "position": {"x": 6.5, "y": 1.5}, "direction": 12},
+    {"entity_number": 5, "name": "assembling-machine-1", "position": {"x": 8.5, "y": 1.5}, "recipe": "automation-science-pack"},
+    {"entity_number": 6, "name": "inserter", "position": {"x": 10.5, "y": 1.5}, "direction": 12},
+    {"entity_number": 7, "name": "lab", "position": {"x": 12.5, "y": 1.5}},
+    {"entity_number": 8, "name": "small-electric-pole", "position": {"x": 2.5, "y": 0.5}},
+    {"entity_number": 9, "name": "small-electric-pole", "position": {"x": 6.5, "y": 0.5}},
+    {"entity_number": 10, "name": "small-electric-pole", "position": {"x": 10.5, "y": 0.5}},
+    {"entity_number": 11, "name": "stone-furnace", "position": {"x": 1, "y": 1}},
+    {"entity_number": 12, "name": "stone-furnace", "position": {"x": 1, "y": 3}}
+  ]}}

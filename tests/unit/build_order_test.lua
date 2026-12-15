@@ -13,7 +13,7 @@ T.describe("Build orders", function()
     T.eq(MilestoneGoalTask.next(order, { true, true, true }, any), nil, "all started")
   end)
 
-  T.it("names only blueprints of the library, and milestones of the solver's", function()
+  T.it("names only blueprints of the library, and milestones of the replay's", function()
     local known = {}
     for _, milestone in ipairs(StageCheck.MILESTONES) do known[milestone.tech] = true end
     for name, chain in pairs(MilestoneGoalTask.ORDERS) do
@@ -35,7 +35,7 @@ T.describe("Build orders", function()
     T.eq(first[1], "BurnerToFurnace")
     T.eq(#more - #first, 9, "the assemblers, the red science machines and the steam row")
     T.same(MilestoneGoalTask.queue("replay", "rocket-silo"), all)
-    T.eq(all[#all], "ScienceStation")
+    T.eq(all[#all], "Pumpjack")
   end)
 
   T.it("lists the stages up to the milestone, each with its blueprints", function()

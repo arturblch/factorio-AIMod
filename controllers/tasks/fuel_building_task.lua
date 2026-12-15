@@ -16,6 +16,7 @@ require 'controllers/tasks/gatherResourcesTask'
 ]]
 FuelBuildingTask = Task:new()
 local log = Logger.makeLogger("FuelBuildingTask");
+local MAX_WALKS = 5;
 
 local function target(self)
   local entity = self.building and self.building.entity;
@@ -69,6 +70,15 @@ function FuelBuildingTask:tick (args)
     if(self.approached and Unreachable.is(entity, Unreachable.BUILDING_TICKS)) then
       log("Can't get to " .. entity.name .. " at " .. entity.position.x .. ", " .. entity.position.y ..
           " to fuel it, skipping it", "WARN");
+      self.done = true;
+      return;
+    end
+    -- a walk there that ends out of reach again and again (the character
+    -- moved off by a belt): skip it rather than walk for ever
+    self.walks = (self.walks or 0) + 1;
+    if(self.walks > MAX_WALKS) then
+      log("Walked to " .. entity.name .. " at " .. entity.position.x .. ", " .. entity.position.y .. " " .. MAX_WALKS ..
+          " times without reaching it, skipping it", "WARN");
       self.done = true;
       return;
     end

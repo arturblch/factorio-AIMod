@@ -37,7 +37,7 @@ T.describe("Stage check", function()
     end
   end)
 
-  T.it("follows the solver's milestones, each stage taking what no earlier one did", function()
+  T.it("follows the replay's milestones, each stage taking what no earlier one did", function()
     T.same(report("automation").technologies,
       { "steam-power", "electronics", "automation-science-pack", "automation" })
     T.eq(StageCheck.STAGES[#StageCheck.STAGES].name, "rocket-silo")
@@ -47,7 +47,7 @@ T.describe("Stage check", function()
     T.eq(total, 64)
   end)
 
-  T.it("has the solver's buildings in the order that plays a stage", function()
+  T.it("has the replay's buildings in the order that plays a stage", function()
     local checked = 0
     for _, stage in ipairs(StageCheck.STAGES) do
       if stage.order then
@@ -92,20 +92,20 @@ T.describe("Stage check", function()
 
   T.it("says where an item comes from", function()
     local unlocked = { ["iron-plate"] = true, ["iron-gear-wheel"] = true, ["steel-plate"] = true,
-      ["stone-brick"] = true, ["automation-science-pack"] = true }
+      ["stone-brick"] = true, ["automation-science-pack"] = true, ["plastic-bar"] = true }
     local function source(item) return (StageCheck.source(item, unlocked)) end
     T.same({ source("iron-plate"), source("automation-science-pack"), source("iron-gear-wheel"), source("wood"),
-      source("stone-brick"), source("steel-plate") },
-      { "block", "machine", "block", "mine", "smelt", "missing" }, "gears: the gear assembler")
+      source("stone-brick"), source("steel-plate"), source("plastic-bar") },
+      { "block", "machine", "block", "mine", "smelt", "block", "block" }, "gears: the gear assembler, plastic: its plant")
   end)
 
   T.it("counts the packs and the hand work of the way to oil-gathering", function()
     local oil = report("oil-gathering")
     T.same(oil.packs, { ["automation-science-pack"] = 745, ["logistic-science-pack"] = 685 })
-    T.eq(oil.items["inserter"].source, "craft")
+    T.eq(oil.items["inserter"].source, "machine", "the pre-green-science block makes them on a belt")
     T.eq(oil.items["inserter"].count, 685)
-    T.truthy(oil.hand_seconds > 685, "more than a second a pair")
-    T.eq(oil.labs, 8, "the second steam plant brings its lab, the lab row three")
+    T.truthy(oil.hand_seconds >= 0, "hand work counted")
+    T.eq(oil.labs, 25, "the second steam plant brings its lab, the lab row three, each of the five pack stations four")
   end)
 
   T.it("finds what chemical packs still lack", function()

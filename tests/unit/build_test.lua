@@ -34,6 +34,24 @@ T.describe("PlaceBuildingTask", function()
     T.truthy(walk.y < SPOT.y - 2, "stands above the building, y=" .. tostring(walk and walk.y))
   end)
 
+  T.it("picks up what lies where it is to build first", function()
+    local player = Fakes.player{ surface = Lab.surface(), position = { x = 10, y = 7 }, items = { ["wooden-chest"] = 1 } }
+    Lab.surface().create_entity{ name = "item-on-ground", position = { x = 10.5, y = 10.5 }, stack = { name = "coal" } }
+    local task = PlaceBuildingTask:new{ type = "wooden-chest", position = { x = 10.5, y = 10.5 } }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.truthy(task.placed and task.placed.valid, "placed")
+    T.eq(player.get_main_inventory().get_item_count("coal"), 1, "the coal taken")
+  end)
+
+  T.it("tells the wire_poles rule of a pole it put up", function()
+    local player = Fakes.player{ surface = Lab.surface(), position = { x = 10, y = 7 }, items = { ["small-electric-pole"] = 1 } }
+    storage.wire_poles_check = { [player.index] = { tick = game.tick, apart = false } }
+    local task = PlaceBuildingTask:new{ type = "small-electric-pole", position = { x = 10.5, y = 10.5 } }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.truthy(task.placed and task.placed.valid, "placed")
+    T.eq(storage.wire_poles_check, nil, "the rule looks again")
+  end)
+
   T.it("opens only the blueprint's slots of a chest", function()
     local player = Fakes.player{ surface = Lab.surface(), position = { x = 10, y = 7 }, items = { ["wooden-chest"] = 1 } }
     local task = PlaceBuildingTask:new{ type = "wooden-chest", position = { x = 10.5, y = 10.5 }, building = { bar = 1 } }

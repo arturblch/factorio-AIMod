@@ -3,11 +3,12 @@
   the player is to see (a speedrun's splits). Reached or not, and nothing
   else decides it: never summed or averaged, and no time of its own - how fast
   comes after whether. What it shows beside, until it is reached, are its
-  indicators: how much of its research is done and how much of what the solver
-  has built by then (blueprints/milestones.lua, `need`) stands.
+  indicators: how much of its research is done and how much of what the replay
+  had built by then (blueprints/milestones.lua, `need`) stands.
 
-  Milestones are the solver's data and the game's research state: nothing of
-  them is kept in `storage`.
+  Milestones are the replay's data and the game's research state: nothing of
+  them is kept in `storage` but the tick each was reached, which the splits
+  panel shows (controllers/splits_gui.lua) and nothing decides by.
 
    - tech: the technology that makes it reached
    - research: the technologies researched for it since the milestone before
@@ -30,7 +31,7 @@ for i, data in ipairs(require 'blueprints/milestones') do
   by_tech[milestone.tech] = milestone;
 end
 
--- Every milestone, in the solver's sequence.
+-- Every milestone, in the replay's sequence.
 function Milestone.list()
   return list;
 end

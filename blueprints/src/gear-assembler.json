@@ -1,6 +1,6 @@
 {
  "blueprint": {
-  "label": "Gear assembler: an assembling machine making iron gear wheels, a pole",
+  "label": "An assembling machine making iron gear wheels, a pole, an inserter taking iron plates from a belt that runs past it and on",
   "item": "blueprint",
   "icons": [
    {
@@ -27,6 +27,42 @@
      "x": 3.5,
      "y": 0.5
     }
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 3.5,
+     "y": 1.5
+    },
+    "direction": 4,
+    "entity_number": 3
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 4.5,
+     "y": 0.5
+    },
+    "direction": 8,
+    "entity_number": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 4.5,
+     "y": 1.5
+    },
+    "direction": 8,
+    "entity_number": 5
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 4.5,
+     "y": 2.5
+    },
+    "direction": 8,
+    "entity_number": 6
    }
   ]
  }

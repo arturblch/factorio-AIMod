@@ -38,9 +38,12 @@ One fact lives in one place.
 
 | What | Where |
 |---|---|
-| an invariant, an API trap, a command, how a subsystem works, where the bot stands | `CLAUDE.md`, a line or two in its section |
+| what decides what to do next: where the bot stands, what blocks a milestone, a strategic finding or decision | root `CLAUDE.md`, a line or two in its section |
+| an invariant, an API trap, a command, how a subsystem works | the folder's `CLAUDE.md` (the table at the end of the root one) |
 | why a piece of code is the way it is | a comment at that code |
 | a user preference or correction, a fact about the machine or outside resources | memory (one file per fact + a line in `MEMORY.md`) |
 
 Dates absolute; a measurement is written with what produced it and what it is compared against; negative results
-are recorded too.
+are recorded too. `CLAUDE.md` keeps no history of measurements: where the bot stands is its route table, an
+experiment that was dropped is one line under "Tried and dropped". The root file stays about strategy (user,
+2026-12-08): technical detail goes down to the folder docs.

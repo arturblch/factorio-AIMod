@@ -1,0 +1,240 @@
+{
+ "blueprint": {
+  "label": "Refinery column: 3 links of the speedrun's column of 10, crude east, petroleum west into the tank at its foot",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "oil-refinery"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "oil-refinery",
+    "position": {
+     "x": 3.5,
+     "y": 2.5
+    },
+    "direction": 12,
+    "recipe": "basic-oil-processing"
+   },
+   {
+    "entity_number": 2,
+    "name": "pipe",
+    "position": {
+     "x": 0.5,
+     "y": 0.5
+    }
+   },
+   {
+    "entity_number": 3,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 0.5,
+     "y": 1.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 4,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 0.5,
+     "y": 4.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 5,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 6,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 6.5,
+     "y": 2.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 7,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 7.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 8,
+    "name": "oil-refinery",
+    "position": {
+     "x": 3.5,
+     "y": 7.5
+    },
+    "direction": 12,
+    "recipe": "basic-oil-processing"
+   },
+   {
+    "entity_number": 9,
+    "name": "pipe",
+    "position": {
+     "x": 0.5,
+     "y": 5.5
+    }
+   },
+   {
+    "entity_number": 10,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 0.5,
+     "y": 6.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 11,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 0.5,
+     "y": 9.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 12,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 6.5,
+     "y": 5.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 13,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
+     "y": 6.5
+    }
+   },
+   {
+    "entity_number": 14,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 6.5,
+     "y": 7.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 15,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 7.5,
+     "y": 7.5
+    }
+   },
+   {
+    "entity_number": 16,
+    "name": "oil-refinery",
+    "position": {
+     "x": 3.5,
+     "y": 12.5
+    },
+    "direction": 12,
+    "recipe": "basic-oil-processing"
+   },
+   {
+    "entity_number": 17,
+    "name": "pipe",
+    "position": {
+     "x": 0.5,
+     "y": 10.5
+    }
+   },
+   {
+    "entity_number": 18,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 0.5,
+     "y": 11.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 19,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 0.5,
+     "y": 14.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 20,
+    "name": "pipe-to-ground",
+    "position": {
+     "x": 6.5,
+     "y": 10.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 21,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
+     "y": 11.5
+    }
+   },
+   {
+    "entity_number": 22,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
+     "y": 12.5
+    }
+   },
+   {
+    "entity_number": 23,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
+     "y": 13.5
+    }
+   },
+   {
+    "entity_number": 24,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
+     "y": 14.5
+    }
+   },
+   {
+    "entity_number": 25,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 7.5,
+     "y": 12.5
+    }
+   },
+   {
+    "entity_number": 26,
+    "name": "storage-tank",
+    "position": {
+     "x": 1.5,
+     "y": 16.5
+    }
+   }
+  ]
+ }
+}

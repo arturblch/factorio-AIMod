@@ -4,7 +4,7 @@ local Fakes = require 'tests/lib/fakes'
 T.describe("Feeding assembling machines", function()
   local player, held
   local function machine(plates)
-    return { valid = true, get_item_count = function() return plates end }
+    return { valid = true, is_crafting = function() return false end, get_item_count = function() return plates end }
   end
   local function source(product, plates)
     local entity = machine(plates)
@@ -32,6 +32,22 @@ T.describe("Feeding assembling machines", function()
   T.it("leaves one that holds enough, and one whose product nothing uses", function()
     storage.resource_managers[player.index].sources = { source("iron-gear-wheel", 9), source("copper-cable", 0) }
     T.eq(FeedAssemblers:run({ player = player }), nil)
+  end)
+
+  T.it("feeds what a belt brings only while no line brings it", function()
+    local function run(joined, plates)
+      local one = source("iron-gear-wheel", plates)
+      one.blueprint.takes, one.blueprint.inputs[1].line = "iron-plate", true
+      storage.resource_managers[player.index].sources = { one }
+      local fed = ConnectBelts.fed
+      ConnectBelts.fed = function() return joined end
+      local tasks = FeedAssemblers:run({ player = player })
+      ConnectBelts.fed = fed
+      return tasks
+    end
+    T.eq(#run(false, 0), 1, "no line yet")
+    T.eq(#run(true, 0), 1, "a line joins the head but no plates have come: still carried")
+    T.eq(run(true, 2), nil, "the line brings them")
   end)
 
   T.it("applies only while a gear assembler stands", function()

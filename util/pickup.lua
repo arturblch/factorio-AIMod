@@ -53,7 +53,9 @@ function Pickup.sweep(player)
   end
   for i, source in ipairs(manager.sources or {}) do
     local blueprint = source.blueprint;
-    if(blueprint and source:is_valid() and near(player, blueprint)) then
+    -- (near first: whether it stands asks every building of it, and this is asked
+    -- every few ticks of every blueprint)
+    if(blueprint and near(player, blueprint) and source:is_valid()) then
       local seen = {};
       for j, output in ipairs(blueprint.outputs) do
         if(not seen[output.type]) then

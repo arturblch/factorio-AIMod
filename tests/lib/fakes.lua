@@ -132,9 +132,11 @@ function Fakes.player(opts)
   -- picks a real entity up: gone from the map, one item in the inventory
   player.mined = {}
   function player.mine_entity(entity, force)
-    local name = entity.name
+    -- an item lying on the ground gives its stack
+    local lying = entity.type == "item-entity" and entity.stack
+    local name, count = lying and lying.name or entity.name, lying and lying.count or 1
     entity.destroy()
-    inventory.insert({ name = name, count = 1 })
+    inventory.insert({ name = name, count = count })
     player.mined[#player.mined + 1] = name
     return true
   end

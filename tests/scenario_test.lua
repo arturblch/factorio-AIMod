@@ -6,7 +6,8 @@
 
   The mod's own handlers run unchanged; this file only wraps on_tick to play
   one scenario (tests/scenarios.lua): the bot follows its build order towards the
-  scenario's goal and the run ends when the goal is reached (passes), the time
+  scenario's goal and the run ends when the goal is reached (passes; with
+  `after:<minutes>` the bot plays on that long first, to see what follows), the time
   limit is up (fails, but for an endless scenario), or the bot stalls. It also
   fails if the bot gave up on something, the character died, or storage
   couldn't be saved.
@@ -21,6 +22,7 @@
 require 'util/stage_check'
 
 local SCENARIOS = require 'tests/scenarios'
+local Held = require 'tests/held'
 local SNAPSHOT_EVERY = 1800 -- ticks (30 s of game time)
 local MAX_TRANSITION_LINES = 400
 
@@ -148,6 +150,29 @@ local function last_milestone(scenario)
   return scenario.milestones or "rocket-silo"
 end
 
+-- Prints what held the leg towards `tech` (tests/held.lua) and starts the next.
+local function report_held(player, t, tech, tick, reached)
+  local needs, made, made_at = Held.needs(Milestone.get(tech).research), {}, {}
+  for _, pack in ipairs(Held.pack_names()) do
+    made_at[pack] = ResearchTriggerTask.made(player.force, pack)
+    made[pack] = made_at[pack] - (t.held.made_at[pack] or 0)
+  end
+  for _, line in ipairs(Held.lines(t.held, tech, tick, reached, needs, made)) do log("[test] " .. line) end
+  -- belt heads no line reaches at the end of the leg: a block built for a line that never came
+  local _, heads = ConnectBelts.open(player)
+  local counts, names = {}, {}
+  for _, head in ipairs(heads) do
+    local key = head.name .. " " .. head.item
+    if not counts[key] then names[#names + 1] = key end
+    counts[key] = (counts[key] or 0) + 1
+  end
+  table.sort(names)
+  for i, key in ipairs(names) do names[i] = key .. " x" .. counts[key] end
+  if #names > 0 then log("[test] held   belt heads with no line: " .. table.concat(names, ", ")) end
+  for _, row in ipairs(ConnectBelts.budget(player)) do log("[test] held   plates " .. ConnectBelts.budget_line(row)) end
+  t.held = Held.new(tick, made_at)
+end
+
 local function watch_milestones(player, t, tick, now)
   if not t.milestone_list then
     t.milestone_list = {} -- technology names: the milestones themselves aren't kept in storage
@@ -160,6 +185,7 @@ local function watch_milestones(player, t, tick, now)
   for _, tech in ipairs(t.milestone_list) do
     if not t.milestones[tech] and Milestone.get(tech):reached(player.force) then
       t.milestones[tech] = tick / 3600
+      report_held(player, t, tech, tick, true)
     end
   end
 end
@@ -200,8 +226,13 @@ local function test_flag(name)
   return (script.test_arg or ""):find(name, 1, true) ~= nil
 end
 
+local Recorder = require('tests/recorder')
+
 local first_tick_after_load = true -- plain local: resets on every load
 local mod_on_tick = script.get_event_handler(defines.events.on_tick)
+-- ticks between the samples of the held report: reading every lab and machine costs ~10 ms late in a run (a
+-- prime, so that it does not fall in step with a recipe)
+local HELD_EVERY = 307
 
 -- The player's character can die (biters, mostly) and respawn without its
 -- inventory; the bot then carries on, so this would go unnoticed otherwise.
@@ -238,7 +269,17 @@ local function start(machine)
   end
   local t = storage.test
   t.name, t.scenario, t.plan = name, scenario, plan
+  t.held = Held.new(0)
+  -- `orient:<S|W|N|E>` and `mirror` (run-headless.ps1 -Orient, -Mirror): the way the lines of the base run
+  -- and whether every blueprint is flipped left-right (util/orientation.lua)
+  local lines = args:match("orient:([SWNE])")
+  if lines or test_flag("mirror") then
+    AIMod.set_orientation(({S=0, W=1, N=2, E=3})[lines or "S"], test_flag("mirror"))
+    log("[test] orientation: lines run " .. (lines or "S") .. (test_flag("mirror") and ", mirrored" or ""))
+  end
   t.limit = scenario.minutes * 3600
+  -- `after:<minutes>` (run-headless.ps1 -After): how long to play on once the goal is reached
+  t.after = (tonumber(args:match("after:(%d+)")) or 0) * 3600
   machine.goals = nil
   machine:pushStart({ MilestoneGoalTask:new{ order = plan, milestone = last_milestone(scenario) } })
   -- `off:<rule>+<rule>` (run-headless.ps1 -Off): rules left out (controllers/rules.lua)
@@ -263,12 +304,23 @@ end
 local function conclude(player, machine, tick, reason)
   local t = storage.test
   t.completed = true
+  Recorder.finish(player)
   -- the last research ends the run on its own tick
-  if player.character then watch_milestones(player, t, tick, true) end
+  if player.character then
+    watch_milestones(player, t, tick, true)
+    -- the leg the run ended on
+    for _, tech in ipairs(t.milestone_list or {}) do
+      if not t.milestones[tech] then
+        report_held(player, t, tech, tick, false)
+        break
+      end
+    end
+  end
   snapshot(tick, player, machine)
   log("[test] " .. blueprint_summary() .. "; " .. packs_made())
   for _, drill in ipairs(player.surface.find_entities_filtered{name="electric-mining-drill"}) do
-    log("[test] electric drill at " .. drill.position.x .. ", " .. drill.position.y .. ": " .. tostring(status_names[drill.status]) .. ", network " .. tostring(drill.electric_network_id))
+    local mining = drill.mining_target and drill.mining_target.name or "-"
+    log("[test] electric drill (" .. mining .. ") at " .. drill.position.x .. ", " .. drill.position.y .. ": " .. tostring(status_names[drill.status]) .. ", network " .. tostring(drill.electric_network_id))
   end
   for _, chest in ipairs(player.surface.find_entities_filtered{name="wooden-chest"}) do
     local plates = chest.get_inventory(defines.inventory.chest).get_item_count("iron-plate")
@@ -307,6 +359,9 @@ script.on_event(defines.events.on_tick, function(event)
 
   if first_tick_after_load then
     first_tick_after_load = false
+    -- (a run from a save takes `after:` anew: it was not there when the save's scenario started)
+    local after = tonumber((script.test_arg or ""):match("after:(%d+)"))
+    if after then t.after = after * 3600 end
     log("[test] running at t=" .. event.tick .. ", player " .. player.name ..
       " controller=" .. player.controller_type .. ", machine.tick is " .. type(machine.tick) ..
       ", stack=[" .. describe_stack(machine) .. "]")
@@ -321,6 +376,7 @@ script.on_event(defines.events.on_tick, function(event)
   end
 
   local name = machine.goals and goal_name(machine.goals.current) or "<done>"
+  Recorder.tick(event.tick, player, name)
   if name ~= t.last_goal then
     t.transitions = t.transitions + 1
     if t.transitions <= MAX_TRANSITION_LINES then
@@ -330,7 +386,13 @@ script.on_event(defines.events.on_tick, function(event)
   end
 
   if t.completed then return end
-  if player.character then watch_milestones(player, t, event.tick) end
+  if player.character then
+    if event.tick % HELD_EVERY == 0 then
+      local labs, machines, parts = Held.read(player)
+      Held.sample(t.held, labs, machines, HELD_EVERY / 60, parts)
+    end
+    watch_milestones(player, t, event.tick)
+  end
   if event.tick % SNAPSHOT_EVERY == 0 then
     snapshot(event.tick, player, machine)
     log("[test]   " .. milestone_line(t))
@@ -342,8 +404,12 @@ script.on_event(defines.events.on_tick, function(event)
   local now = progress()
   if now ~= t.progress then t.progress, t.progress_at = now, event.tick end
   local scenario = t.scenario
-  if goal_reached(scenario) then
-    conclude(player, machine, event.tick, nil)
+  if not t.reached_at and goal_reached(scenario) then t.reached_at = event.tick end
+  if t.reached_at then
+    -- passed: play on for the minutes of `after:<n>`, or until nothing more gets built
+    if event.tick - t.reached_at >= t.after or event.tick - t.progress_at >= SCENARIOS.stall_minutes * 3600 then
+      conclude(player, machine, event.tick, nil)
+    end
   elseif event.tick >= t.limit then
     conclude(player, machine, event.tick, (scenario.rocket or scenario.milestones) and "TIME LIMIT" or nil)
   elseif event.tick - (t.progress_at or 0) >= SCENARIOS.stall_minutes * 3600 then

@@ -11,6 +11,8 @@ require 'controllers/tasks/clear_area_task'
                       the placed entity with
    - position: {x=number,y=number}; the location to build the building
    - direction: defines.direction; The orientation for the building
+   - outside: area; (Optional) where not to build from, see PlaceBuildingTask
+   - replaces: {x=,y=}; (Optional) see PlaceBuildingTask
 ]]--
 BuildBuildingTask = Task:new{enqueued=false}
 
@@ -36,7 +38,8 @@ function BuildBuildingTask:tick (args)
   };
   args.machine:pushStart({
     ClearAreaTask:new{area=area},
-    PlaceBuildingTask:new{type=self.type, position=self.position, building=self.building, direction=self.direction}
+    PlaceBuildingTask:new{type=self.type, position=self.position, building=self.building, direction=self.direction,
+      outside=self.outside, replaces=self.replaces}
   });
   self.enqueued = true;
 end

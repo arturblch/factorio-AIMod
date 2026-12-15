@@ -1,0 +1,292 @@
+local T = require 'tests/lib/testing'
+local Fakes = require 'tests/lib/fakes'
+local Lab = require 'tests/lib/lab'
+
+T.describe("Pipes from a well to the port", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.pipes_laid, storage.pipes_broke, storage.bad_spots, storage.pipes_look = nil, nil, nil, nil
+  end)
+
+  local function put(name, x, y, direction)
+    return Lab.surface().create_entity{ name = name, position = { x, y }, direction = direction, force = "player" }
+  end
+  local function laid(path)
+    for _, step in ipairs(path) do
+      local made = put(step.type or "pipe", step.position.x, step.position.y, step.direction)
+      T.truthy(made, "stands at " .. step.position.x .. ", " .. step.position.y)
+    end
+  end
+  local function count(path)
+    local n = {}
+    for _, step in ipairs(path) do
+      local type = step.type or "pipe"
+      n[type] = (n[type] or 0) + 1
+    end
+    return n
+  end
+
+  T.it("joins a pumpjack to a tank, mostly underground", function()
+    Lab.ore("crude-oil", -30, -20)
+    local pumpjack = put("pumpjack", -29.5, -19.5)
+    local tank = put("storage-tank", 25.5, 15.5)
+    local path = ConnectPipes.path(Fakes.player{ surface = Lab.surface() }, pumpjack, tank)
+    T.truthy(path, "a way")
+    T.falsy(ConnectPipes.joined(pumpjack, tank), "apart before")
+    laid(path)
+    T.truthy(ConnectPipes.joined(pumpjack, tank), "joined")
+    local n = count(path)
+    T.truthy((n["pipe-to-ground"] or 0) >= 12, "pairs: " .. (n["pipe-to-ground"] or 0))
+    T.truthy((n.pipe or 0) <= 7, "plain pipes: " .. (n.pipe or 0))
+  end)
+
+  T.it("turns a pumpjack to run its pipe, and joins the next one into the line", function()
+    Lab.ore("crude-oil", -30, -20)
+    Lab.ore("crude-oil", -30, -17)
+    local player = Fakes.player{ surface = Lab.surface() }
+    local first = put("pumpjack", -29.5, -19.5)
+    local tank = put("storage-tank", 25.5, 15.5)
+    -- (its output is under the second well's pumpjack unless turned)
+    local line = ConnectPipes.path(player, first, tank)
+    T.truthy(line, "a way")
+    local second = put("pumpjack", -29.5, -16.5)
+    T.truthy(second, "the next well is left free")
+    laid(line)
+    T.truthy(ConnectPipes.joined(first, tank), "joined")
+    local into = ConnectPipes.path(player, second, tank)
+    T.truthy(into, "a way for the second")
+    T.truthy(#into < #line / 2, "into the line, not to the tank: " .. #into .. " of " .. #line)
+    laid(into)
+    T.truthy(ConnectPipes.joined(second, tank), "joined too")
+  end)
+
+  T.it("takes up a line that broke off, round the tile it broke at", function()
+    Lab.ore("crude-oil", -30, -20)
+    local pumpjack = put("pumpjack", -29.5, -19.5)
+    local tank = put("storage-tank", 25.5, 15.5)
+    local player = Fakes.player{ surface = Lab.surface() }
+    local context = { player = player }
+    local first = ConnectPipes:run(context)[1]
+    local broke = math.floor(#first.path / 2)
+    local half = {}
+    for i = 1, broke - 1 do half[i] = first.path[i] end
+    laid(half)
+    -- the piece after them cannot be put down, three times
+    first.tries = { [broke] = 3 }
+    first:tick({ player = player })
+    T.truthy(first.failed, "given up")
+    local spot = first.path[broke].position
+    T.truthy(LayBeltTask.bad(spot.x, spot.y), "kept off")
+    storage.pipes_look = nil
+    T.falsy(ConnectPipes:run(context), "not at once")
+    storage.pipes_laid[pumpjack.unit_number].again = game.tick
+    storage.pipes_look = nil
+    local rest = ConnectPipes:run(context)
+    T.truthy(rest, "taken up")
+    T.truthy(#rest[1].path < #first.path, "from where it got to: " .. #rest[1].path .. " of " .. #first.path)
+    for _, step in ipairs(rest[1].path) do
+      T.falsy(step.position.x == spot.x and step.position.y == spot.y, "round the spot")
+    end
+    laid(rest[1].path)
+    T.truthy(ConnectPipes.joined(pumpjack, tank), "joined")
+    storage.pipes_look, storage.pipes_broke, storage.bad_spots = nil, nil, nil
+  end)
+
+  T.it("leads a line round a nest", function()
+    Lab.ore("crude-oil", -30, 0)
+    local pumpjack = put("pumpjack", -29.5, 0.5)
+    local tank = put("storage-tank", 25.5, 0.5)
+    local nest = Lab.surface().create_entity{ name = "biter-spawner", position = { 0.5, 0.5 }, force = "enemy" }
+    local path = ConnectPipes.path(Fakes.player{ surface = Lab.surface() }, pumpjack, tank)
+    T.truthy(path, "a way")
+    local box = nest.bounding_box
+    for _, step in ipairs(path) do
+      local x, y = step.position.x, step.position.y
+      T.falsy(x > box.left_top.x - 2 and x < box.right_bottom.x + 2 and y > box.left_top.y - 2 and
+        y < box.right_bottom.y + 2, "by the nest at " .. x .. ", " .. y)
+    end
+    laid(path)
+    T.truthy(ConnectPipes.joined(pumpjack, tank), "joined")
+  end)
+
+  T.it("puts no blueprint where a nest stands", function()
+    Lab.ore("crude-oil", -30, -20)
+    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("Pumpjack"):instantiate() }
+    local player = Fakes.player{ surface = Lab.surface() }
+    T.falsy(task:onNest(player, { x = -31, y = -21 }), "free ground")
+    Lab.surface().create_entity{ name = "biter-spawner", position = { -25.5, -19.5 }, force = "enemy" }
+    T.truthy(task:onNest(player, { x = -31, y = -21 }), "its pole on the nest")
+  end)
+
+  T.it("lays a line that joins through broken ground", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    for seed = 1, 6 do
+      Lab.reset()
+      Lab.ore("crude-oil", -30, -20)
+      local pumpjack = put("pumpjack", -29.5, -19.5)
+      local tank = put("storage-tank", 25.5, 15.5)
+      -- scattered water, the same each run
+      local n = seed
+      for x = -22, 19 do
+        for y = -34, 29 do
+          n = (n * 1103515245 + 12345) % 2147483648
+          if math.floor(n / 65536) % 100 < 28 then Lab.water(x, y) end
+        end
+      end
+      local path = ConnectPipes.path(player, pumpjack, tank)
+      if path then
+        laid(path)
+        T.truthy(ConnectPipes.joined(pumpjack, tank), "joined, ground " .. seed)
+      end
+    end
+  end)
+
+  T.it("goes under water and round nothing it can jump", function()
+    Lab.ore("crude-oil", -30, 0)
+    for y = -40, 39 do Lab.water(0, y) end
+    local pumpjack = put("pumpjack", -29.5, 0.5)
+    local tank = put("storage-tank", 25.5, 0.5)
+    local path = ConnectPipes.path(Fakes.player{ surface = Lab.surface() }, pumpjack, tank)
+    T.truthy(path, "a way over the water")
+    laid(path)
+    T.truthy(ConnectPipes.joined(pumpjack, tank), "joined")
+  end)
+end)
+
+T.describe("Oil port", function()
+  T.it("stands at the building of the base nearest the pumpjack", function()
+    Lab.reset()
+    local manager = ResourceManager:new()
+    storage.resource_managers[1] = manager
+    local function put(name, x, y)
+    return Lab.surface().create_entity{ name = name, position = { x, y }, force = "player" }
+  end
+  local function stand(name, x, y)
+      local blueprint = BlueprintLibrary.get(name):instantiate()
+      for _, building in ipairs(blueprint.buildings) do
+        building.entity = Lab.surface().create_entity{ name = building.type, force = "player",
+          position = { x + building.position.x, y + building.position.y }, direction = building.direction }
+        T.truthy(building.entity, building.type)
+      end
+      manager:register_source(BlueprintResourceSource:new{ blueprint = blueprint })
+    end
+    stand("LabRow", -30, -30)
+    stand("LabRow", 0, 0)
+    Lab.ore("crude-oil", 30, 30)
+    stand("Pumpjack", 29, 29)
+    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("OilPort"):instantiate() }
+    local at = task:findLocation(Fakes.player{ surface = Lab.surface(), position = { x = -35, y = -35 } })
+    T.truthy(at, "a spot")
+    T.truthy(at.x > -2 and at.x < 20 and at.y > -2 and at.y < 20, "by the labs toward the pumpjack, not at " .. at.x .. ", " .. at.y)
+  end)
+end)
+
+T.describe("Oil processing", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.pipes_laid, storage.pipes_look = nil, nil
+  end)
+
+  local function stand(name, x, y)
+    local blueprint = BlueprintLibrary.get(name):instantiate()
+    local by_type = {}
+    for _, building in ipairs(blueprint.buildings) do
+      building.entity = Lab.surface().create_entity{ name = building.type, force = "player",
+        position = { x + building.position.x, y + building.position.y }, direction = building.direction }
+      T.truthy(building.entity, name .. ": " .. building.type)
+      if building.recipe then building.entity.set_recipe(building.recipe) end
+      by_type[building.type] = building.entity
+    end
+    storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = blueprint })
+    return by_type
+  end
+  local function laid(task)
+    for _, step in ipairs(task.path) do
+      T.truthy(Lab.surface().create_entity{ name = step.type or "pipe", position = { step.position.x, step.position.y },
+        direction = step.direction, force = "player" }, "stands at " .. step.position.x .. ", " .. step.position.y)
+    end
+  end
+
+  -- (the chemical plant and the recipes are locked in a new game)
+  local function it(name, test)
+    T.it(name, function()
+      game.forces.player.research_all_technologies()
+      local ok, err = pcall(test)
+      game.forces.player.reset()
+      if not ok then error(err, 0) end
+    end)
+  end
+
+  local function put(name, x, y)
+    return Lab.surface().create_entity{ name = name, position = { x, y }, force = "player" }
+  end
+  local function building(blueprint, at)
+    return BlueprintLibrary.get(blueprint).buildings[at]
+  end
+  local function run(player)
+    local lines = 0
+    for i = 1, 4 do
+      storage.pipes_look = nil
+      local tasks = ConnectPipes:run{ player = player }
+      if not tasks then break end
+      lines = lines + 1
+      laid(tasks[1])
+    end
+    return lines
+  end
+
+  it("puts the petroleum of the refinery into its tank, and parses", function()
+    local refinery = stand("Refinery", -10, -10)
+    local out = refinery["oil-refinery"].get_fluid_box_pipe_connections(2)[1]
+    T.truthy(out.target, "the output on the pipe")
+    T.eq(building("Refinery", BlueprintLibrary.get("Refinery").fluid_in_at).type, "pipe")
+    local plant = BlueprintLibrary.get("PlasticPlant")
+    local coal, plastic = false, false
+    for _, input in ipairs(plant.inputs) do coal = coal or input.type == "coal" end
+    for _, output in ipairs(plant.outputs) do plastic = plastic or output.type == "plastic-bar" end
+    T.truthy(coal and plastic, "takes coal, gives plastic")
+  end)
+
+  it("pipes the oil port to the refinery and its tank to the plastic plant, each once and apart", function()
+    local port = stand("OilPort", -30, -30)
+    local refinery = stand("Refinery", -10, -15)
+    local plant = stand("PlasticPlant", 12, 8)
+    T.eq(run(Fakes.player{ surface = Lab.surface() }), 2, "two lines")
+    T.truthy(refinery["oil-refinery"].get_fluid_count("crude-oil") >= 0)
+    local crude = port["storage-tank"].get_fluid_segment_id(1)
+    local gas = refinery["storage-tank"].get_fluid_segment_id(1)
+    T.truthy(crude ~= gas, "the two fluids apart")
+    local function segment_at(x, y)
+      return Lab.surface().find_entities_filtered{ position = { x, y }, type = "pipe" }[1].get_fluid_segment_id(1)
+    end
+    -- every refinery of the column: crude into it, its petroleum into the tank
+    local refineries = Lab.surface().find_entities_filtered{ name = "oil-refinery" }
+    T.eq(#refineries, 3)
+    for _, each in ipairs(refineries) do
+      for box, segment in pairs({ crude, gas }) do
+        local into = each.get_fluid_box_pipe_connections(box)[1]
+        T.truthy(into.target, "joined at " .. each.position.y)
+        T.eq(into.target.get_fluid_segment_id(into.target_fluidbox_index), segment, box .. " at " .. each.position.y)
+      end
+    end
+    T.eq(segment_at(-3.5, -13.5), crude, "the refinery's crude pipe")
+    T.eq(segment_at(18.5, 8.5), gas, "the plant's gas pipe")
+  end)
+
+  it("leads a pipe round another fluid's, and puts no block against one", function()
+    local refinery = stand("Refinery", -10, -15)
+    local plant = stand("PlasticPlant", 12, 8)
+    -- a crude pipe across the way, ending beside the plant
+    for x = 14, 22 do put("pipe", x + 0.5, 24.5) end
+    T.eq(run(Fakes.player{ surface = Lab.surface() }), 1, "the gas line")
+    local other = Lab.surface().find_entities_filtered{ position = { 18.5, 24.5 }, type = "pipe" }[1]
+    T.truthy(other.get_fluid_segment_id(1) ~= refinery["storage-tank"].get_fluid_segment_id(1), "not joined to the other")
+    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("PlasticPlant") }
+    local player = Fakes.player{ surface = Lab.surface() }
+    T.truthy(task:touchesPipes(player, { x = 12, y = 25 }), "against the pipe")
+    T.truthy(task:touchesPipes(player, { x = 12, y = 26 }), "one free tile is not enough")
+    T.falsy(task:touchesPipes(player, { x = -30, y = 20 }), "clear of it")
+  end)
+end)

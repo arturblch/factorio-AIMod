@@ -79,6 +79,146 @@ T.describe("Building power by the water", function()
     T.eq(placed["steam-engine"].electric_network_id, id, "the engine on it")
     T.eq(placed["lab"].electric_network_id, id, "the lab on it")
   end)
+
+  T.it("looks on round the start when no water is near the character", function()
+    -- the lake is 30 tiles east of the start, 330 from the character
+    local away = Fakes.player{ surface = Lab.surface(), position = { x = -300, y = 0 } }
+    local location = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPower"):instantiate() }
+      :findLocation(away)
+    T.truthy(location and location.x > 0, "a spot at the lake")
+  end)
+
+  T.it("takes a pump spot by the tile rules alone, a tree on its edge being the bot's to clear", function()
+    local blueprint = BlueprintLibrary.get("SteamPower"):instantiate()
+    local location = BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player)
+    local pump
+    for _, b in ipairs(blueprint.buildings) do if b.type == "offshore-pump" then pump = b end end
+    local corner = { x = math.floor(location.x), y = math.floor(location.y) }
+    local at = { x = corner.x + pump.position.x, y = corner.y + pump.position.y }
+    local dir = pump.direction or defines.direction.north
+    T.truthy(BuildBlueprintTask.pump_fits(Lab.surface(), "offshore-pump", at, dir), "the found spot")
+    Lab.surface().create_entity{ name = "tree-02-red", position = { at.x - 0.6, at.y } }
+    T.falsy(Lab.surface().can_place_entity{ name = "offshore-pump", position = at, direction = dir, force = "player" },
+      "the game says no for the tree")
+    T.truthy(BuildBlueprintTask.pump_fits(Lab.surface(), "offshore-pump", at, dir), "the tile rules still hold")
+    T.falsy(BuildBlueprintTask.pump_fits(Lab.surface(), "offshore-pump", at, (dir + 8) % 16), "facing away from the water: no")
+  end)
+end)
+
+T.describe("A power row carried on", function()
+  local player
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    local tiles = {}
+    for x = 30, 38 do
+      for y = -12, 12 do tiles[#tiles + 1] = { name = "water", position = { x, y } } end
+    end
+    Lab.surface().set_tiles(tiles)
+    player = Fakes.player{ surface = Lab.surface(), position = { x = 20, y = 0 } }
+  end)
+
+  -- The next SteamPowerRow4 of the order: a spot found, built and known to the bot.
+  local function build()
+    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPowerRow4") }
+    local location = task:findLocation(player)
+    T.truthy(location, "a spot")
+    local blueprint = task.blueprint:instantiate()
+    place(blueprint, location)
+    for _, building in ipairs(blueprint.buildings) do T.truthy(building.entity, building.type .. " placed") end
+    storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = blueprint })
+    return task.blueprint.name, blueprint
+  end
+
+  T.it("is found round the start when no water is near the character", function()
+    local away = Fakes.player{ surface = Lab.surface(), position = { x = -300, y = 0 } }
+    local location = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPowerRow4") }:findLocation(away)
+    T.truthy(location and location.x > 0, "a spot at the lake")
+  end)
+
+  T.it("takes the tail at the free end of a standing row, with no pump, on the same water and wires", function()
+    local first, row = build()
+    local second, tail = build()
+    T.same({ first, second }, { "SteamPowerRow4", "SteamPowerTail4" })
+    local pole
+    for i, building in ipairs(row.buildings) do
+      if building.type == "small-electric-pole" then pole = row:entity(i) end
+    end
+    for i, building in ipairs(tail.buildings) do
+      T.truthy(building.type ~= "offshore-pump", "no pump")
+      local entity = tail:entity(i)
+      if building.type == "boiler" then
+        local fed = false
+        for _, box in ipairs(entity.fluidbox_neighbours) do
+          for _, other in ipairs(box) do fed = fed or other.name == "boiler" end
+        end
+        T.truthy(fed, "water from the boiler beside it")
+      elseif building.type == "steam-engine" then
+        T.eq(entity.electric_network_id, pole.electric_network_id, "on the network of the row")
+      end
+    end
+  end)
+
+  T.it("starts a new row once the row is as long as one may be", function()
+    local names = {}
+    for i = 1, 5 do names[i] = (build()) end
+    T.same(names, { "SteamPowerRow4", "SteamPowerTail4", "SteamPowerTail4", "SteamPowerTail4", "SteamPowerRow4" })
+  end)
+
+  T.it("is planned so: the second row of the order stands at the end of the first", function()
+    local stages = { { key = "A", build = { "SteamPowerRow4" } }, { key = "B", build = { "SteamPowerRow4" } } }
+    local map = SiteMap.scan(Lab.surface(), game.forces.player, { x0 = -40, y0 = -40, x1 = 39, y1 = 39 })
+    local P = Floorplan.new{ map = map, stages = stages, library = BlueprintLibrary.get, seed = 1, landing = { 0, 0 } }
+    local stats = P:place_all()
+    T.eq(stats.placed, 2, "both placed")
+    local a, b = P.cell["A#1"], P.cell["B#1"]
+    T.same({ a.tail or false, b.tail or false, b.bp.name }, { false, true, "SteamPowerTail4" })
+  end)
+
+  T.it("is planned away from the base: the nearest shore would send the line back across it", function()
+    local stages = { { key = "A", build = { "SteamPowerRow" } }, { key = "B", build = { "SteamPowerRow4" } } }
+    -- (the same lake on a map of land only: the lab surface is too small for a whole line)
+    local map = SiteMap.new{ x0 = -90, y0 = -90, x1 = 89, y1 = 89 }
+    for x = 30, 38 do
+      for y = -12, 12 do map.water[SiteMap.key(x, y)] = true end
+    end
+    local P = Floorplan.new{ map = map, stages = stages, library = BlueprintLibrary.get, seed = 1, landing = { 0, 0 } }
+    P:place_all()
+    local a, b = P.cell["A#1"], P.cell["B#1"]
+    T.truthy(a.at and b.at and b.tail, "both placed, the second as a tail")
+    local pump
+    for _, p in ipairs(a.shape.parts) do
+      if p.water then pump = { x = a.at.x + p.x0 + 0.5, y = a.at.y + p.y0 + 0.5 } end
+    end
+    for _, cell in ipairs({ a, b }) do
+      for _, building in ipairs(cell.bp.buildings) do
+        if building.type == "boiler" then
+          local dx, dy = cell.at.x + building.position.x - pump.x, cell.at.y + building.position.y - pump.y
+          T.truthy(dx * pump.x + dy * pump.y > 0, "boiler beyond the pump: " .. dx .. ", " .. dy)
+        end
+      end
+    end
+  end)
+
+  T.it("carries on a row that is turned otherwise than the base", function()
+    local turned = BlueprintLibrary.get("SteamPowerRow4", { turns = 1, mirror = false })
+    local task = BuildBlueprintTask:new{ blueprint = turned }
+    local location = task:findLocation(player)
+    T.truthy(location, "a spot for the turned row")
+    local row = task.blueprint:instantiate()
+    place(row, location)
+    storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = row })
+    local name, tail = build()
+    T.eq(name, "SteamPowerTail4", "the tail")
+    T.eq(tail.buildings[1].direction, row.buildings[1].direction, "turned as the row")
+  end)
+end)
+
+T.describe("Placing a turned building", function()
+  T.it("takes its collision box turned with it", function()
+    local box = PlaceBuildingTask.box(prototypes.entity["boiler"], defines.direction.east)
+    T.truthy(box.right_bottom.y - box.left_top.y > box.right_bottom.x - box.left_top.x, "taller than wide")
+  end)
 end)
 
 T.describe("ResearchTask", function()

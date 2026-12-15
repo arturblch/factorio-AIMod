@@ -105,7 +105,8 @@ function ResourceManager:find_natural_source(player, type)
         return util.distance(position, a.position) < util.distance(position, b.position);
       end);
       for j, entity in ipairs(found) do
-        if(not is_covered(player, entity) and not Unreachable.is(entity)) then
+        if(not is_covered(player, entity) and not Unreachable.is(entity) and
+           not (entity.type == "resource" and Floorplan.far(player, entity.position.x, entity.position.y))) then
           if(entity.type == "resource") then
             return GroundResourceSource:new{entity=entity};
           end
@@ -174,16 +175,26 @@ end
 
 -- `optional`: only what is there already (no research, no hand smelting).
 -- `wanted`: how many more the inventory should get, to pick the blueprint that
--- has them.
+-- has them. Second result: true when the blueprint holds only part of it and
+-- the gather is to take that much and not wait there (take_automated).
 function ResourceManager:best_resource_source(player, type, optional, wanted)
   local craft_source = CraftResourceSource:new{player=player}
   local source = self:blueprint_source(type, true, player, wanted);
   -- what the bot can hand-craft comes from a blueprint only when it holds all
-  -- that is lacking, rather than have the bot wait there for the rest
+  -- that is lacking, rather than have the bot wait there for the rest; with
+  -- take_automated what it holds is taken, and the rest crafted afterwards
+  local partial = false;
   if(source and player and ready_count(source, type) < (wanted or 1) and craft_source:provides_type(type)) then
-    source = nil;
+    if(Rules.on(player, "take_automated") and ready_count(source, type) >= TakeAutomated.levels.least) then
+      partial = true;
+    else
+      source = nil;
+    end
   end
-  source = source or self:find_natural_source(player, type);
+  if(source) then
+    return source, partial;
+  end
+  source = self:find_natural_source(player, type);
   if(source) then
     return source;
   end
@@ -209,10 +220,10 @@ end
 -- best_resource_source.
 function ResourceManager:get_resources(player, type, qty, machine, optional)
   local wanted = qty - Inventories.total_craftable_count(player, type);
-  local source = self:best_resource_source(player, type, optional, wanted);
+  local source, ready_only = self:best_resource_source(player, type, optional, wanted);
   if(not source) then
     return false;
   end
-  source:gather{type=type, qty=qty, player=player, machine=machine}
+  source:gather{type=type, qty=qty, player=player, machine=machine, ready_only=ready_only}
   return true, source;
 end

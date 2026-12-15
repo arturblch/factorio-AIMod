@@ -34,8 +34,8 @@ end
 -- (default: the player force). Returns the ghosts and rendering objects, for
 -- BlueprintPlan.clear; `time_to_live` (ticks, optional) removes them by
 -- itself. A building whose spot a ghost can't take (one of ours stands
--- there) gets none.
-function BlueprintPlan.draw(blueprint, location, surface, time_to_live, force)
+-- there) gets none, nor does one of `skip` ({building index = true}).
+function BlueprintPlan.draw(blueprint, location, surface, time_to_live, force, skip)
   local corner = {x=math.floor(location.x), y=math.floor(location.y)};
   local objects = {};
   local function add(object) objects[#objects + 1] = object; end
@@ -55,7 +55,7 @@ function BlueprintPlan.draw(blueprint, location, surface, time_to_live, force)
     end
   end
   for i, building in ipairs(blueprint.buildings) do
-    local ghost = surface.create_entity{name="entity-ghost", inner_name=building.type, force=force or "player",
+    local ghost = not (skip and skip[i]) and surface.create_entity{name="entity-ghost", inner_name=building.type, force=force or "player",
       position={x=corner.x + building.position.x, y=corner.y + building.position.y},
       direction=building.direction or defines.direction.north};
     if(ghost) then

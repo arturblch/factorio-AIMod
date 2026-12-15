@@ -9,6 +9,9 @@
    - does: what it does
    - when: (optional) `when(player)` says whether it applies now; without, always
    - levels: (optional) numbers the rule works by
+   - urgent: (optional, upkeep rules) `urgent(player)` says whether what it
+     serves can't wait for the step on top to end: then Preempt puts the
+     rule's tasks on top of whatever runs (controllers/rules/preempt.lua)
 
   Rules are code, not state: nothing of them is kept in `storage` (only the
   names switched off, storage.rules_off).

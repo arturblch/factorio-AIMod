@@ -1,6 +1,7 @@
 local T = require 'tests/lib/testing'
 local Fakes = require 'tests/lib/fakes'
 local Lab = require 'tests/lib/lab'
+local LIBRARY = require 'blueprints/library'
 
 -- BurnerToFurnace needs iron ore on geometry tiles (0..1, 0..1) and any dry
 -- land on (2..3, 0..1); the drill sits at corner + (1, 1), the furnace at
@@ -169,7 +170,40 @@ T.describe("BuildBlueprintTask:tick", function()
     T.truthy(task:achieved{ player = player }, "achieved once every building stands")
   end)
 
-  T.it("picks up what was built and tries another spot when a building is missing", function()
+  T.it("places what is missing again where the blueprint stands", function()
+    iron_spot(5, 0)
+    player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
+    local task = BuildBlueprintTask:new{ blueprint = BurnerToFurnaceBlueprint }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    task.built.buildings[1].entity = Lab.entity("burner-mining-drill", { 6, 1 })
+    player.inventory.remove{ name = "burner-mining-drill", count = 1 }
+
+    local machine = GoalMachine:new()
+    task:tick{ player = player, machine = machine }
+    T.same(Fakes.goal_classes(machine), { "BuildBuildingTask" }, "only the missing one")
+    T.same({ Fakes.goals(machine)[1].type, Fakes.goals(machine)[1].position }, { "stone-furnace", { x = 8, y = 1 } },
+      "on its own tile")
+    T.eq(#(player.mined or {}), 0, "nothing picked up")
+    T.same(task.location, { x = 5.5, y = 0.5 }, "the spot kept")
+    task.built.buildings[2].entity = Lab.entity("stone-furnace", { 8, 1 })
+    T.truthy(task:achieved{ player = player }, "done")
+  end)
+
+  T.it("crafts what a missing building lacks before placing it again", function()
+    iron_spot(5, 0)
+    player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
+    local task = BuildBlueprintTask:new{ blueprint = BurnerToFurnaceBlueprint }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    task.built.buildings[1].entity = Lab.entity("burner-mining-drill", { 6, 1 })
+    player.inventory.remove{ name = "burner-mining-drill", count = 1 }
+    player.inventory.remove{ name = "stone-furnace", count = 1 }
+    local machine = GoalMachine:new()
+    task:tick{ player = player, machine = machine }
+    T.same(Fakes.goal_classes(machine), { "CraftRecipeTask" }, "tasks")
+    T.eq(task.repairs, nil, "not a round yet")
+  end)
+
+  T.it("picks up what was built and tries another spot when a building stays missing", function()
     iron_spot(5, 0)
     iron_spot(20, 0)
     player = Fakes.player{ surface = Lab.surface(), items = { ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 } }
@@ -181,6 +215,7 @@ T.describe("BuildBlueprintTask:tick", function()
     player.inventory.remove{ name = "burner-mining-drill", count = 1 }
     T.falsy(task:achieved{ player = player }, "achieved with a building missing")
 
+    for _ = 1, 2 do task:tick{ player = player, machine = GoalMachine:new() } end -- placed again, twice
     task:tick{ player = player, machine = GoalMachine:new() }
     T.same(player.mined, { "burner-mining-drill" }, "picked up")
     T.eq(player.inventory.get_item_count("burner-mining-drill"), 1, "drill back in the inventory")
@@ -198,7 +233,8 @@ T.describe("BuildBlueprintTask:tick", function()
     for attempt = 1, 3 do
       task:tick{ player = player, machine = GoalMachine:new() } -- queues the build at a new spot
       T.truthy(task.built, "built queued, attempt " .. attempt)
-      task:tick{ player = player, machine = GoalMachine:new() } -- nothing stood up: retry
+      -- nothing stood up: placed again twice, then another spot
+      for _ = 1, 3 do task:tick{ player = player, machine = GoalMachine:new() } end
     end
     T.truthy(task.failed, "failed")
     T.truthy(task:achieved{ player = player }, "achieved (gave up)")
@@ -216,6 +252,18 @@ T.describe("BuildBlueprintTask:tick", function()
     T.eq(Fakes.goals(machine)[1].recipe, "burner-mining-drill", "recipe")
     T.truthy(task.location, "spot kept")
     T.falsy(task:achieved{ player = player }, "achieved")
+  end)
+
+  T.it("crafts the drill before the furnace, which the drill would use up", function()
+    iron_spot(10, 20)
+    player = Fakes.player{ surface = Lab.surface() }
+    local machine = GoalMachine:new()
+    BuildBlueprintTask:new{ blueprint = BurnerToFurnaceBlueprint }:tick{ player = player, machine = machine }
+    local recipes = {}
+    for i, task in ipairs(Fakes.goals(machine)) do recipes[i] = task.recipe end
+    T.same(recipes, { "burner-mining-drill", "stone-furnace" })
+    T.same(BuildBlueprintTask.craft_order{ ["stone-furnace"] = 1, ["burner-mining-drill"] = 1, ["wooden-chest"] = 1 },
+      { "burner-mining-drill", "wooden-chest", "stone-furnace" }, "the ingredient last, the rest by name")
   end)
 
   T.it("crafts buildings in the background", function()
@@ -306,5 +354,92 @@ T.describe("Blueprint", function()
     tasks = blueprint:fuelTasks()
     T.eq(#tasks, 2, "gather + 1 fuel task")
     T.eq(tasks[1].qty, 5, "coal for the furnace only")
+  end)
+end)
+
+-- A belt of a block that runs out into an empty tile gives what it carries to any line laid there later: the
+-- furnace blocks' ore went onto the coal lines through them so (2026-12-10).
+T.describe("belt ends of the library", function()
+  local STEP = {[defines.direction.north]={0, -1}, [defines.direction.east]={1, 0}, [defines.direction.south]={0, 1},
+    [defines.direction.west]={-1, 0}}
+
+  T.it("lead into a building or are a port", function()
+    local open = {}
+    for _, entry in ipairs(LIBRARY.entries) do
+      -- (not the tests' own; a power row's coal belt is carried on by its tail)
+      local blueprint = not entry.test and entry.resource ~= "water" and BlueprintLibrary.get(entry.name)
+      if blueprint then
+        local owner, out = {}, {}
+        local function tiles(b)
+          return BlueprintString.footprint(prototypes.entity[b.type], b.position, b.direction or defines.direction.north)
+        end
+        for _, b in ipairs(blueprint.buildings) do
+          local t = tiles(b)
+          for x = t.x0, t.x1 do for y = t.y0, t.y1 do owner[x .. "," .. y] = true end end
+        end
+        for _, port in ipairs(blueprint.ports or {}) do
+          if port.kind == "out" then out[port.index] = true end
+        end
+        for i, b in ipairs(blueprint.buildings) do
+          local kind = prototypes.entity[b.type].type
+          if not out[i] and (kind == "transport-belt" or kind == "splitter"
+              or (kind == "underground-belt" and b.belt_end ~= "input")) then
+            local t, step = tiles(b), STEP[b.direction or defines.direction.north]
+            for x = t.x0, t.x1 do
+              for y = t.y0, t.y1 do
+                if not owner[(x + step[1]) .. "," .. (y + step[2])] then
+                  open[#open + 1] = entry.name .. " " .. x .. "," .. y
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+    T.eq(table.concat(open, "; "), "")
+  end)
+end)
+
+T.describe("SteelFurnaces", function()
+  T.it("takes iron plates and coal off two belts, passes both on, and keeps its steel", function()
+    local blueprint = BlueprintLibrary.get("SteelFurnaces")
+    local ports = {}
+    for _, port in ipairs(blueprint.ports) do ports[#ports + 1] = port.kind .. " " .. port.item end
+    table.sort(ports)
+    T.eq(table.concat(ports, ", "), "in coal, in iron-plate, out coal, out iron-plate")
+    T.eq(blueprint.outputs[1].type, "steel-plate")
+    T.eq(blueprint.outputs[1].slot, "output")
+    T.truthy(math.abs(blueprint:portRate("in", "iron-plate") - 4 * 5 / 16) < 1e-9, "four furnaces' iron")
+    T.eq(blueprint:portRate("out", "iron-plate"), nil, "what it passes on is not made here")
+  end)
+end)
+
+T.describe("Pumpjack", function()
+  T.it("is one pumpjack with a pole, its middle tile on a well", function()
+    local blueprint = BlueprintLibrary.get("Pumpjack")
+    T.truthy(blueprint, "listed")
+    local on = {}
+    for _, tile in ipairs(blueprint.geometry) do
+      if tile.resource then on[#on + 1] = tile.resource .. " " .. tile.position.x .. "," .. tile.position.y end
+    end
+    T.same(on, { "crude-oil 1,1" })
+    T.eq(#blueprint.buildings, 2)
+    T.truthy(blueprint.powered, "on our power")
+    T.eq(#blueprint.outputs, 0, "nothing for the bot to take")
+  end)
+end)
+
+T.describe("Pumpjack on a map", function()
+  T.it("stands with its middle on the nearest well", function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    local well = Lab.ore("crude-oil", 10, 10)
+    T.truthy(well, "a well")
+    local player = Fakes.player{ surface = Lab.surface() }
+    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("Pumpjack"):instantiate() }
+    local at = task:findLocation(player)
+    T.truthy(at, "a spot")
+    local pump = task.blueprint.buildings[1].position
+    T.same({ math.floor(at.x) + pump.x, math.floor(at.y) + pump.y }, { 10.5, 10.5 })
   end)
 end)

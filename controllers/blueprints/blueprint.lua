@@ -1,4 +1,5 @@
 require 'util'
+require 'util/ratios'
 require 'controllers/tasks/fuel_building_task'
 require 'controllers/tasks/wait_for_output_task'
 require 'controllers/tasks/gatherResourcesTask'
@@ -8,6 +9,9 @@ require 'controllers/tasks/gatherResourcesTask'
   (blueprints/library.lua, util/blueprint_string.lua).
    - buildings[i].entity is set by PlaceBuildingTask once the building stands
    - inputs: {building=i, type="coal", slot="fuel"} - fuel the bot keeps topped up
+   - partial: {min_drills=n} or nil; buildings[i].skipped marks a drill of a
+       placed one that had no place to stand: it is not missing, and the spot
+       is kept (its position in the blueprint) to be filled later
    - outputs: {building=i, type="iron-plate", slot="output"|"fuel", keep=n}
        slot "output" (default) is the building's result inventory (a chest's
        own inventory); slot "fuel" takes surplus fuel, leaving `keep` behind
@@ -38,28 +42,36 @@ function Blueprint:entity(index)
   return nil;
 end
 
--- Every building of the blueprint stands.
+-- Every building of the blueprint stands, but for the skipped ones.
 function Blueprint:allPlaced()
   for i, building in ipairs(self.buildings) do
-    if(not self:entity(i)) then
+    if(not building.skipped and not self:entity(i)) then
       return false;
     end
   end
   return true;
 end
 
--- All buildings stand and none of them ran out of ore to mine.
+-- All buildings stand and none of them ran out of ore to mine; a partial one
+-- works on while any of its drills has ore.
 function Blueprint:isOperational()
+  local drills, spent = 0, 0;
   for i, building in ipairs(self.buildings) do
     local entity = self:entity(i);
-    if(not entity) then
+    if(not entity and not building.skipped) then
       return false;
     end
-    if(entity.status == defines.entity_status.no_minable_resources) then
-      return false;
+    if(entity and entity.type == "mining-drill") then
+      drills = drills + 1;
+    end
+    if(entity and entity.status == defines.entity_status.no_minable_resources) then
+      if(not self.partial) then
+        return false;
+      end
+      spent = spent + 1;
     end
   end
-  return true;
+  return spent == 0 or spent < drills;
 end
 
 local function output_inventory(entity, output)
@@ -196,11 +208,16 @@ function Blueprint:productionRate(product)
   local mined = {};
   for i, building in ipairs(self.buildings) do
     local rate, item = drill_rate(self, building);
-    if(item) then
+    if(item and not building.skipped) then
       mined[item] = (mined[item] or 0) + rate;
     end
   end
 
+  for i, port in ipairs(self.ports or {}) do
+    if(port.kind == "in") then
+      mined[port.item] = mined[port.item] or 0; -- what its line brings
+    end
+  end
   local inputs = {};
   for item in pairs(mined) do
     inputs[#inputs + 1] = item;
@@ -241,6 +258,9 @@ function Blueprint:productionRate(product)
     end
   end
   if(capacity > 0) then
+    if(self.takes) then
+      return capacity; -- what its line brings is the sender's
+    end
     return math.min(capacity, feed);
   end
   if(fuel_output) then
@@ -251,6 +271,97 @@ function Blueprint:productionRate(product)
     return math.max((mined[product] or 0) - burnt, 0);
   end
   return 0;
+end
+
+-- Crafts per second of each assembling machine at full work, by building index: its own capacity, and no
+-- more than the other machines of the blueprint take of what it makes (a gear machine works only as fast as the
+-- red science machine takes its gears).
+function Blueprint:crafting()
+  local cap, recipes = {}, {};
+  for i, building in ipairs(self.buildings) do
+    if(building.recipe and prototypes.entity[building.type].type == "assembling-machine") then
+      cap[i], recipes[i] = Ratios.crafts(building.type, building.recipe), prototypes.recipe[building.recipe];
+    end
+  end
+  local done = {};
+  local function effective(i, seen)
+    if(done[i]) then return done[i]; end
+    if(seen[i]) then return cap[i]; end -- (a ring of machines: its capacity)
+    seen[i] = true;
+    local crafts = cap[i];
+    for _, product in pairs(recipes[i].products) do
+      if(product.type == "item") then
+        local taken, consumed = 0, false;
+        for j, recipe in pairs(recipes) do
+          if(j ~= i) then
+            for _, ingredient in pairs(recipe.ingredients) do
+              if(ingredient.name == product.name) then
+                consumed = true;
+                taken = taken + effective(j, seen) * ingredient.amount;
+              end
+            end
+          end
+        end
+        if(consumed) then crafts = math.min(crafts, taken / (product.amount or 1)); end
+      end
+    end
+    seen[i] = nil;
+    done[i] = crafts;
+    return crafts;
+  end
+  local result = {};
+  for i in pairs(cap) do result[i] = effective(i, {}); end
+  return result;
+end
+
+-- The smelting recipe a furnace runs on the plate `item` alone (steel from
+-- iron), or nil: an ore's takers are not counted, the library pairs drills and
+-- furnaces.
+local function smelting_of(item)
+  local made = prototypes.recipe[item];
+  if(not (made and made.has_category("smelting"))) then return nil; end
+  for name, recipe in pairs(prototypes.recipe) do
+    if(recipe.has_category("smelting") and #recipe.ingredients == 1 and recipe.ingredients[1].name == item) then
+      return name;
+    end
+  end
+  return nil;
+end
+
+-- Items of `item` per second a port of this blueprint moves at full work, or nil when it is not known:
+--  - "in": what its assembling machines take of it, and its furnaces of a plate (nil if none);
+--  - "out": what the blueprint makes of it when it takes none of it (a furnace block's plates); a blueprint
+--    that passes the item on has no rate of its own (what the takers before it leave).
+function Blueprint:portRate(kind, item)
+  if(kind == "in") then
+    local crafts, total, found = self:crafting(), 0, false;
+    local smelting = smelting_of(item);
+    for _, building in ipairs(self.buildings) do -- (furnaces: steel from iron plates, plates from ore)
+      if(smelting and prototypes.entity[building.type].type == "furnace") then
+        total, found = total + Ratios.uses(building.type, smelting, item), true;
+      end
+    end
+    for i, n in pairs(crafts) do
+      local rate = Ratios.uses(self.buildings[i].type, self.buildings[i].recipe, item);
+      if(rate > 0) then
+        total, found = total + n / Ratios.crafts(self.buildings[i].type, self.buildings[i].recipe) * rate, true;
+      end
+    end
+    return found and total or nil;
+  end
+  for _, port in ipairs(self.ports or {}) do
+    if(port.kind == "in" and port.item == item) then return nil; end
+  end
+  -- furnaces smelting it (the plate's recipe is named for the plate)
+  local smelted, recipe = 0, prototypes.recipe[item];
+  for _, building in ipairs(self.buildings) do
+    if(recipe and prototypes.entity[building.type].type == "furnace" and recipe.has_category("smelting")) then
+      smelted = smelted + Ratios.makes(building.type, item, item);
+    end
+  end
+  if(smelted > 0) then return smelted; end
+  local rate = self:productionRate(item);
+  return rate > 0 and rate or nil;
 end
 
 local function burnt_out(entity)

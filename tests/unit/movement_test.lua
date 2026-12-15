@@ -84,6 +84,11 @@ T.describe("MoveToPointTask", function()
     mine:checkProgress(player)
     T.eq(surface.requests[1].radius, 6, "next to it: anywhere within reach")
     T.near(surface.requests[2].radius, 2.2, 0.05, "a plain reach move: next to it")
+    -- no route for the wide one: the same walk asks again, next to it
+    storage.path_results = { [7] = { try_again_later = false } }
+    near:followPath(player)
+    T.near(surface.requests[3].radius, 2.2, 0.05, "narrow")
+    T.falsy(near.stuck)
   end)
 
   T.it("asks the pathfinder when walking doesn't bring it closer", function()
@@ -143,10 +148,15 @@ T.describe("MoveToPointTask", function()
     T.eq(player.walking_state.direction, defines.direction.north, "walks there")
   end)
 
-  T.it("gives up and remembers the target the second time", function()
+  T.it("stuck on the route, tries every way out, then gives up and remembers the target", function()
     local rock = { valid = true, name = "huge-rock", position = { x = 10, y = 0 } }
     local player = Fakes.player{ surface = Fakes.pathfinding_surface(7) }
     local task = walk_to(10, 0, { entity = rock, reach = true, path_requested = true })
+    pretend_stuck(task, player)
+    task:checkProgress(player)
+    T.falsy(task.stuck, "not yet")
+    T.truthy(task.wiggle, "tries the ways out")
+    task.wiggle = nil
     pretend_stuck(task, player)
     task:checkProgress(player)
     T.truthy(task.stuck, "gave up")
@@ -178,10 +188,20 @@ T.describe("MoveToPointTask", function()
     T.falsy(task.stuck, "gave up")
   end)
 
-  T.it("gives up when there is no route from a step aside either", function()
+  T.it("tries every way out when there is no route from a step aside either", function()
+    local player = Fakes.player()
+    local task = walk_to(10, 0, { path_requested = true, request_id = 7, escaped = true })
+    storage.path_results = { [7] = { try_again_later = false } }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.falsy(task.stuck, "gave up")
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.same(player.walking_state, { walking = true, direction = defines.direction.south }, "walks south first")
+  end)
+
+  T.it("gives up when there is no route after that either", function()
     local rock = { valid = true, name = "huge-rock", position = { x = 10, y = 0 } }
     local player = Fakes.player()
-    local task = walk_to(10, 0, { entity = rock, path_requested = true, request_id = 7, escaped = true })
+    local task = walk_to(10, 0, { entity = rock, path_requested = true, request_id = 7, escaped = true, wiggled = true })
     storage.path_results = { [7] = { try_again_later = false } }
     task:tick{ player = player, machine = GoalMachine:new() }
     T.truthy(task.stuck, "gave up")
@@ -203,5 +223,40 @@ T.describe("Unreachable", function()
     Unreachable.mark(rock)
     rock.valid = false
     T.falsy(Unreachable.is(rock), "invalid")
+  end)
+end)
+
+T.describe("Walking to reach an entity", function()
+  local drill = { valid = true, name = "burner-mining-drill", position = { x = -42, y = 2 },
+    bounding_box = { left_top = { x = -42.7, y = 1.3 }, right_bottom = { x = -41.3, y = 2.7 } },
+    prototype = prototypes.entity["burner-mining-drill"] }
+
+  T.it("doesn't end at the edge of the reach, where a nudge puts it out again", function()
+    local player = Fakes.player{ position = { x = -36.35, y = -7.45 } } -- the game said: in reach
+    player.reach_distance = 10
+    local walk = MoveToPointTask.next_to(drill)
+    T.falsy(walk:achieved{ player = player }, "10.05 tiles off the box")
+    player.position = { x = -38, y = -5 }
+    T.truthy(walk:achieved{ player = player }, "well within")
+  end)
+
+  T.it("ends as before where the reach is unknown", function()
+    local player = Fakes.player{ position = { x = -36.35, y = -7.45 } }
+    T.truthy(MoveToPointTask.next_to(drill):achieved{ player = player })
+  end)
+
+  T.it("fuelling skips a burner it walked to five times without reaching", function()
+    Lab.reset()
+    local entity = Lab.entity("burner-mining-drill", { 20, 0 })
+    local player = Fakes.player{ surface = Lab.surface(), items = { coal = 50 }, can_reach = function() return false end }
+    local task = FuelBuildingTask:new{ building = { entity = entity }, fuel = "coal", amount = 5 }
+    local machine = GoalMachine:new()
+    for i = 1, 5 do
+      task:tick{ player = player, machine = machine }
+      T.eq(getmetatable(machine.goals.current), MoveToPointTask, "walk " .. i)
+      machine.goals = machine.goals.next
+    end
+    task:tick{ player = player, machine = machine }
+    T.truthy(task:achieved{ player = player }, "skipped")
   end)
 end)

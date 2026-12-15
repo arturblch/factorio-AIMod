@@ -9,9 +9,11 @@
   (Factorio's require can't list directories).
 ]]
 local T = require 'tests/lib/testing'
+require 'tests/lib/fixtures'
 
 require 'tests/unit/goal_machine_test'
 require 'tests/unit/recipes_test'
+require 'tests/unit/pipes_test'
 require 'tests/unit/gather_craft_test'
 require 'tests/unit/resource_manager_test'
 require 'tests/unit/blueprint_library_test'
@@ -36,6 +38,23 @@ require 'tests/unit/stage_task_test'
 require 'tests/unit/belt_test'
 require 'tests/unit/rules_test'
 require 'tests/unit/feed_assemblers_test'
+require 'tests/unit/stack_rules_test'
+require 'tests/unit/partial_blueprint_test'
+require 'tests/unit/connect_belts_test'
+require 'tests/unit/precraft_test'
+require 'tests/unit/craft_wait_test'
+require 'tests/unit/splits_gui_test'
+require 'tests/unit/ratios_test'
+require 'tests/unit/orientation_test'
+require 'tests/unit/mini_mall_test'
+require 'tests/unit/router_test'
+require 'tests/unit/floorplan_test'
+require 'tests/unit/smelter_pair_test'
+require 'tests/unit/replace_burners_test'
+require 'tests/unit/held_test'
+require 'tests/unit/red_line_test'
+require 'tests/unit/coal_line_test'
+require 'tests/unit/coal_bus_test'
 
 -- shared state every test starts without
 T.global_before[#T.global_before + 1] = function()
@@ -49,6 +68,9 @@ T.global_before[#T.global_before + 1] = function()
   storage.hand_furnace_builds = nil
   storage.goals_done = {}
   storage.rules_off = nil
+  storage.ore_depleted = nil
+  storage.wire_poles_check = nil
+  storage.milestone_ticks = nil
 end
 
 -- the bot must not play while the tests poke at the game

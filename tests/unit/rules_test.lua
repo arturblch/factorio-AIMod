@@ -20,6 +20,24 @@ T.describe("Rules", function()
     end
   end)
 
+  T.it("keep queued what the labs can take, in the roadmap's order", function()
+    local function tech(packs, prerequisites)
+      local ingredients, needs = {}, {}
+      for _, pack in ipairs(packs) do ingredients[#ingredients + 1] = { name = pack } end
+      local technologies = {}
+      for name, known in pairs(prerequisites or {}) do needs[name] = known end
+      return { researched = false, research_unit_ingredients = ingredients, prerequisites = needs }
+    end
+    local a = tech({ "red" })
+    local b = tech({ "red", "green" }, { a = a })
+    local technologies = { a = a, b = b, c = tech({ "red" }, { a = a }), d = tech({ "red" }, { b = b }), e = tech({ "red" }) }
+    local added = {}
+    local force = { technologies = technologies, research_queue = { { name = "a" } },
+      add_research = function(name) added[#added + 1] = name; return true end }
+    QueueResearch.fill(force, { "a", "b", "c", "d", "e" }, { red = true }, function(name) return name == "e" end)
+    T.same(added, { "c" }) -- a is queued, b takes green, d waits for b, e is given up on
+  end)
+
   T.it("are on, unless a condition or switching off says otherwise", function()
     local player = Fakes.player{}
     local before = { Rules.on(player, "research"), Rules.on(player, "pickup") }

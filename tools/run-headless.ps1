@@ -38,8 +38,13 @@ param(
   [switch]$Unit,
   # run tests/belt_run.lua: a belt line laid and carrying ore in a real game
   [switch]$Belt,
+  # run tests/smelter_run.lua: the drill pair's merged belt feeding its furnace line in a real game
+  [switch]$Smelter,
   # the scenario of tests/scenarios.lua to play: its goal and time limit
   [string]$Scenario,
+  # minutes of game time to play on after the scenario's goal is reached, to
+  # see the stages that follow it being built
+  [int]$After,
   # the speedrun plan whose build order (blueprints/orders.lua) the bot follows
   [string]$Plan,
   # comma separated, one run per seed (start with one: to see that the
@@ -53,8 +58,18 @@ param(
   # peaceful mode: biters attack only when attacked (long runs draw attacks
   # with their pollution after ~15 minutes)
   [switch]$Peaceful,
+  # the way the lines of the base run: S (the library's own, default), W, N or E; every blueprint is turned
+  # that way (util/orientation.lua), and -Mirror flips every blueprint left-right as well
+  [string]$Orient,
+  [switch]$Mirror,
   # comma separated rules (controllers/rules.lua) to leave out of the run
-  [string]$Off
+  [string]$Off,
+  # record the run as tests/recorder.lua has it, to record-<seed>.jsonl in the work folder
+  [switch]$Record,
+  # carry on from a saved scenario run (.zip) instead of playing from the start, for -Minutes of game time.
+  # Scenario, seed, plan and the rules left out are those of the save: the switches for them do nothing.
+  [string]$Save,
+  [int]$Minutes = 10
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
@@ -86,7 +101,7 @@ $notMod = @(".git", ".github", ".claude", ".vscode", "tools")
 Get-ChildItem -LiteralPath $repo -Force |
   Where-Object { $notMod -notcontains $_.Name -and $_.Extension -ne ".zip" } |
   ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modCopy -Recurse -Force }
-$entryPoint = if ($Unit) { "tests/unit_runner" } elseif ($Belt) { "tests/belt_run" } else { "tests/scenario_test" }
+$entryPoint = if ($Unit) { "tests/unit_runner" } elseif ($Belt) { "tests/belt_run" } elseif ($Smelter) { "tests/smelter_run" } else { "tests/scenario_test" }
 Add-Content -Path (Join-Path $modCopy "control.lua") -Value "`r`nrequire '$entryPoint'" -Encoding Ascii
 
 $cfg = Join-Path $WorkDir "config.ini"
@@ -103,9 +118,10 @@ Get-ChildItem -LiteralPath $gameData -Directory |
   ForEach-Object { $modList += @{ name = $_.Name; enabled = $false } }
 ConvertTo-Json -Depth 3 @{ mods = $modList } | Set-Content -Encoding Ascii (Join-Path $mods "mod-list.json")
 
-$testPrefix = '^\s*[\d.]+ Script @__AIMod__/tests/(scenario_test|belt_run)\.lua:\d+: \[test\] '
+$testPrefix = '^\s*[\d.]+ Script @__AIMod__/tests/(scenario_test|belt_run|mall_run|smelter_run)\.lua:\d+: \[test\] '
 $errorPattern = '^\s*[\d.]+ Error|non-recoverable|Error while running'
 $botLogPath = Join-Path (Join-Path $data "script-output") "output.log"
+$recordPath = Join-Path (Join-Path $data "script-output") "aimod-record.jsonl"
 $failed = 0
 
 # On GitHub Actions: failures become annotations, results go to the job summary.
@@ -160,9 +176,11 @@ if ($Unit) {
 }
 
 $runs = New-Object System.Collections.Generic.List[object]
-foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
+$runList = if ($Save) { @("save") } else { @($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() }) }
+foreach ($s in $runList) {
   $runLog = Join-Path $WorkDir "run-$s.log"
   if (Test-Path $botLogPath) { [System.IO.File]::Delete($botLogPath) } # see the 8.3 note above
+  if ([System.IO.File]::Exists($recordPath)) { [System.IO.File]::Delete($recordPath) }
 
   # The scenario ends the run itself, at its time limit at the latest; the
   # game's tick limit is only a backstop (a day of game time).
@@ -171,16 +189,35 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
   $flags = @()
   if ($Scenario) { $flags += "scenario:$Scenario" }
   if ($Plan) { $flags += "plan:$Plan" }
+  if ($After) { $flags += "after:$After" }
   if ($Peaceful) { $flags += "peaceful" }
+  if ($Orient) { $flags += "orient:$Orient" }
+  if ($Mirror) { $flags += "mirror" }
+  if ($Record) { $flags += "record" }
   if ($Off) { $flags += "off:" + (($Off -split ',' | ForEach-Object { $_.Trim() }) -join '+') }
   $all += @("--test-arg", ($flags -join ","))
+  if ($Save) {
+    $all = @("--config", "`"$cfg`"", "--mod-directory", "`"$mods`"",
+      "--test-save", "`"$((Resolve-Path -LiteralPath $Save).Path)`"", "--test-ticks", "$($Minutes * 3600)")
+    # play on past the milestone of the save's scenario, which would otherwise end the run
+    if ($After) { $all += @("--test-arg", "after:$After") }
+  }
   $p = Start-Process -FilePath $Factorio -ArgumentList $all -NoNewWindow -Wait -PassThru -RedirectStandardOutput $runLog
+  if ($Record -and [System.IO.File]::Exists($recordPath)) { [System.IO.File]::Copy($recordPath, (Join-Path $WorkDir "record-$s.jsonl"), $true) }
   $lines = @(Get-Content $runLog -Encoding UTF8)
   $test = @($lines | Where-Object { $_ -match $testPrefix } | ForEach-Object { $_ -replace $testPrefix, '' })
   $errors = @($lines | Where-Object { $_ -match $errorPattern })
   $completed = $test | Where-Object { $_ -match '^COMPLETED' } | Select-Object -First 1
   # the milestones at the end of the run
   $milestones = $test | Where-Object { $_ -match '^milestones: ' } | Select-Object -Last 1
+  # a run from a save is cut off after its minutes: no end of the scenario, the last snapshot tells where it got
+  if ($Save -and -not $completed -and $p.ExitCode -eq 0 -and $errors.Count -eq 0) {
+    $completed = "ran $Minutes minutes from $(Split-Path -Leaf $Save)"
+    $milestones = $test | Where-Object { $_ -match '^\s*milestones: ' } | Select-Object -Last 1
+    if ($milestones) { $milestones = $milestones.Trim() }
+  }
+  # what held each milestone (tests/held.lua)
+  $held = @($test | Where-Object { $_ -match '^held ' } | ForEach-Object { "  $_" })
   # the line that ended a failed run
   $explained = @($test | Where-Object { $_ -match 'STORAGE PROBLEM|^GAVE UP|^DIED|^NO SCENARIO|^NO PLAN|^STALLED|^TIME LIMIT|^NO RULE' })
 
@@ -189,18 +226,23 @@ foreach ($s in ($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() })) {
     $why = @($explained + $errors + "exit code $($p.ExitCode)")[0]
     Write-Host "seed ${s}: FAILED: $why" -ForegroundColor Red
     if ($milestones) { Write-Host "  $milestones" }
+    $held | ForEach-Object { Write-Host $_ }
     if ($errors.Count -gt 0) { $errors | Select-Object -First 10 }
     elseif ($explained.Count -eq 0) { $lines | Select-Object -Last 15 }
     $runs.Add([pscustomobject]@{ Seed = $s; Result = "FAILED: $why"; Milestones = $milestones })
   } else {
     Write-Host ((@("seed ${s}: OK, $completed", $milestones) | Where-Object { $_ }) -join "; ") -ForegroundColor Green
+    $held | ForEach-Object { Write-Host $_ }
     $runs.Add([pscustomobject]@{ Seed = $s; Result = "OK"; Milestones = $milestones })
   }
 }
 
 $mode = "scenario " + $(if ($Scenario) { $Scenario } else { "(default)" })
 if ($Plan) { $mode += " -Plan $Plan" }
+if ($After) { $mode += " -After $After" }
 if ($Peaceful) { $mode += " -Peaceful" }
+if ($Orient) { $mode += " -Orient $Orient" }
+if ($Mirror) { $mode += " -Mirror" }
 if ($Off) { $mode += " -Off $Off" }
 $ok = @($runs | Where-Object { $_.Result -eq "OK" })
 $tally = "$($ok.Count) of $($runs.Count) seeds passed"

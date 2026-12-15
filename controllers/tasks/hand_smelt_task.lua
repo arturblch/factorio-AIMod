@@ -175,7 +175,21 @@ function HandSmeltTask:placeFurnace(args)
   end
   -- a 2x2 building goes on tile corners
   local near = {x=math.floor(source.entity.position.x + 0.5), y=math.floor(source.entity.position.y + 0.5)};
-  local spot = player.surface.find_non_colliding_position(HandSmeltTask.FURNACE, near, SPOT_RADIUS, 1);
+  -- (off the ground the plan of the base holds: Floorplan)
+  local avoid = Floorplan.avoid(player);
+  local spot;
+  for radius = 0, SPOT_RADIUS do
+    for dx = -radius, radius do
+      for dy = -radius, radius do
+        local at = {x=near.x + dx, y=near.y + dy};
+        if(not spot and math.max(math.abs(dx), math.abs(dy)) == radius and
+           player.surface.can_place_entity{name=HandSmeltTask.FURNACE, position=at, force=player.force} and
+           not (avoid and (avoid(at.x - 1, at.y - 1) or avoid(at.x, at.y - 1) or avoid(at.x - 1, at.y) or avoid(at.x, at.y)))) then
+          spot = at;
+        end
+      end
+    end
+  end
   if(not spot) then
     self:fail("no free spot by the " .. self.recipe_data.ingredient);
     return;

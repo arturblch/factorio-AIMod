@@ -301,3 +301,32 @@ T.describe("Stash chests", function()
     T.truthy(task:achieved{ player = player }, "achieved")
   end)
 end)
+
+T.describe("StashSurplus", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.stash_failed_at, storage.room_failed_at = nil, nil
+  end)
+
+  T.it("applies with few slots free and more of something than it carries", function()
+    local full = Fakes.player{ surface = Lab.surface(), items = { coal = 1000 }, slots = 25 }
+    T.truthy(StashSurplus.when(full), "20 stacks of coal, 5 slots free")
+    T.falsy(StashSurplus:urgent(full), "not yet")
+    T.falsy(StashSurplus.when(Fakes.player{ surface = Lab.surface(), items = { coal = 1000 }, slots = 80 }), "room enough")
+    T.falsy(StashSurplus.when(Fakes.player{ surface = Lab.surface(), items = { coal = 500 }, slots = 12 }), "all carried")
+  end)
+
+  T.it("puts only what is beyond the carried into a chest, and drops nothing", function()
+    local player = Fakes.player{ surface = Lab.surface(), items = { coal = 1000, ["iron-plate"] = 100 }, slots = 25 }
+    local machine = GoalMachine:new()
+    local task = StashSurplus:run{ player = player }[1]
+    T.same(task:surplus{ player = player, machine = machine }, { { name = "coal", count = 500 } })
+    task.merged, task.crafting, task.fetched_wood = true, true, true
+    task:tick{ player = player, machine = machine }
+    T.truthy(task.done, "no chest to be had")
+    T.eq(player.get_main_inventory().get_item_count("coal"), 1000, "kept")
+    T.eq(storage.room_failed_at, nil)
+    T.falsy(StashSurplus.when(player), "waits before trying again")
+  end)
+end)
