@@ -9,7 +9,7 @@ local log = Logger.makeLogger("Floorplan");
   of it while it builds. storage.floorplan[player.index]:
    - cells: {[slot] = {x=, y= (the corner), name=, from=, till= (stage
      indices, till nil: for good), after= (the item of a head straight at a
-     sender's end)}}; a slot is "<stage key>#<n>" or, a fill pair's,
+     sender's end, Floorplan.ALL: every head, a copy of a stack)}}; a slot is "<stage key>#<n>" or, a fill pair's,
      "<stage key>#f<pair>.<n>" (StageTask:slot_of);
    - nets: {{o=, t= (slots), item=, w=, from=, till=, tiles={{x, y, dir 0..3,
      kind "b"|"i"|"o"}} or nil (no way), and on the coal bus: tap={x=, y=, d=
@@ -24,7 +24,8 @@ local log = Logger.makeLogger("Floorplan");
      and planned belt, kept from anything else that stands at the same time
      (Floorplan.covers).
   A cell whose spot the game no longer takes is placed anew (Floorplan.replan:
-  the others stay); one given up on is let go (Floorplan.release).
+  the others stay), or refused with the reason when no spot lets its belts
+  through; one given up on is let go (Floorplan.release).
 ]]
 
 Floorplan.CHUNKS = 8; -- chunks generated and planned on round the landing
@@ -48,13 +49,14 @@ end
 
 -- A Plan of `order` on the map as it stands, with what storage holds put back
 -- into it but for slot `except` and its nets (nil: nothing put back).
-local function plan_of(player, fp)
+-- (`sections`: the copies of a stack as the cells they are stored as.)
+local function plan_of(player, fp, sections)
   local surface = player.surface;
   local map = SiteMap.scan(surface, player.force, box());
   local stages = MilestoneGoalTask.stages(fp and fp.order or storage.floorplan_order or AIMod.DEFAULT_ORDER);
   return Floorplan.new{map=map, stages=stages, library=BlueprintLibrary.get, variants=BlueprintLibrary.variants,
     seed=surface.map_gen_settings.seed, replace=Rules.on(player, "replace_burners"),
-    turns=(storage.orientation or {}).turns, landing={0, 0}, row_y=fp and fp.row_y}, stages;
+    turns=(storage.orientation or {}).turns, landing={0, 0}, row_y=fp and fp.row_y, sections=sections}, stages;
 end
 
 -- Holds the tiles of `keys` for id (a cell's buildings, the tiles ahead of
@@ -81,7 +83,8 @@ local function store_cell(fp, c)
   fp.cells[c.id] = {x=c.at.x, y=c.at.y, after=c.at.after, name=c.name, from=c.from, till=finite(c.till),
     over=c.over and true or nil, -- (burner drills go for it)
     tail=c.tail and true or nil, -- (its blueprint's tail, carrying on a row)
-    orient=c.orient}; -- (turned otherwise than the base: a power row)
+    orient=c.orient, -- (turned otherwise than the base: a power row)
+    reserve=c.reserve and true or nil}; -- (ground kept, never built: release_unbuilt leaves it)
   reserve(fp, c.id, c.bld_keys or {}, c.from, finite(c.till));
   reserve(fp, c.id, c.prt_keys or {}, c.from, finite(c.till), true);
 end
@@ -140,6 +143,8 @@ function Floorplan.compute(player, order)
       log("  far ore, closed until stage " .. P.far_upto .. ": " .. r.ore .. " (" .. r.x0 .. ", " .. r.y0 .. ")-(" .. r.x1 .. ", " .. r.y1 .. ")", "INFO");
     end
   end
+  -- (what the ground holds to mine, for the stages that follow the speedrun's drills; nothing is built from it yet)
+  for i, line in ipairs(Capacity.report(P:capacity())) do log(line, "INFO"); end
   for i, st in ipairs(stages) do fp.stage_index[st.key] = i; end
   local left = {};
   for i, c in ipairs(P.cells) do
@@ -332,7 +337,7 @@ function Floorplan.release_unbuilt(player, key)
   if(not (fp and key)) then return; end
   local prefix, gone = key .. "#", {};
   for slot, cell in pairs(fp.cells) do
-    if(slot:sub(1, #prefix) == prefix and not cell.built) then gone[#gone + 1] = slot; end
+    if(slot:sub(1, #prefix) == prefix and not cell.built and not cell.reserve) then gone[#gone + 1] = slot; end
   end
   table.sort(gone);
   for i, slot in ipairs(gone) do
@@ -360,15 +365,50 @@ function Floorplan.net_at(player, slot, item, kind)
   return nil;
 end
 
--- The head of `blueprint` taking `item` at corner: {["x,y"] = building index} (BuildBlueprintTask.in_line).
+-- The head of `blueprint` taking `item` (Floorplan.ALL: every head) at corner: {["x,y"] = building index}
+-- (BuildBlueprintTask.in_line).
 local function in_line_of(blueprint, corner, item)
+  local heads;
   for i, port in ipairs(blueprint.ports or {}) do
-    if(port.kind == "in" and port.item == item) then
+    if(port.kind == "in" and (port.item == item or item == Floorplan.ALL)) then
       local b = blueprint.buildings[port.index];
-      return {[floor(corner.x + b.position.x) .. "," .. floor(corner.y + b.position.y)] = port.index};
+      heads = heads or {};
+      heads[floor(corner.x + b.position.x) .. "," .. floor(corner.y + b.position.y)] = port.index;
+      if(item ~= Floorplan.ALL) then break; end
     end
   end
-  return nil;
+  if(heads and item == Floorplan.ALL) then Floorplan.carry_tiles(blueprint, corner, heads); end
+  return heads;
+end
+
+-- The tiles of a copy of `blueprint` at `corner` stacked on the one before (straight on its ends, the step its
+-- extent along the line) where a belt of its own carries the line of an end of the one before straight on though
+-- it is no head: the belt of packs of a science segment (2026-12-17), which the one before sends on and this one
+-- adds to. Added to `tiles` (tile key -> the end's index), which the spot checks let a line's end lead onto.
+function Floorplan.carry_tiles(blueprint, corner, tiles)
+  local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge;
+  for i, g in pairs(blueprint.geometry or {}) do
+    min_x, max_x = math.min(min_x, g.position.x), math.max(max_x, g.position.x);
+    min_y, max_y = math.min(min_y, g.position.y), math.max(max_y, g.position.y);
+  end
+  local V = {[defines.direction.north]={0, -1}, [defines.direction.east]={1, 0},
+    [defines.direction.south]={0, 1}, [defines.direction.west]={-1, 0}};
+  for i, port in ipairs(blueprint.ports or {}) do
+    local b = blueprint.buildings[port.index];
+    local v = port.kind == "out" and V[b.direction or defines.direction.north];
+    if(v) then
+      local step = {x=v[1] * (max_x - min_x + 1), y=v[2] * (max_y - min_y + 1)};
+      -- the end of the copy before stands at this end's place less the step; the tile beside it is this copy's
+      local x, y = b.position.x - step.x + v[1], b.position.y - step.y + v[2];
+      for j, other in ipairs(blueprint.buildings) do
+        if(other.type == b.type and other.position.x == x and other.position.y == y and other.direction == b.direction) then
+          local key = floor(corner.x + x) .. "," .. floor(corner.y + y);
+          tiles[key] = tiles[key] or port.index;
+        end
+      end
+    end
+  end
+  return tiles;
 end
 
 -- Whether the spot (x, y corner, after) fits `task` in the game; sets task.skip
@@ -398,8 +438,9 @@ end
 
 --[[
   The planned spot of `task` (a BuildBlueprintTask with a slot), placed anew
-  if the game no longer takes it; nil when it has none or none fits (the
-  bot's own search then).
+  if the game no longer takes it. nil when it has none (the bot's own search
+  then); nil and the reason when it has belts in the plan and no spot for them
+  (Floorplan.replan): it is not to be built.
 ]]
 function Floorplan.spot(player, task)
   local fp = Floorplan.get(player);
@@ -420,18 +461,22 @@ function Floorplan.spot(player, task)
   task.in_plan, task.in_line = nil, nil;
   log("The planned spot of " .. task.slot .. " " .. cell.name .. " at " .. cell.x .. ", " .. cell.y .. " no longer fits (" ..
     why .. "): placing it anew", "WARN");
-  return Floorplan.replan(player, task);
+  return Floorplan.replan(player, task, why);
 end
 
 --[[
   Slot task.slot placed anew on the map as it stands, everything else of the
   plan where it is; its belts routed again. The position, or nil (the cell
-  let go).
+  let go): with the reason where it has belts in the plan and no spot takes it
+  ("no room") or lets every belt through that had a way ("no way"), as it is
+  not built then (user, 2026-12-19: away from its belts it feeds nothing; a
+  drill pair of 6 drills went 180 tiles off, seed 4). One with no belts is the
+  bot's own search's. `why`: (optional) what is wrong with the planned spot.
 ]]
-function Floorplan.replan(player, task)
+function Floorplan.replan(player, task, why)
   local fp = Floorplan.get(player);
   local slot = task.slot;
-  local P = plan_of(player, fp);
+  local P = plan_of(player, fp, true);
   local s = P.cell[slot];
   if(not s) then Floorplan.release(player, slot); return nil; end
   for id, stored in pairs(fp.cells) do
@@ -451,6 +496,7 @@ function Floorplan.replan(player, task)
     if(o and t) then
       local n = P:net(o, t, stored.item, stored.w);
       n.tap, n.join = stored.tap, stored.join;
+      n.had = stored.tiles ~= nil and not stored.failed; -- (it had a way, so it is to have one)
       if(stored.o == slot or (stored.t == slot and not stored.join)) then
         mine[#mine + 1] = n;
         -- (the splitter's other half stays free of the cell placed anew)
@@ -474,17 +520,28 @@ function Floorplan.replan(player, task)
     cands = P:candidates(s, mine);
   end
   local best, bc;
+  local room, blocked = 0, nil; -- (the spots with room, the first belt that had no way from one)
   for i = 1, math.min(#cands, Floorplan.C.TOP * 2) do
     local c = cands[i];
     if(fits(player, task, c.x, c.y, c.after)) then
-      local v = #mine > 0 and P:try_at(s, c, mine) or 0;
-      if(not bc or v < bc) then best, bc = c, v; end
+      room = room + 1;
+      local v, lost = 0, {};
+      if(#mine > 0) then v, lost = P:try_at(s, c, mine); end
+      local shut;
+      for j, n in ipairs(lost) do if(n.had) then shut = shut or n; end end
+      blocked = blocked or shut;
+      if(not shut and (not bc or v < bc)) then best, bc = c, v; end
     end
   end
   Floorplan.release(player, slot);
   if(not best) then
     log("No new spot for " .. slot .. " in the plan", "WARN");
-    return nil;
+    if(#mine == 0) then return nil; end
+    if(blocked) then
+      return nil, "no way for its belt of " .. blocked.item .. " from " .. blocked.o.id .. " " .. blocked.o.name .. " to " ..
+        blocked.t.id .. " " .. blocked.t.name .. ", from any of the " .. room .. " spots with room";
+    end
+    return nil, "no room at its belts" .. (why and " (its planned spot: " .. why .. ")" or "");
   end
   P:settle(s, best, mine);
   store_cell(fp, s);

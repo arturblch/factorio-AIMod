@@ -143,9 +143,70 @@ T.describe("MoveToPointTask", function()
     local task = walk_to(0.5, -20, { path_requested = true, request_id = 7 })
     task:tick{ player = player, machine = GoalMachine:new() }
     T.falsy(task.stuck, "gave up")
-    T.same(task.escape, { x = 0, y = -0.5 }, "steps north, towards the target")
+    T.truthy(task.squeeze, "looks for the way out")
+    local last = task.squeeze.turns[#task.squeeze.turns]
+    T.truthy(last.y < 0 and math.abs(last.x) < 0.01, "out to the north, straight: " .. last.x .. ", " .. last.y)
     task:tick{ player = player, machine = GoalMachine:new() }
     T.eq(player.walking_state.direction, defines.direction.north, "walks there")
+  end)
+
+  -- seed 4, minute 22.5 (2026-12-18): a power row's engines 3 apart leave
+  -- half-tile slits; steering went into one from the boilers' side, to its
+  -- end at a chest of the mall beside it, and the pathfinder saw no way out
+  local function power_row_slit()
+    local s = Lab.reset()
+    local DX, DY = -50, -28
+    local function put(name, x, y, dir)
+      return s.create_entity{ name = name, position = { x + DX, y + DY }, direction = dir, force = "player" }
+    end
+    put("assembling-machine-1", 47.5, 26.5); put("assembling-machine-1", 47.5, 30.5)
+    for _, p in ipairs({ { 45.5, 26.5 }, { 45.5, 30.5 }, { 49.5, 26.5 }, { 49.5, 30.5 } }) do
+      put("inserter", p[1], p[2], defines.direction.east)
+    end
+    for _, p in ipairs({ { 45.5, 28.5 }, { 49.5, 28.5 }, { 49.5, 22.5 }, { 50.5, 25.5 }, { 50.5, 31.5 }, { 50.5, 34.5 } }) do
+      put("small-electric-pole", p[1], p[2])
+    end
+    put("iron-chest", 50.5, 26.5); put("iron-chest", 50.5, 30.5)
+    for _, y in ipairs({ 25.5, 28.5, 31.5, 34.5 }) do
+      put("steam-engine", 53.5, y, defines.direction.east)
+      put("boiler", 57, y, defines.direction.east)
+      put("burner-inserter", 58.5, y, defines.direction.west)
+    end
+    return s, DX, DY
+  end
+
+  T.it("finds the way out of a slit between two engines, along it", function()
+    local s, DX, DY = power_row_slit()
+    local character = s.create_entity{ name = "character", position = { 51.1 + DX, 27 + DY }, force = "player" }
+    local turns = MoveToPointTask.squeeze_out(s, character, character.position)
+    T.truthy(turns, "a way out")
+    T.eq(#turns, 1, "straight")
+    T.truthy(turns[1].x - DX > 58.3, "past the boilers: " .. (turns[1].x - DX))
+    T.near(turns[1].y - DY, 27, 0.01, "along the slit")
+    character.destroy()
+  end)
+
+  T.it("walks the way out, then asks the pathfinder again", function()
+    local s, DX, DY = power_row_slit()
+    local player = Fakes.player{ surface = s, position = { x = 51.1 + DX, y = 27 + DY } }
+    storage.path_results = { [7] = { path = nil } }
+    local task = walk_to(36 + DX, -70 + DY, { path_requested = true, request_id = 7 })
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.truthy(task.squeeze, "squeezing out")
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.eq(player.walking_state.direction, defines.direction.east, "east along the slit, not towards the target")
+    player.position = { x = task.squeeze.turns[1].x + 0.05, y = task.squeeze.turns[1].y }
+    player.surface = Fakes.pathfinding_surface(8)
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.falsy(task.squeeze, "out")
+    T.truthy(task.path_requested, "asked again")
+  end)
+
+  T.it("looks for no way out where it stands in the open", function()
+    local s = Lab.reset()
+    local character = s.create_entity{ name = "character", position = { 0.3, 0.3 }, force = "player" }
+    T.eq(MoveToPointTask.squeeze_out(s, character, character.position), nil, "nothing to get out of")
+    character.destroy()
   end)
 
   T.it("stuck on the route, tries every way out, then gives up and remembers the target", function()

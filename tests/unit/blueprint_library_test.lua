@@ -414,6 +414,67 @@ T.describe("SteelFurnaces", function()
   end)
 end)
 
+local function ports_of(blueprint)
+  local ports = {}
+  for _, port in ipairs(blueprint.ports or {}) do ports[#ports + 1] = port.kind .. " " .. port.item end
+  table.sort(ports)
+  return table.concat(ports, ", ")
+end
+local function count(blueprint, type)
+  local n = 0
+  for _, building in ipairs(blueprint.buildings) do
+    if building.type == type then n = n + 1 end
+  end
+  return n
+end
+
+T.describe("SteelSmelter", function()
+  T.it("smelts its own ore: six iron furnaces, a belt of plates, six steel furnaces, coal on two belts", function()
+    local smelter = BlueprintLibrary.get("SteelSmelter")
+    T.truthy(smelter, "listed")
+    T.same(BlueprintLibrary.checks("SteelSmelter").errors, {}, "errors")
+    -- ore and coal in, coal on (to the next block); no plate leaves it
+    T.eq(ports_of(smelter), "in coal, in iron-ore, out coal")
+    T.eq(count(smelter, "stone-furnace"), 12, "six of iron, six of steel")
+    T.eq(count(smelter, "splitter"), 1, "the coal's one belt made two")
+    T.eq(count(smelter, "inserter"), 6 * 4 + 3, "four in each pair, the coal onto the ore belt and onto the plate belt, the chest's")
+    T.eq(count(smelter, "wooden-chest"), 1, "the steel ends in a chest")
+  end)
+
+  T.it("puts its steel on a belt that ends in a chest, for the bot", function()
+    local smelter = BlueprintLibrary.get("SteelSmelter")
+    T.eq(#smelter.outputs, 1, "the chest, not the furnaces: their steel goes on the belt")
+    local output = smelter.outputs[1]
+    T.eq(output.type, "steel-plate")
+    T.eq(output.slot, "output")
+    T.eq(smelter.buildings[output.building].type, "wooden-chest", "indices follow the buildings")
+  end)
+
+  T.it("is built at R51 with its own drills; the second iron line is a plain one with no ground kept", function()
+    local stage = {}
+    for _, section in ipairs(MilestoneGoalTask.ORDERS.replay) do
+      for _, s in ipairs(section.stages) do
+        for _, name in ipairs(s.build or {}) do stage[name] = s.id or true end
+        for _, name in ipairs(s.fill or {}) do stage[name] = s.id or true end
+      end
+    end
+    T.eq(stage.SteelSmelter, "R51")
+    T.eq(stage.SteelDrills, "R51")
+    T.eq(stage.SteelBay, nil, "no steel off the line's plate belt")
+    T.eq(stage.IronFurnaceLineBay, nil)
+    T.eq(stage.SteelFurnaces, nil, "not the ones on a belt of their own")
+  end)
+end)
+
+T.describe("The ground a blueprint keeps for another (reserve, bay_of)", function()
+  -- (no entry of the library uses it since 2026-12-18, and the tests may not add entries that stay listed:
+  -- "has every listed blueprint" counts them; the mechanism itself is in controllers/blueprints/library.lua)
+  T.it("is left out when its host keeps no ground", function()
+    BlueprintLibrary.add{name = "OrphanBay", blueprint = "furnace-line24-bay", bay_of = "IronFurnaceLine"}
+    T.eq(BlueprintLibrary.get("OrphanBay"), nil, "IronFurnaceLine has no reserve: nothing to stand on")
+  end)
+end)
+
 T.describe("Pumpjack", function()
   T.it("is one pumpjack with a pole, its middle tile on a well", function()
     local blueprint = BlueprintLibrary.get("Pumpjack")

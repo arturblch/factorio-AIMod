@@ -222,6 +222,21 @@ T.describe("A stage that takes blueprints down", function()
     T.eq(RebuildDepleted:run{ player = player }, nil, "not asked for again at once")
     T.truthy(storage.ore_depleted, "the note stays for later")
   end)
+
+  T.it("walks to one to go for good whatever an earlier walk gave up on", function()
+    local blueprint = drill_and_furnace()
+    local player = Fakes.player{ surface = Lab.surface() }
+    player.can_reach_entity = function() return false end
+    for i in ipairs(blueprint.buildings) do Unreachable.mark(blueprint:entity(i)) end
+    for k in pairs(storage.unreachable) do storage.unreachable[k] = game.tick - 700 end
+    local machine = GoalMachine:new()
+    local task = RebuildBlueprintTask:new{ blueprint = blueprint, for_good = true }
+    task:tick{ player = player, machine = machine }
+    T.eq(getmetatable(machine.goals and machine.goals.current), MoveToPointTask, "its ground is wanted now")
+    task = RebuildBlueprintTask:new{ blueprint = blueprint }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.truthy(task:achieved{}, "one out of ore can wait")
+  end)
 end)
 
 T.describe("A stage's result, checked once it is through", function()

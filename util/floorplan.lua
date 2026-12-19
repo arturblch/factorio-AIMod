@@ -1,6 +1,7 @@
 require 'util/site_map'
 require 'util/router'
 require 'util/ratios'
+require 'util/capacity'
 require 'util/blueprint_string'
 require 'util/orientation'
 
@@ -24,7 +25,8 @@ require 'util/orientation'
   - every net routed together (Router.route_all), then the cells whose belts
     run furthest over their estimate moved in turn (simulated annealing, the
     map's seed: a map always gives the same plan), the best plan kept.
-  Furnace blocks on ore stand level, in one row: a first placing (Plan:scout) finds its height. The coal is
+  Furnace blocks on ore stand level and against one another, one wall: a first placing (Plan:scout) finds its
+  height. Copies a stage builds one after another are one block while the plan is made (Plan:unstack). The coal is
   one bus (Plan:lay_bus), its branches split off it or taken from a block's free end.
   A power row that later rows carry on (`carried`) takes the spot and the
   turn where the whole line fits and leads away from the base (Plan:place_line);
@@ -44,6 +46,7 @@ Floorplan.C = {
   GAP_FAULT=1000, -- an ore belt shorter than ORE_GAP
   FAIL=150,       -- a net with no way costs as many tiles
   FAIL_W=7.5,     -- times its flow, counted as at least this (a full belt)
+  NO_WAY=1e6,     -- Plan:total: more than all the belts of a base, so plans compare by the nets with no way, then by belts
   ORE_GAP=10,     -- belt tiles between a drill column and its furnaces (also BuildBlueprintTask:findAtSource)
   CHAIN_MIN=1.0,  -- ore a second left on a line for another block
   COAL_W=0.5,     -- the weight of a coal line to furnaces
@@ -62,8 +65,40 @@ Floorplan.C = {
   -- its ore may be taken down for it (with what stands against them), for at least GAIN_MIN drills more and
   -- more ore than the burners dug (an electric drill digs as two burner ones). Floorplan.worth.
   TIGHT=2 / 3, GAIN_MIN=3,
-  -- boilers of one row on one pump: what a lane of a coal belt keeps burning (water would feed ten times more)
-  ROW_BOILERS=16,
+  -- boilers of one row on one pump (a full coal belt burns in 33; with 16 the oil stages' rows stood apart, their
+  -- coal line found no way on seeds 4 and 950356627, and the bot fuelled them; 2026-12-16)
+  ROW_BOILERS=24,
+  STACK=true,     -- copies of a blueprint built one after another in a stage stand as one block (Plan:unstack)
+  -- The furnace row is one wall, as a speedrunner has it: a block stands against one that stands there
+  -- (WALL_GAP to WALL_GAPS tiles between), its ore coming up to WALL_MORE tiles further for it than to the spot
+  -- it would have alone (a pair far off has a wall of its own).
+  WALL=true, WALL_GAP=1, WALL_GAPS=4, WALL_MORE=150,
+  -- The ground the wall may grow into is held from the start (Plan:wall_rect): the speedrun's furnace wall is 96 x 52
+  -- tiles by minute 36 and grows at its ends, while ours stood hemmed in by the mall and the stations (no room for
+  -- one more line on three maps of four, 2026-12-17). A free rectangle of HOLD_LINES lines of HOLD_LINE_W tiles wide (down
+  -- to HOLD_MIN where the map has no room), the blocks' tallest height deep, is found first and held for furnace blocks
+  -- and the belts that join them; the wall stands in it.
+  HOLD=true, HOLD_LINES=11, HOLD_MIN=6, HOLD_LINE_W=12, HOLD_ORE=10, HOLD_WATER=8,
+  -- The furnace blocks stand in the held ground in one order, laid out before the first is placed (Plan:wall_slots; user,
+  -- 2026-12-18, "St Cu Cu Fe Fe Fe" from the planner's tools/planner/slots.js): a block takes the free slot of its kind whose
+  -- head is nearest the end of its drill pair. SLOT_GAP tiles between two blocks, SLOT_GAP_STEEL beside the steel smelter (its
+  -- coal goes round the head row: one tile failed the plan's check). SLOTS false: every spot of the row, as before.
+  SLOTS=true, SLOT_ORDER={"steel", "copper", "copper", "iron", "iron", "iron"}, SLOT_GAP=2, SLOT_GAP_STEEL=4,
+  -- A plate head within LINE_TOL tiles across of the output of the furnace column its plates come from is worth LINE_BONUS
+  -- tiles of belt a unit of flow (0: off). A consumer of both plates takes its iron from the column PAIR_GAP (+- PAIR_TOL)
+  -- tiles before the copper one (PAIR_PICK), and a furnace block that makes such a pair with one that stands is worth
+  -- PAIR_BONUS (0: off). tools/planner/align.js, 2026-12-17.
+  LINE_BONUS=40, LINE_TOL=2, PAIR_PICK=true, PAIR_GAP=6, PAIR_TOL=1, PAIR_BONUS=0,
+  -- Labs (a library entry with `lab`) are cells of the plan, placed beside the buildings that hold labs; those of a stage
+  -- stand as a field, in columns of LAB_COLUMN rows (Plan:place_lab). A stage's `reserve` names cells kept for later: the stages named in its `serves` take them (Floorplan.new, `claim`), else they are never built.
+  LAB=true, LAB_COLUMN=7,
+  -- A spot where a head stands straight on its sender's end (no belt between) is offered whatever the spiral about the
+  -- ideal point finds (Plan:candidates), and is worth DIRECT_BONUS tiles of belt a head so joined (2026-12-17: the science
+  -- column, one block on the end of the other).
+  DIRECT_BONUS=10,
+  -- The first of blocks a stage builds one on the end of the other (a head, its segments, the ground kept after them) is
+  -- worth CHAIN_BONUS tiles of belt for each of those that fits straight on the one before at a spot (Plan:chain_links).
+  CHAIN_BONUS=100,
 };
 local C = Floorplan.C;
 
@@ -74,6 +109,13 @@ local floor, abs, min, max, sqrt, exp = math.floor, math.abs, math.min, math.max
 local EMPTY = {};
 local DIR4 = {[0]=0, [4]=1, [8]=2, [12]=3};
 local LINE = {[0]={0, 1}, [1]={-1, 0}, [2]={0, -1}, [3]={1, 0}};   -- the way the lines run (Orientation)
+
+-- The `after` of a cell is the item of its head in line, or ALL of them (a copy of a stack after the first). Its
+-- `before` (while the plan is made): the items of its ends a taker's heads stand straight on, "a|b".
+Floorplan.ALL = "*";
+local function in_line_with(after, item)
+  return after ~= nil and (after == Floorplan.ALL or after == item or ("|" .. after .. "|"):find("|" .. item .. "|", 1, true) ~= nil);
+end
 
 -- Whether a column of `electric` drills getting `free` on free ground has too little room.
 function Floorplan.tight(electric, free)
@@ -146,6 +188,12 @@ function Floorplan.shape(bp)
     for x = t.x0, t.x1 do for y = t.y0, t.y1 do owner[key(x, y)] = p; end end
     sh.parts[i] = p;
   end
+  -- (ground kept for a bay: its buildings are not ours to build, but nothing else is put there)
+  for i, b in ipairs(bp.reserved or EMPTY) do
+    local proto = prototypes.entity[b.type];
+    local t = BlueprintString.footprint(proto, b.position, b.direction or defines.direction.north);
+    sh.parts[#sh.parts + 1] = {index=#bp.buildings + i, name=b.type, kind=proto.type, x0=t.x0, y0=t.y0, x1=t.x1, y1=t.y1};
+  end
   for i, g in ipairs(bp.geometry) do
     sh.w, sh.h = max(sh.w, g.position.x + 1), max(sh.h, g.position.y + 1);
   end
@@ -175,6 +223,37 @@ function Floorplan.shape(bp)
   return sh;
 end
 
+-- Copies of one blueprint built one after another in a stage stand as one block: each on the end of the one
+-- before, all its heads straight at that one's ends. The step ({x, y}) from a copy to the next, or nil when the
+-- ends do not meet the heads. (Coal goes by its bus: nothing that takes it is stacked.)
+function Floorplan.stack_step(sh)
+  local step;
+  for i, item in ipairs(sh.takes) do
+    local head, tail = sh.ports["in"][item], sh.ports.out[item];
+    if(not (head and tail) or head.d ~= tail.d or item == "coal") then return nil; end
+    local x, y = tail.x + DXY[tail.d][1] - head.x, tail.y + DXY[tail.d][2] - head.y;
+    if(step and (step[1] ~= x or step[2] ~= y)) then return nil; end
+    step = {x, y};
+  end
+  return step and (abs(step[1]) >= sh.w or abs(step[2]) >= sh.h) and step or nil;
+end
+-- The shape of `n` copies of `sh`, `step` apart: the heads of the first, the ends of the last. Its corner is the
+-- first copy's, so with the lines running north or west the others lie at negative tiles.
+function Floorplan.stack_shape(sh, step, n)
+  local out = {parts={}, ports={["in"]=sh.ports["in"], out={}}, wants={}, takes=sh.takes, sends=sh.sends,
+    w=sh.w + abs(step[1]) * (n - 1), h=sh.h + abs(step[2]) * (n - 1),
+    furnaces=sh.furnaces * n, on_belt=sh.on_belt * n, electric=sh.electric * n, burners=sh.burners * n};
+  for k = 0, n - 1 do
+    for i, p in ipairs(sh.parts) do
+      out.parts[#out.parts + 1] = {index=#out.parts + 1, name=p.name, kind=p.kind,
+        x0=p.x0 + step[1] * k, y0=p.y0 + step[2] * k, x1=p.x1 + step[1] * k, y1=p.y1 + step[2] * k};
+    end
+  end
+  for item, p in pairs(sh.ports.out) do out.ports.out[item] = {x=p.x + step[1] * (n - 1), y=p.y + step[2] * (n - 1), d=p.d}; end
+  for item, v in pairs(sh.wants) do out.wants[item] = v * n; end
+  return out;
+end
+
 -- ---------------------------------------------------------------- the plan
 local Plan = {};
 Plan.__index = Plan;
@@ -186,17 +265,47 @@ local function kind_of(bp)
   if(bp.power) then return "power"; end
   if(bp.resource and bp.partial) then return "column"; end
   if(bp.resource) then return "burner"; end
+  if(bp.lab and C.LAB) then return "lab"; end
   if(#takes > 0 or #sends > 0) then return "net"; end
-  return nil;   -- (labs: where the bot would put them, when they are built)
+  return nil;   -- (what has no belt, ore or water and is no lab: where the bot would put it, when it is built)
 end
 Floorplan.kind_of = kind_of;
+
+-- The cells a stage's `reserve` keeps, in order: {name=, serves=<the stage it is kept for, or nil>}. An entry is a bare
+-- name (kept for nobody, never built) or {name=, serves={[stage key]=rows}}: that many cells for each stage, in the order of
+-- `stages` (a stage that is not in the order yet: by its number, after those that are).
+function Floorplan.reserve_cells(st, stages)
+  local out, index = {}, {};
+  for i, s in ipairs(stages) do index[s.key] = i; end
+  local function before(a, b)
+    local ia, ib = index[a] or INF, index[b] or INF;
+    if(ia ~= ib) then return ia < ib; end
+    local na, nb = tonumber(a:match("%d+")) or 0, tonumber(b:match("%d+")) or 0;
+    if(na ~= nb) then return na < nb; end
+    return a < b;
+  end
+  for i, r in ipairs(st.reserve or EMPTY) do
+    if(type(r) == "string") then
+      out[#out + 1] = {name=r};
+    else
+      local keys = {};
+      for key in pairs(r.serves or EMPTY) do keys[#keys + 1] = key; end
+      table.sort(keys, before);
+      for j, key in ipairs(keys) do
+        for n = 1, r.serves[key] do out[#out + 1] = {name=r.name, serves=key}; end
+      end
+    end
+  end
+  return out;
+end
 
 --[[
   A plan to lay out: o.map (a SiteMap), o.stages (MilestoneGoalTask.stages:
   {key=, build=, fill=, fill_max=, remove=, needs=}), o.library(name) the
   parsed blueprint or nil, o.variants(name) its layouts (BlueprintLibrary.variants),
   o.seed, o.turns (the base's orientation), o.landing ({x, y}, the bot's start), o.row_y (the height of the
-  furnace row of a plan made before).
+  furnace row of a plan made before), o.sections (the copies of a stack as cells of their own, for a plan
+  taken up again: Floorplan.replan).
 ]]
 function Floorplan.new(o)
   local P = setmetatable({map=o.map, stages=o.stages, cells={}, cell={}, nets={}, fills={},
@@ -218,17 +327,26 @@ function Floorplan.new(o)
       if(tech == "logistics") then P.ug_from = min(P.ug_from, i); end
     end
   end
-  local function add(st, i, id, name, pair)
+  local function add(st, i, id, name, pair, kept)
     local bp = o.library(name);
-    if(not bp) then return; end
+    if(not bp) then return nil; end
     local till = INF;
     for j = i + 1, #o.stages do
       for k, removed in ipairs(o.stages[j].remove or EMPTY) do
         if(removed == name and till == INF) then till = j; end
       end
     end
+    -- (the next copy of a stack: no cell of its own until the plan is made, Plan:unstack)
+    local prev = P.cells[#P.cells];
+    -- (ground kept and ground built on do not make one stack)
+    if(C.STACK and not o.sections and not pair and prev and prev.key == st.key and prev.name == name and prev.kind == "net"
+        and prev.kept == kept and Floorplan.stack_step(prev.shape)) then
+      prev.ids = prev.ids or {prev.id};
+      prev.ids[#prev.ids + 1] = id;
+      return prev, #prev.ids;
+    end
     local c = {id=id, name=name, bp=bp, shape=Floorplan.shape(bp), key=st.key, from=i, till=till, pair=pair,
-      kind=kind_of(bp), n=#P.cells + 1};
+      kind=kind_of(bp), n=#P.cells + 1, kept=kept};
     if(bp.shared) then
       local layouts = o.variants and o.variants(name) or {};
       c.kind, c.layouts = "attached", #layouts > 0 and layouts or {bp};
@@ -236,9 +354,45 @@ function Floorplan.new(o)
     if(bp.tail) then c.tail_name, P.tail_name = bp.tail, bp.tail; end
     P.cells[#P.cells + 1] = c;
     P.cell[id] = c;
+    return c, 1;
+  end
+  -- Ground kept for what is built later (a stage's `reserve`): [stage key][name] -> the cells kept for that stage, in
+  -- order. The stage that builds that name takes them, as many as `serves` says: the cell goes on standing where it
+  -- was planned, held from the stage that kept it, and is now that stage's own slot (built there, released with it
+  -- if left unbuilt). A cell kept for no stage (a bare name in `reserve`) is nobody's. Copies kept one after another
+  -- stand as a stack (one block, as those a stage builds): the stage takes them copy by copy (`claimed`, Plan:unstack).
+  local spare = {};
+  local function claim(id, stage_key, name)
+    local list = (spare[stage_key] or EMPTY)[name];
+    if(not list or #list == 0) then return false; end
+    local e = table.remove(list, 1);
+    local c = e.cell;
+    if(c.ids) then
+      c.claimed = c.claimed or {};
+      c.claimed[e.copy] = id;
+      return true;
+    end
+    P.cell[c.id] = nil;
+    c.id, c.reserve = id, nil;
+    P.cell[id] = c;
+    return true;
   end
   for i, st in ipairs(o.stages) do
-    for k, name in ipairs(st.build or EMPTY) do add(st, i, st.key .. "#" .. k, name); end
+    for k, name in ipairs(st.build or EMPTY) do
+      if(not claim(st.key .. "#" .. k, st.key, name)) then add(st, i, st.key .. "#" .. k, name); end
+    end
+    -- (ground kept in the plan for blueprints not built yet)
+    for k, kept in ipairs(Floorplan.reserve_cells(st, o.stages)) do
+      local c, copy = add(st, i, st.key .. "#r" .. k, kept.name, nil, true);
+      if(c) then
+        c.reserve, c.serves = true, kept.serves;
+        if(kept.serves) then
+          spare[kept.serves] = spare[kept.serves] or {};
+          spare[kept.serves][kept.name] = spare[kept.serves][kept.name] or {};
+          table.insert(spare[kept.serves][kept.name], {cell=c, copy=copy});
+        end
+      end
+    end
     if(st.fill and #st.fill > 0) then
       P.fills[st.key] = st.fill_max or C.FILL_MAX;
       for p = 1, P.fills[st.key] do
@@ -246,7 +400,62 @@ function Floorplan.new(o)
       end
     end
   end
+  for i, c in ipairs(P.cells) do
+    if(c.ids) then
+      c.single, c.step = c.shape, Floorplan.stack_step(c.shape);
+      c.shape = Floorplan.stack_shape(c.single, c.step, #c.ids);
+    end
+  end
   return P;
+end
+
+-- The stacks (or cell `only`) as single cells again: the copies on their spots (or on none), joined end to head.
+function Plan:unstack(only)
+  local cells = {};
+  for i, c in ipairs(self.cells) do
+    if(not c.ids or (only and c ~= only)) then
+      cells[#cells + 1] = c;
+    else
+      if(c.at) then self:take(c); end
+      local parts = {};
+      for k, id in ipairs(c.ids) do
+        local p = {};
+        for field, v in pairs(c) do p[field] = v; end
+        p.ids, p.single, p.step, p.own, p.res, p.bld_keys, p.prt_keys, p.claimed, p.parts = nil, nil, nil, nil, nil, nil, nil, nil, nil;
+        p.id, p.shape = (c.claimed or EMPTY)[k] or id, c.single;
+        p.reserve = c.reserve and not (c.claimed or EMPTY)[k] or nil;
+        p.at = c.at and {x=c.at.x + c.step[1] * (k - 1), y=c.at.y + c.step[2] * (k - 1),
+          after=k > 1 and Floorplan.ALL or c.at.after} or nil;
+        parts[k] = p;
+        cells[#cells + 1] = p;
+      end
+      c.parts = parts;
+      for k, p in ipairs(parts) do if(p.at) then self:put(p); end end
+      for j, n in ipairs(self.nets) do
+        if(n.t == c) then n.t = parts[1]; end
+        if(n.o == c) then n.o = parts[#parts]; end
+        n.id = n.o.id .. ">" .. n.t.id .. "|" .. n.item;
+      end
+      for k = 2, c.at and #parts or 0 do
+        local joined = {};
+        for j, item in ipairs(c.single.takes) do
+          local twin = false;   -- (the other lane of a line already joined)
+          for m, other in ipairs(joined) do
+            twin = twin or (Floorplan.same_port(c.single, "out", other, item) and Floorplan.same_port(c.single, "in", other, item));
+          end
+          if(not twin) then
+            joined[#joined + 1] = item;
+            local n = self:net(parts[k - 1], parts[k], item, max(0.5, min(rate().belt, c.single.wants[item] or 0)));
+            n.path = Router.route(self.map, n, Floorplan.ends(n), INF);
+            Router.put(self.map, n);
+            self.nets[#self.nets + 1] = n;
+          end
+        end
+      end
+    end
+  end
+  self.cells = cells;
+  for i, c in ipairs(cells) do c.n = i; self.cell[c.id] = c; end
 end
 
 function Plan:random()
@@ -258,7 +467,7 @@ function Plan:across(x, y) local v = LINE[self.turns]; return x * v[2] - y * v[1
 
 local function centre(c) return c.at.x + c.shape.w / 2, c.at.y + c.shape.h / 2; end
 
--- The ore tiles by resource, and the patches ({ore=, x0=, y0=, x1=, y1=, cx=, cy=}):
+-- The ore tiles by resource, and the patches ({ore=, x0=, y0=, x1=, y1=, cx=, cy=, own=<set of tile keys>}):
 -- tiles of one ore within two of each other.
 function Plan:ores()
   if(self.ore_tiles) then return self.ore_tiles, self.patches; end
@@ -272,7 +481,7 @@ function Plan:ores()
     tiles[name] = tiles[name] or {};
     table.insert(tiles[name], {x, y});
     if(not seen[k]) then
-      local p = {ore=name, x0=x, y0=y, x1=x, y1=y, sx=0, sy=0, n=0};
+      local p = {ore=name, x0=x, y0=y, x1=x, y1=y, sx=0, sy=0, n=0, own={[k]=true}};
       local stack = {k};
       seen[k] = true;
       while(#stack > 0) do
@@ -283,7 +492,7 @@ function Plan:ores()
         for dx = -2, 2 do
           for dy = -2, 2 do
             local m = key(tx + dx, ty + dy);
-            if(not seen[m] and self.map.ore[m] == name) then seen[m] = true; stack[#stack + 1] = m; end
+            if(not seen[m] and self.map.ore[m] == name) then seen[m] = true; p.own[m] = true; stack[#stack + 1] = m; end
           end
         end
       end
@@ -293,6 +502,17 @@ function Plan:ores()
   end
   self.ore_tiles, self.patches = tiles, patches;
   return tiles, patches;
+end
+
+-- What the ground can be made to mine (util/capacity.lua): every patch with its drills and ore a second, nearest the
+-- landing first; made once. The plan does not use it yet: it is logged (controllers/floorplan.lua) and read by the
+-- stages that will be cut from it.
+function Plan:capacity()
+  if(not self.cap) then
+    local ore = self.map.ore;
+    self.cap = Capacity.of_patches(select(2, self:ores()), function(x, y) return ore[key(x, y)]; end, self.landing);
+  end
+  return self.cap;
 end
 
 -- The patches of each ore from the nearest to the landing, as {ore=, x0=, y0=, x1=, y1=, ...}: the far ones
@@ -389,13 +609,17 @@ end
   and behind each head free. A drill column's drills that don't fit are left
   out (`blocked`: one for something standing there), at least min_drills stay.
 ]]
-function Plan:check(c, X, Y, in_line)
+function Plan:check(c, X, Y, in_line, before)
+  -- (a bay stands on the ground its host keeps)
+  if(c.bp.bay_of) then return {ok=true, skip={}, placed=0}; end
   local map, sh, bp = self.map, c.shape, c.bp;
   local partial = bp.partial;
   local skip, placed, blocked, ok = {}, 0, false, true;
   local far = c.from and c.from <= self.far_upto and self:far_set() or nil;
+  local held = not smelts(c);
   local function taken(k)
     if(map.blocked[k]) then return true; end
+    if(held and map.hold[k]) then return true; end
     for i, o in ipairs(map.bld[k] or EMPTY) do
       if(o ~= c and overlaps(o, c)) then return true; end
     end
@@ -406,7 +630,8 @@ function Plan:check(c, X, Y, in_line)
   end
   local function port_at(k)
     for i, p in ipairs(map.prt[k] or EMPTY) do
-      if(p.cell ~= c and overlaps(p.cell, c) and not (in_line and p.out and p.item == in_line)) then return true; end
+      if(p.cell ~= c and overlaps(p.cell, c) and not (p.out and in_line_with(in_line, p.item))
+          and not (not p.out and in_line_with(before, p.item))) then return true; end
     end
     return false;
   end
@@ -448,7 +673,7 @@ function Plan:check(c, X, Y, in_line)
   end
   for kind, ahead in pairs({out=1, ["in"]=-1}) do
     for item, p in pairs(sh.ports[kind]) do
-      if(not (kind == "in" and item == in_line)) then
+      if(not (kind == "in" and in_line_with(in_line, item)) and not (kind == "out" and in_line_with(before, item))) then
         local x, y = X + p.x + DXY[p.d][1] * ahead, Y + p.y + DXY[p.d][2] * ahead;
         if(not map:inside(x, y) or map.water[key(x, y)] or taken(key(x, y))) then ok = false; end
         -- another cell's port tile here serves another item, or is of the same kind: two lines would meet
@@ -465,7 +690,12 @@ end
 -- Cell c at c.at into the map: its buildings (but drills left out) and port tiles.
 function Plan:put(c)
   local map, sh = self.map, c.shape;
-  c.res = self:check(c, c.at.x, c.at.y, c.at.after);
+  -- (a bay stands on the ground its host keeps: nothing of its own to hold, and it goes where the host goes)
+  if(c.bp.bay_of) then
+    c.res, c.own, c.bld_keys, c.prt_keys = {ok=true, skip={}, placed=0}, {}, {}, {};
+    return;
+  end
+  c.res = self:check(c, c.at.x, c.at.y, c.at.after, c.at.before);
   c.own, c.bld_keys, c.prt_keys = {}, {}, {};
   for i, p in ipairs(sh.parts) do
     if(not c.res.skip[p.index]) then
@@ -485,12 +715,38 @@ function Plan:put(c)
       SiteMap.add(map.prt, k, {cell=c, item=item, out=kind == "out"});
       c.own[#c.own + 1] = k;
       -- (behind a head in line is its sender's end: the sender's ground)
-      if(not (kind == "in" and item == c.at.after)) then c.prt_keys[#c.prt_keys + 1] = k; end
+      -- (ahead of an end in line is its taker's head: the taker's ground)
+      if(not (kind == "in" and in_line_with(c.at.after, item)) and not (kind == "out" and in_line_with(c.at.before, item))) then
+        c.prt_keys[#c.prt_keys + 1] = k;
+      end
     end
   end
+  local bay = self:bay_of(c);
+  if(bay) then bay.at, bay.host = {x=c.at.x, y=c.at.y}, c; end
+end
+-- The cell of the bay that stands beside host c (the n-th such host's is the n-th bay), or nil.
+function Plan:bay_of(c)
+  if(not c.bp.reserved) then return nil; end
+  local rank = 0;
+  for i, o in ipairs(self.cells) do
+    if(o.name == c.name) then
+      rank = rank + 1;
+      if(o == c) then break; end
+    end
+  end
+  local n = 0;
+  for i, o in ipairs(self.cells) do
+    if(o.bp.bay_of == c.name) then
+      n = n + 1;
+      if(n == rank) then return o; end
+    end
+  end
+  return nil;
 end
 function Plan:take(c)
   local map = self.map;
+  local bay = self:bay_of(c);
+  if(bay) then bay.at, bay.host = nil, nil; end
   for i, k in ipairs(c.own or EMPTY) do
     SiteMap.remove(map.bld, k, function(e) return e == c; end);
     SiteMap.remove(map.prt, k, function(e) return e.cell == c; end);
@@ -501,7 +757,8 @@ end
 -- ---------------------------------------------------------------- nets
 function Plan:net(o, t, item, w)
   local n = {id=o.id .. ">" .. t.id .. "|" .. item, o=o, t=t, item=item, w=w,
-    gap=is_ore(item) and o.bp.partial ~= nil, from=max(o.from, t.from), till=min(o.till, t.till)};
+    gap=is_ore(item) and o.bp.partial ~= nil, from=max(o.from, t.from), till=min(o.till, t.till),
+    wall=smelts(o) or smelts(t)};
   n.ug = n.from >= self.ug_from;
   return n;
 end
@@ -608,11 +865,12 @@ local function same_port(shape, kind, a, b)
 end
 Floorplan.same_port = same_port;
 
-function Plan:pick_sender(s, item)
+-- (want: the across position of the column a plate line should come from, to make a pair with the other plate's)
+function Plan:pick_sender(s, item, want)
   local best;
   for i, o in ipairs(self.cells) do
     if(o ~= s and o.at and overlaps(o, s) and o.shape.ports.out[item]
-        and (not s.bp.fed_by or o.name == s.bp.fed_by)) then
+        and (not s.bp.fed_by or o.name == s.bp.fed_by) and (o.name == s.name or not has(o.bp.keeps, item))) then
       local free = true;
       for j, n in ipairs(self.nets) do
         if(n.o == o and (n.item == item or same_port(o.shape, "out", n.item, item))) then free = false; end
@@ -627,8 +885,14 @@ function Plan:pick_sender(s, item)
         local f = self:sends(o, item);
         if(not (is_ore(item) and f < C.CHAIN_MIN)) then
           local late = o.from > s.from and 1 or 0;
-          if(not best or late < best.late or (late == best.late and (f > best.f or (f == best.f and o.from < best.o.from)))) then
-            best = {o=o, f=f, late=late};
+          local off = 0;
+          if(want ~= nil) then
+            local r = self:root_across(o, item);
+            off = (r ~= nil and abs(r - want) <= C.PAIR_TOL) and 0 or 1;
+          end
+          if(not best or late < best.late or (late == best.late and (off < best.off
+              or (off == best.off and (f > best.f or (f == best.f and o.from < best.o.from)))))) then
+            best = {o=o, f=f, late=late, off=off};
           end
         end
       end
@@ -665,6 +929,25 @@ function Plan:origin(s)
   if(bp.resource and not bp.power) then
     return last(function(o) return o.bp.resource == bp.resource; end) or {self.landing[1], self.landing[2]};
   end
+  -- (labs: among the buildings that hold some of the latest stage that has any, where the packs are; the next row of a
+  -- stage's own labs is put by place_lab, beside the one before)
+  if(s.kind == "lab") then
+    local latest, holders = -1, {};
+    for i, o in ipairs(before) do
+      if(o.kind ~= "lab") then
+        for j, p in ipairs(o.shape.parts) do
+          if(p.name == "lab") then holders[#holders + 1] = o; latest = max(latest, o.from); break; end
+        end
+      end
+    end
+    local sx, sy, n = 0, 0, 0;
+    for i, o in ipairs(holders) do
+      if(o.from == latest) then local cx, cy = centre(o); sx, sy, n = sx + cx, sy + cy, n + 1; end
+    end
+    if(n > 0) then return {sx / n, sy / n}; end
+    local near = last(function(o) return o.kind == "lab"; end);
+    if(near) then return near; end
+  end
   -- (a power row takes its coal by a line: it stands where its water is, not by its sender)
   if(#s.shape.takes > 0 and not bp.power) then
     for i = #before, 1, -1 do
@@ -680,7 +963,7 @@ function Plan:origin(s)
       end
     end
   end
-  return last(function(o) return o.bp.power; end) or last(function() return true; end) or {self.landing[1], self.landing[2]};
+  return last(function(o) return o.bp.power and o.bp.generates ~= false; end) or last(function() return true; end) or {self.landing[1], self.landing[2]};
 end
 
 local function by_distance(list, ox, oy, ax, ay)
@@ -704,9 +987,42 @@ local function anchors_of(sh)
   return list;
 end
 
+-- The rows of labs of one stage, as a field: a column of LAB_COLUMN rows one after another along the lines, then the
+-- next column across, beside the first row of the one before.
+function Plan:place_lab(s)
+  local sh, v = s.shape, LINE[self.turns];
+  local mine = {};
+  for i, o in ipairs(self.cells) do
+    if(o ~= s and o.kind == "lab" and o.at and o.key == s.key and overlaps(o, s)) then mine[#mine + 1] = o; end
+  end
+  if(#mine == 0) then return false; end
+  local function along(o) return o.at.x * v[1] + o.at.y * v[2]; end
+  local prev = mine[#mine];
+  local step_v = {v[1] * (sh.w + 1), v[2] * (sh.h + 1)};
+  local step_u = {abs(v[2]) * (sh.w + 1), abs(v[1]) * (sh.h + 1)};
+  local pa = self:across(prev.at.x, prev.at.y);
+  local col = {};
+  for i, o in ipairs(mine) do if(self:across(o.at.x, o.at.y) == pa) then col[#col + 1] = o; end end
+  local first, final = col[1], col[1];
+  for i = 2, #col do
+    if(along(col[i]) < along(first)) then first = col[i]; end
+    if(along(col[i]) > along(final)) then final = col[i]; end
+  end
+  local spots = {};
+  if(#col < C.LAB_COLUMN) then spots[#spots + 1] = {final.at.x + step_v[1], final.at.y + step_v[2]}; end
+  spots[#spots + 1] = {first.at.x + step_u[1], first.at.y + step_u[2]};
+  spots[#spots + 1] = {first.at.x - step_u[1], first.at.y - step_u[2]};
+  if(#col >= C.LAB_COLUMN) then spots[#spots + 1] = {final.at.x + step_v[1], final.at.y + step_v[2]}; end
+  for i, p in ipairs(spots) do
+    if(self:check(s, p[1], p[2]).ok) then s.at = {x=p[1], y=p[2]}; return true; end
+  end
+  return false;
+end
+
 -- Where the bot's search would put cell s: on the shore, its ore or about its
 -- origin, the nearest that fits (a drill column: the one taking most drills).
 function Plan:autoplace(s)
+  if(s.kind == "lab" and self:place_lab(s)) then return true; end
   if(s.bp.carried and self.tail_name and self:place_line(s)) then return true; end
   local bp, sh = s.bp, s.shape;
   local o = self:origin(s);
@@ -868,16 +1184,70 @@ end
 -- a drill column on its ore (most drills, near the landing), anything else
 -- about where its in-nets want its head. With `may_replace`, a column short of room (Floorplan.tight) gets
 -- the spots where taking burners down is worth it, if any (`over`: the cells to take down).
+-- The across position of the output of the furnace column a line of `item` from `o` comes from (through the
+-- assemblers that pass it on), or nil.
+function Plan:root_across(o, item)
+  local c, hops = o, 0;
+  while(c and hops < 40) do
+    if(smelts(c)) then
+      local e = c.shape.ports.out[item];
+      if(e and c.at) then return self:across(c.at.x + e.x, c.at.y + e.y); end
+      return nil;
+    end
+    local m;
+    for i, q in ipairs(self.nets) do if(q.t == c and q.item == item) then m = q; break; end end
+    c = m and m.o;
+    hops = hops + 1;
+  end
+  return nil;
+end
+
+-- The belt weight of the plate heads of s (set at the spot being tried) that stand in the line of their furnace
+-- column: within LINE_TOL tiles across. Zero when the rule is off.
+function Plan:line_hit(s, ins)
+  if(C.LINE_BONUS == 0) then return 0; end
+  local w = 0;
+  for i, n in ipairs(ins) do
+    if(n.item:sub(-6) == "-plate") then
+      local hd, root = s.shape.ports["in"][n.item], self:root_across(n.o, n.item);
+      if(hd and root and abs(self:across(s.at.x + hd.x, s.at.y + hd.y) - root) <= C.LINE_TOL) then w = w + n.w; end
+    end
+  end
+  return w;
+end
+
+-- An iron column and a copper column are a pair when the copper plate's output is PAIR_GAP (+- PAIR_TOL) tiles across
+-- on from the iron plate's: the heads of a consumer of both are that far apart. 1 when the furnace block s (set at the
+-- spot being tried) makes such a pair with one that stands, else 0.
+function Plan:pair_hit(s)
+  if(C.PAIR_BONUS == 0 or not smelts(s)) then return 0; end
+  local mine;
+  for i, item in ipairs({"iron-plate", "copper-plate"}) do
+    if(not mine and s.shape.ports.out[item]) then mine = item; end
+  end
+  if(not mine) then return 0; end
+  local other = mine == "iron-plate" and "copper-plate" or "iron-plate";
+  local function port(c, item) local e = c.shape.ports.out[item]; return self:across(c.at.x + e.x, c.at.y + e.y); end
+  for i, m in ipairs(self.cells) do
+    if(m ~= s and m.at and smelts(m) and overlaps(m, s) and m.shape.ports.out[other]) then
+      local iron, copper;
+      if(mine == "iron-plate") then iron, copper = port(s, mine), port(m, other); else iron, copper = port(m, other), port(s, mine); end
+      if(abs(copper - iron - C.PAIR_GAP) <= C.PAIR_TOL) then return 1; end
+    end
+  end
+  return 0;
+end
+
 function Plan:candidates(s, ins, may_replace, replacing)
   local bp, sh = s.bp, s.shape;
   local out, seen = {}, {};
   local was = s.at;
-  local function take(x, y, in_line)
+  local function take(x, y, in_line, before)
     local k = key(x, y);
     if(seen[k]) then return; end
     seen[k] = true;
     s.at = {x=x, y=y};
-    local r = self:check(s, x, y, in_line);
+    local r = self:check(s, x, y, in_line, before);
     if(not r.ok) then return; end
     -- (a drill column: none of its drills left out for something standing
     -- there. The plan is not placed in the order of building, and a drill
@@ -891,9 +1261,14 @@ function Plan:candidates(s, ins, may_replace, replacing)
     local cx, cy = centre(s);
     local est = 0;
     for i, n in ipairs(ins) do est = est + self:estimate(n); end
+    local direct = 0;
+    for i, n in ipairs(ins) do
+      local e = not n.gap and ends(n);
+      if(e and e.direct) then direct = direct + 1; end
+    end
     local score = est + C.PULL * sqrt((cx - self.landing[1]) ^ 2 + (cy - self.landing[2]) ^ 2) + (bp.partial and -3 * r.placed or 0)
-      + 1.5 * burners;
-    out[#out + 1] = {x=x, y=y, after=in_line, est=est, score=score, placed=r.placed, over=over, n=#out + 1};
+      + 1.5 * burners - C.LINE_BONUS * self:line_hit(s, ins) - C.PAIR_BONUS * self:pair_hit(s) - C.DIRECT_BONUS * direct;
+    out[#out + 1] = {x=x, y=y, after=in_line, before=before, est=est, score=score, placed=r.placed, over=over, n=#out + 1};
   end
   if(bp.resource and not bp.power) then
     local o = self:origin(s);
@@ -912,13 +1287,64 @@ function Plan:candidates(s, ins, may_replace, replacing)
       if(#out >= C.CANDS * 3 or tried > C.COLUMN_TRIES) then break; end
     end
   else
+    -- the spot (X, Y) as a head in line: the item of its head straight on its sender's end, ALL when every head of a
+    -- blueprint that takes more than one is (its belts carried straight on, see Floorplan.carry_tiles); and whether one
+    -- such sender is built after it (no head right at the end of a sender built after it: that end would have no room then)
+    local function at(X, Y)
+      local in_line, early, joined, before = nil, false, {}, nil;
+      s.at = {x=X, y=Y};
+      for j, n in ipairs(ins) do
+        local e = ends(n);
+        if(e and e.direct and n.t == s) then in_line = n.item; early = early or n.o.from > s.from; joined[#joined + 1] = n.item; end
+        if(e and e.direct and n.o == s) then before = before and (before .. "|" .. n.item) or n.item; end
+      end
+      if(in_line and #sh.takes > 1) then
+        local all = true;
+        for j, item in ipairs(sh.takes) do
+          local one = false;
+          for m, other in ipairs(joined) do one = one or other == item or same_port(sh, "in", other, item); end
+          all = all and one;
+        end
+        if(all) then in_line = Floorplan.ALL; end
+      end
+      return in_line, early, before;
+    end
+    -- the spots where a head stands straight on its sender's end
+    for i, n in ipairs(ins) do
+      local o = n.o;
+      local e, hd = n.t == s and not n.gap and not n.tap and not n.join and o.at and o.shape.ports.out[n.item], sh.ports["in"][n.item];
+      if(e and hd and e.d == hd.d) then
+        local X, Y = o.at.x + e.x + DXY[e.d][1] - hd.x, o.at.y + e.y + DXY[e.d][2] - hd.y;
+        local in_line, early, before = at(X, Y);
+        if(not early) then take(X, Y, in_line, before); end
+      end
+    end
+    -- the spots where its ends run straight into the heads of a taker that stands (ground kept for later)
+    for i, n in ipairs(ins) do
+      local t = n.t;
+      local e, hd = n.o == s and not n.tap and not n.join and t.at and sh.ports.out[n.item], t.shape.ports["in"][n.item];
+      if(e and hd and e.d == hd.d) then
+        local X, Y = t.at.x + hd.x - DXY[e.d][1] - e.x, t.at.y + hd.y - DXY[e.d][2] - e.y;
+        local in_line, early, before = at(X, Y);
+        if(not early) then take(X, Y, in_line, before); end
+      end
+    end
     -- the head's goal tile about the ideal point: each in-net's start (ten
     -- tiles on after a drill column)
     local wx, wy, ws = 0, 0, 0;
     s.at = {x=0, y=0};
+    local outs = false;
+    for i, n in ipairs(ins) do outs = outs or n.o == s; end
     for i, n in ipairs(ins) do
       local e = ends(n);
-      if(e) then
+      if(e and outs) then
+        -- (with lines from its ends: the corner each line would have it at, its end or head one tile off the other)
+        local hd = sh.ports["in"][n.item];
+        local px, py;
+        if(n.o == s) then px, py = e.g[1] - e.s[1], e.g[2] - e.s[2];
+        else px, py = e.s[1] - (hd.x - DXY[hd.d][1]), e.s[2] - (hd.y - DXY[hd.d][2]); end
+        wx, wy, ws = wx + n.w * px, wy + n.w * py, ws + n.w;
+      elseif(e) then
         local gap = n.gap and C.ORE_GAP or 1;
         wx = wx + n.w * (e.s[1] + DXY[e.sd][1] * gap);
         wy = wy + n.w * (e.s[2] + DXY[e.sd][2] * gap);
@@ -927,7 +1353,8 @@ function Plan:candidates(s, ins, may_replace, replacing)
     end
     local hd = ins[1] and sh.ports["in"][ins[1].item];
     local hx, hy;
-    if(hd) then hx, hy = hd.x - DXY[hd.d][1], hd.y - DXY[hd.d][2];
+    if(outs) then hx, hy = 0, 0;
+    elseif(hd) then hx, hy = hd.x - DXY[hd.d][1], hd.y - DXY[hd.d][2];
     else hx, hy = floor(sh.w / 2), floor(sh.h / 2); end
     local cx, cy;
     if(ws > 0) then cx, cy = round(wx / ws), round(wy / ws);
@@ -935,14 +1362,8 @@ function Plan:candidates(s, ins, may_replace, replacing)
     local tried = 0;
     for i, d in ipairs(spiral()) do
       local X, Y = cx + d[1] - hx, cy + d[2] - hy;
-      local in_line, early = nil, false;
-      s.at = {x=X, y=Y};
-      for j, n in ipairs(ins) do
-        local e = ends(n);
-        if(e and e.direct) then in_line = n.item; early = early or n.o.from > s.from; end
-      end
-      -- (no head right at the end of a sender built after it: that end would have no room then)
-      if(not early) then take(X, Y, in_line); end
+      local in_line, early, before = at(X, Y);
+      if(not early) then take(X, Y, in_line, before); end
       tried = tried + 1;
       if(#out >= C.CANDS or tried > C.SPOT_TRIES) then break; end
     end
@@ -961,9 +1382,41 @@ function Plan:candidates(s, ins, may_replace, replacing)
       take(from - d, y, nil);
       if(d > 0) then take(from + d, y, nil); end
     end
-    local level = {};
-    for i, c in ipairs(out) do if(c.y == y) then level[#level + 1] = c; end end
-    if(#level > 0) then out = level; end
+    -- (the wall stands in the ground held for it: every spot of its row)
+    local hold = self.hold;
+    if(hold) then
+      for x = hold.x0, hold.x1 - sh.w + 1 do take(x, y, nil); end
+    end
+    -- (and of those the ones against a block that stands there: one wall of furnaces)
+    local wall = {};
+    if(C.WALL) then
+      for i, m in ipairs(self.cells) do
+        if(m ~= s and m.at and m.at.y == y and smelts(m) and overlaps(m, s)) then
+          for g = C.WALL_GAP, C.WALL_GAPS do
+            for j, x in ipairs({m.at.x + m.shape.w + g, m.at.x - sh.w - g}) do wall[x] = true; take(x, y, nil); end
+          end
+        end
+      end
+    end
+    local level, flush, level_least, flush_least, load, every = {}, {}, INF, INF, 0, {};
+    for i, c in ipairs(out) do
+      if(c.y == y and (not hold or (c.x >= hold.x0 and c.x + sh.w - 1 <= hold.x1))) then
+        level[#level + 1] = c;
+        every[#every + 1] = c;
+        level_least = min(level_least, c.score);
+        if(wall[c.x]) then flush[#flush + 1] = c; flush_least = min(flush_least, c.score); end
+      end
+    end
+    for i, n in ipairs(ins) do load = load + n.w; end
+    if(#flush > 0 and flush_least <= level_least + C.WALL_MORE * load) then out = flush;
+    elseif(#level > 0) then out = level; end
+    -- (the slot of its kind, Plan:wall_slot, where the row has a spot at it)
+    local fx = C.SLOTS and self:wall_slot(s, ins, y) or nil;
+    if(fx ~= nil) then
+      local f = {};
+      for i, c in ipairs(every) do if(c.x == fx) then f[#f + 1] = c; end end
+      if(#f > 0) then out = f; end
+    end
   end
   s.at = was;
   table.sort(out, function(a, b) if(a.score ~= b.score) then return a.score < b.score; end return a.n < b.n; end);
@@ -984,31 +1437,96 @@ function Plan:candidates(s, ins, may_replace, replacing)
 end
 
 -- The routed cost of cell s's nets with s at spot c (others closed to them), s left out again.
+-- What the belts of `nets` cost with s at spot c, and those of them that have no way from there.
 function Plan:try_at(s, c, nets)
-  s.at = {x=c.x, y=c.y, after=c.after};
+  s.at = {x=c.x, y=c.y, after=c.after, before=c.before};
   if(c.over) then self:replace(s, c.over); end
   self:put(s);
-  local sum = 0;
+  local sum, lost = 0, {};
   for i, n in ipairs(nets) do
     n.path = Router.route(self.map, n, ends(n), INF);
     Router.put(self.map, n);
     sum = sum + routed(n);
+    if(not n.path) then lost[#lost + 1] = n; end
   end
   for i, n in ipairs(nets) do Router.take(self.map, n); n.path = nil; end
   self:take(s);
   if(c.over) then self:unreplace(s); end
   s.at = nil;
-  return sum;
+  return sum, lost;
 end
 
 function Plan:settle(s, c, nets)
-  s.at = {x=c.x, y=c.y, after=c.after};
+  s.at = {x=c.x, y=c.y, after=c.after, before=c.before};
   if(c.over) then self:replace(s, c.over); end
   self:put(s);
   for i, n in ipairs(nets) do
     n.path = Router.route(self.map, n, ends(n), INF);
     Router.put(self.map, n);
   end
+end
+
+-- How many cells of s's stage after it stand one straight on the end of the one before from spot c of s (a candidate),
+-- each the next of the stage taking what the one before sends (Plan:next_taker), on the ground as it is; and the
+-- cells of the stage whose ends run straight into one of those.
+function Plan:chain_links(s, c)
+  if(c.over) then return 0; end
+  s.at = {x=c.x, y=c.y, after=c.after, before=c.before};
+  self:put(s);
+  local placed, cur, links = {s}, s, 0;
+  for depth = 1, 8 do
+    local t = self:next_taker(cur);
+    if(not t or t.kind ~= "net" or t.bp.partial) then break; end
+    local X, Y, joined = nil, nil, {};
+    for j, item in ipairs(t.shape.takes) do
+      local e, hd = cur.shape.ports.out[item], t.shape.ports["in"][item];
+      if(e and hd and e.d == hd.d) then
+        local x, y = cur.at.x + e.x + DXY[e.d][1] - hd.x, cur.at.y + e.y + DXY[e.d][2] - hd.y;
+        if(not X) then X, Y = x, y; end
+        if(x == X and y == Y) then joined[#joined + 1] = item; end
+      end
+    end
+    if(not X) then break; end
+    local in_line = joined[#joined];
+    if(#t.shape.takes > 1 and #joined == #t.shape.takes) then in_line = Floorplan.ALL; end
+    if(not self:check(t, X, Y, in_line).ok) then break; end
+    t.at = {x=X, y=Y, after=in_line};
+    self:put(t);
+    placed[#placed + 1] = t;
+    links = links + 1;
+    cur = t;
+  end
+  -- (and the cells of the stage sending into one of those straight: ground kept for a block that feeds the chain)
+  local chain = #placed;
+  for i, u in ipairs(self.cells) do
+    if(not u.at and u.key == s.key and u.kind == "net" and not u.bp.partial) then
+      -- (the spot with the most of its ends in line)
+      local spots, X, Y, items = {}, nil, nil, {};
+      for j = 1, chain do
+        local t = placed[j];
+        for m, item in ipairs(u.shape.sends) do
+          local e, hd = u.shape.ports.out[item], has(t.shape.takes, item) and t.shape.ports["in"][item];
+          if(e and hd and e.d == hd.d) then
+            local x, y = t.at.x + hd.x - DXY[e.d][1] - e.x, t.at.y + hd.y - DXY[e.d][2] - e.y;
+            local k = key(x, y);
+            spots[k] = spots[k] or {};
+            local list = spots[k];
+            list[#list + 1] = item;
+            if(#list > #items) then X, Y, items = x, y, list; end
+          end
+        end
+      end
+      local before = X and table.concat(items, "|");
+      if(X and self:check(u, X, Y, nil, before).ok) then
+        u.at = {x=X, y=Y, before=before};
+        self:put(u);
+        placed[#placed + 1] = u;
+        links = links + 1;
+      end
+    end
+  end
+  for k = #placed, 1, -1 do self:take(placed[k]); placed[k].at = nil; end
+  return links;
 end
 
 -- The next cell of s's stage, not placed, taking what s sends.
@@ -1205,6 +1723,21 @@ function Plan:head_waiting(s, item)
         end
         if(free) then return t; end
       end
+    end
+  end
+  return nil;
+end
+
+-- A cell of ground kept for later (a stage's `reserve`), placed, with a head of `item` no line comes to yet, for s to
+-- send it to, or nil.
+function Plan:kept_waiting(s, item)
+  for i, t in ipairs(self.cells) do
+    if(t.kept and t ~= s and t.at and overlaps(t, s) and t.shape.ports["in"][item]) then
+      local free = true;
+      for j, n in ipairs(self.nets) do
+        if(n.t == t and (n.item == item or same_port(t.shape, "in", n.item, item))) then free = false; end
+      end
+      if(free) then return t; end
     end
   end
   return nil;
@@ -1468,8 +2001,17 @@ function Plan:place(s)
   end
   local R = rate();
   local ins = {};
-  for i, item in ipairs(s.shape.takes) do
-    local p = item ~= "coal" and self:pick_sender(s, item); -- (coal: chain_coal)
+  -- (a consumer of both plates takes the copper first, and the iron from the column that makes a pair with it)
+  local order = s.shape.takes;
+  if(C.PAIR_PICK and has(s.shape.takes, "copper-plate") and has(s.shape.takes, "iron-plate")) then
+    order = {"copper-plate"};
+    for i, item in ipairs(s.shape.takes) do if(item ~= "copper-plate") then order[#order + 1] = item; end end
+  end
+  local copper_at;
+  for i, item in ipairs(order) do
+    local want = (item == "iron-plate" and copper_at ~= nil) and copper_at - C.PAIR_GAP or nil;
+    local p = item ~= "coal" and self:pick_sender(s, item, want); -- (coal: chain_coal)
+    if(p and item == "copper-plate") then copper_at = self:root_across(p.o, item); end
     if(p) then
       -- (an item that rides the other lane of a line already planned to this head has that line)
       local twin = false;
@@ -1479,8 +2021,24 @@ function Plan:place(s)
       if(not twin) then ins[#ins + 1] = self:net(p.o, s, item, max(0.5, min(R.belt, p.f))); end
     end
   end
+  -- (the nets stay in the order of the blueprint's `takes`: it decides the order they are laid in)
+  if(order ~= s.shape.takes) then
+    local idx = {};
+    for i, item in ipairs(s.shape.takes) do idx[item] = i; end
+    table.sort(ins, function(a, b) return idx[a.item] < idx[b.item]; end);
+  end
   -- (one fed by a blueprint of its own has no use without it: not placed, and the bot would not build it)
   if(bp.fed_by and #ins == 0) then return false; end
+  -- (and the lines from its ends to the heads of ground kept for later that wait for what it sends: the plan placed
+  -- that ground with the stage that kept it, before this sender, so the head had no line yet)
+  for i, item in ipairs(s.shape.sends) do
+    local t = item ~= "coal" and self:kept_waiting(s, item);
+    -- (an item on the other lane of a line already planned to that head has that line)
+    for j, n in ipairs(ins) do
+      if(t and n.o == s and n.t == t and same_port(s.shape, "out", n.item, item) and same_port(t.shape, "in", n.item, item)) then t = nil; end
+    end
+    if(t) then ins[#ins + 1] = self:net(s, t, item, max(0.5, min(R.belt, t.shape.wants[item] or 1))); end
+  end
   -- (and the lines from its ends to heads that stand: a column's coal to a power row)
   for i, item in ipairs(bp.partial and s.shape.sends or EMPTY) do
     local t = self:head_waiting(s, item);
@@ -1493,6 +2051,16 @@ function Plan:place(s)
     if(not self:autoplace(s)) then return false; end
     cands = {{x=s.at.x, y=s.at.y, score=0, est=0, placed=0}};
     s.at = nil;
+  end
+  -- (the first of blocks its stage builds one on the end of the other: a spot counts as many of them as fit there in line)
+  -- (one fed by a block of its stage already placed is not the first: it goes on the end of that one)
+  local first = true;
+  for i, n in ipairs(ins) do
+    if(n.t == s and n.o.key == s.key and n.o.at) then first = false; end
+  end
+  if(C.CHAIN_BONUS > 0 and first and s.kind == "net" and #cands > 1 and self:next_taker(s)) then
+    for i, c in ipairs(cands) do c.score = c.score - C.CHAIN_BONUS * self:chain_links(s, c); end
+    table.sort(cands, function(a, b) if(a.score ~= b.score) then return a.score < b.score; end return a.n < b.n; end);
   end
   local top = {};
   for i = 1, min(#cands, max(C.TOP, C.LOOK)) do top[i] = cands[i]; end
@@ -1511,7 +2079,7 @@ function Plan:place(s)
       self:take(s);
       if(c.over) then self:unreplace(s); end
       s.at = nil;
-      looked[i] = {x=c.x, y=c.y, after=c.after, est=c.est, placed=c.placed, over=c.over, n=i,
+      looked[i] = {x=c.x, y=c.y, after=c.after, before=c.before, est=c.est, placed=c.placed, over=c.over, n=i,
         score=c.score + (tc[1] and tc[1].score or C.FAIL * 10)};
     end
     table.sort(looked, function(a, b) if(a.score ~= b.score) then return a.score < b.score; end return a.n < b.n; end);
@@ -1531,16 +2099,17 @@ function Plan:place(s)
   return true;
 end
 
+-- What whole plans are compared by, in a fixed order (user, 2026-12-18): first the nets with no way, then the belts.
 function Plan:total()
   local sum = 0;
-  for i, n in ipairs(self.nets) do sum = sum + routed(n); end
+  for i, n in ipairs(self.nets) do sum = sum + routed(n) + (n.path and 0 or C.NO_WAY); end
   return sum;
 end
 
 local function snapshot(cells)
   local at = {};
   for i, c in ipairs(cells) do
-    if(c.at) then at[c.id] = {x=c.at.x, y=c.at.y, after=c.at.after}; end
+    if(c.at) then at[c.id] = {x=c.at.x, y=c.at.y, after=c.at.after, before=c.at.before}; end
   end
   return at;
 end
@@ -1560,11 +2129,19 @@ function Plan:improve()
         cost[c] = cost[c] + d;
       end
     end
+    -- (a cell in line with a sender or a taker stays: moved, the blocks joined end to head would come apart)
+    local joined = {};
+    if(C.DIRECT_BONUS > 0) then
+      for i, n in ipairs(self.nets) do
+        local e = ends(n);
+        if(e and e.direct) then joined[n.o], joined[n.t] = true, true; end
+      end
+    end
     local worst = {};
     for i, c in ipairs(list) do
       -- (a column that had burners taken down stays: its ground is what they stood on; a power row where its
       -- water is and its line leads away from the base)
-      if(cost[c] > 1 and c.at and not c.over and c.kind ~= "power") then worst[#worst + 1] = c; end
+      if(cost[c] > 1 and c.at and not c.over and c.kind ~= "power" and not joined[c]) then worst[#worst + 1] = c; end
     end
     table.sort(worst, function(a, b) if(cost[a] ~= cost[b]) then return cost[a] > cost[b]; end return a.n < b.n; end);
     for i = 1, min(#worst, C.WORST) do
@@ -1573,7 +2150,7 @@ function Plan:improve()
       for j, n in ipairs(self.nets) do
         if(n.o == s or n.t == s) then mine[#mine + 1] = n; now = now + routed(n); end
       end
-      local here = {x=s.at.x, y=s.at.y, after=s.at.after};
+      local here = {x=s.at.x, y=s.at.y, after=s.at.after, before=s.at.before};
       for j, n in ipairs(mine) do Router.take(self.map, n); end
       self:take(s);
       s.at = nil;
@@ -1595,6 +2172,42 @@ function Plan:improve()
     if(t < best_cost) then best_cost, best_at = t, snapshot(self.cells); end
   end
   return {moves=moves, best_at=best_at, best_cost=best_cost};
+end
+
+-- Each cell's head in line as the plan stands now (a taker placed before its sender, or a sender moved, made it
+-- otherwise than at its spot's choosing): the item of a head straight on its sender's end, ALL when every head of
+-- one taking more than one is, or none; a copy of a stack after the first keeps ALL. Its `before` likewise.
+function Plan:in_line_now()
+  for i, c in ipairs(self.cells) do
+    if(c.at and c.at.after ~= Floorplan.ALL) then
+      local joined, last, before = {}, nil, nil;
+      for j, n in ipairs(self.nets) do
+        local e = not n.join and not n.tap and ends(n);
+        if(e and e.direct and n.t == c) then joined[#joined + 1] = n.item; last = n.item; end
+        if(e and e.direct and n.o == c) then before = before and (before .. "|" .. n.item) or n.item; end
+      end
+      local after = last;
+      if(last and #c.shape.takes > 1) then
+        local all = true;
+        for j, item in ipairs(c.shape.takes) do
+          local one = false;
+          for m, other in ipairs(joined) do one = one or other == item or same_port(c.shape, "in", other, item); end
+          all = all and one;
+        end
+        if(all) then after = Floorplan.ALL; end
+      end
+      if(after ~= c.at.after or before ~= c.at.before) then
+        -- (its own belts lie by now, on the tiles behind its heads and ahead of its ends: lifted, or they fail its check)
+        local mine = {};
+        for j, n in ipairs(self.nets) do if(n.o == c or n.t == c) then mine[#mine + 1] = n; end end
+        for j, n in ipairs(mine) do Router.take(self.map, n); end
+        self:take(c);
+        c.at.after, c.at.before = after, before;
+        self:put(c);
+        for j, n in ipairs(mine) do Router.put(self.map, n); end
+      end
+    end
+  end
 end
 
 function Plan:route_all()
@@ -1675,6 +2288,172 @@ function Plan:scout()
   self.map.bld, self.map.prt, self.map.use, self.map.hist = {}, {}, {}, {};
   return y;
 end
+
+-- The ground held for the furnace wall (C.HOLD), found before anything is placed, as a speedrunner picks the ground for
+-- his: the free rectangle of `lines` furnace lines side by side and the tallest furnace block deep, with no ore within
+-- C.HOLD_ORE tiles of it (the ore belts come through that gap), no water within C.HOLD_WATER (the power rows), no rock,
+-- a ring of 2 tiles round it on the map, and of those the one nearest the iron and copper the wall smelts.
+-- {x0=, y0=, x1=, y1=} or nil.
+function Plan:wall_rect(lines)
+  local map, depth = self.map, 0;
+  for i, c in ipairs(self.cells) do if(smelts(c)) then depth = max(depth, c.shape.h); end end
+  local w = lines * C.HOLD_LINE_W;
+  local W, H = map.x1 - map.x0 + 1, map.y1 - map.y0 + 1;
+  if(depth == 0 or w + 4 > W or depth + 4 > H) then return nil; end
+  local function sums(test)
+    local ps = {};
+    for j = 1, (W + 1) * (H + 1) do ps[j] = 0; end
+    for r = 1, H do
+      local row, y = 0, map.y0 + r - 1;
+      for c = 1, W do
+        if(test(key(map.x0 + c - 1, y))) then row = row + 1; end
+        ps[r * (W + 1) + c + 1] = ps[(r - 1) * (W + 1) + c + 1] + row;
+      end
+    end
+    return ps;
+  end
+  local ore = sums(function(k) return map.ore[k] ~= nil; end);
+  local water = sums(function(k) return map.water[k] == true; end);
+  local rock = sums(function(k) return map.blocked[k] == true; end);
+  -- (tiles of the box in x0..x1, y0..y1 -- the window is cut to the box)
+  local function count(ps, x0, y0, x1, y1)
+    x0, y0, x1, y1 = max(x0, map.x0) - map.x0, max(y0, map.y0) - map.y0, min(x1, map.x1) - map.x0, min(y1, map.y1) - map.y0;
+    if(x0 > x1 or y0 > y1) then return 0; end
+    return ps[(y1 + 1) * (W + 1) + x1 + 2] - ps[y0 * (W + 1) + x1 + 2] - ps[(y1 + 1) * (W + 1) + x0 + 1] + ps[y0 * (W + 1) + x0 + 1];
+  end
+  -- (the iron and copper the wall smelts: the nearest patch of each to the landing)
+  local tx, ty, n = 0, 0, 0;
+  for i, name in ipairs({"iron-ore", "copper-ore"}) do
+    local best, bd;
+    for j, p in ipairs(select(2, self:ores())) do
+      local d = sqrt((p.cx - self.landing[1]) ^ 2 + (p.cy - self.landing[2]) ^ 2);
+      if(p.ore == name and (not bd or d < bd)) then best, bd = p, d; end
+    end
+    if(best) then tx, ty, n = tx + best.cx, ty + best.cy, n + 1; end
+  end
+  if(n == 0) then tx, ty = self.landing[1], self.landing[2]; else tx, ty = tx / n, ty / n; end
+  -- (the lines run on from the ore towards the landing and the base: the wall stands between, on the base's side of the
+  -- ore, and as near the middle of the two as the ground allows)
+  local mx, my = (tx + self.landing[1]) / 2, (ty + self.landing[2]) / 2;
+  local mo, mw = C.HOLD_ORE, C.HOLD_WATER;
+  for pass = 1, 2 do
+    local best, best_d;
+    for y = map.y0 + 2, map.y1 - depth - 1, 2 do
+      for x = map.x0 + 2, map.x1 - w - 1, 2 do
+        local x1, y1 = x + w - 1, y + depth - 1;
+        local d = sqrt((x + w / 2 - mx) ^ 2 + (y + depth / 2 - my) ^ 2);
+        -- (pass 1: not on the far side of the ore from the landing)
+        local side = pass == 2 or (y + depth / 2 - ty) * (self.landing[2] - ty) >= 0 or n == 0;
+        if(side and (not best_d or d < best_d) and count(rock, x - 1, y - 1, x1 + 1, y1 + 1) == 0
+          and count(ore, x - mo, y - mo, x1 + mo, y1 + mo) == 0 and count(water, x - mw, y - mw, x1 + mw, y1 + mw) == 0) then
+          best, best_d = {x0=x, y0=y, x1=x1, y1=y1}, d;
+        end
+      end
+    end
+    if(best) then return best; end
+  end
+  return nil;
+end
+function Plan:set_hold(box)
+  self.hold = box;
+  self.map.hold = {};
+  if(not box) then return; end
+  for x = box.x0, box.x1 do
+    for y = box.y0, box.y1 do self.map.hold[key(x, y)] = true; end
+  end
+end
+-- The kind of a furnace block for the wall's order: copper, iron (its plates leave) or steel (iron ore, no plate out).
+local function has_item(list, item)
+  for i, v in ipairs(list) do if(v == item) then return true; end end
+  return false;
+end
+function Plan:slot_kind(c)
+  if(has_item(c.shape.takes, "copper-ore")) then return "copper"; end
+  if(c.shape.ports.out["iron-plate"]) then return "iron"; end
+  if(c.shape.ports.out["steel-plate"] or has_item(c.shape.takes, "iron-ore")) then return "steel"; end
+  return "iron";
+end
+-- The slots of the wall: C.SLOT_ORDER of the kinds the order has blocks of, side by side in the held row, SLOT_GAP between,
+-- laid about the middle of the iron and copper patches nearest the landing (the ore comes down on them), inside the held
+-- ground. nil: no ground held, lines not south, the blocks wider than the ground. (The planner's wallSlots.)
+function Plan:wall_slots()
+  if(self.slots ~= nil) then return self.slots or nil; end
+  self.slots = false;
+  local hold = self.hold;
+  if(not C.SLOTS or not hold or self.turns ~= 0) then return nil; end
+  local count, width = {}, {};
+  for i, c in ipairs(self.cells) do
+    if(smelts(c)) then
+      local k = self:slot_kind(c);
+      count[k] = (count[k] or 0) + 1;
+      width[k] = max(width[k] or 0, c.shape.w);
+    end
+  end
+  local left, seq = {}, {};
+  for k, n in pairs(count) do left[k] = n; end
+  for i, k in ipairs(C.SLOT_ORDER) do
+    if((left[k] or 0) > 0) then seq[#seq + 1] = k; left[k] = left[k] - 1; end
+  end
+  if(#seq == 0) then return nil; end
+  local function gap(a, b) return (a == "steel" or b == "steel") and C.SLOT_GAP_STEEL or C.SLOT_GAP; end
+  -- (the iron and copper patches nearest the landing: the slots lie about their middle, and the order is turned round
+  -- where the iron is the west one, so that no block's ore crosses the slot of the other kind)
+  local tx, tw, at = 0, 0, {};
+  for i, pair in ipairs({{"iron-ore", "iron"}, {"copper-ore", "copper"}}) do
+    local best, bd;
+    for j, p in ipairs(select(2, self:ores())) do
+      local d = sqrt((p.cx - self.landing[1]) ^ 2 + (p.cy - self.landing[2]) ^ 2);
+      if(p.ore == pair[1] and (not bd or d < bd)) then best, bd = p, d; end
+    end
+    if(best) then at[pair[2]] = best.cx; end
+    if(best and count[pair[2]]) then tx, tw = tx + best.cx * count[pair[2]], tw + count[pair[2]]; end
+  end
+  if(at.iron and at.copper and at.iron < at.copper) then
+    for i = 1, floor(#seq / 2) do seq[i], seq[#seq + 1 - i] = seq[#seq + 1 - i], seq[i]; end
+  end
+  local total = 0;
+  for i, k in ipairs(seq) do total = total + width[k] + (i > 1 and gap(seq[i - 1], k) or 0); end
+  if(total > hold.x1 - hold.x0 + 1) then return nil; end
+  tx = tw > 0 and tx / tw or (hold.x0 + hold.x1) / 2;
+  local x = max(hold.x0, min(hold.x1 - total + 1, round(tx - total / 2)));
+  local slots = {};
+  for i, k in ipairs(seq) do
+    if(i > 1) then x = x + gap(seq[i - 1], k); end
+    slots[#slots + 1] = {kind=k, x=x};
+    x = x + width[k];
+  end
+  self.slots = slots;
+  return slots;
+end
+-- The slot x for block s on row y: the free one of its kind whose head is nearest the end of its drill pair (straight in).
+function Plan:wall_slot(s, ins, y)
+  local slots = self:wall_slots();
+  if(not slots) then return nil; end
+  local kind = self:slot_kind(s);
+  local free = {};
+  for i, t in ipairs(slots) do
+    if(t.kind == kind) then
+      local taken = false;
+      for j, m in ipairs(self.cells) do
+        if(m ~= s and m.at and m.at.y == y and m.at.x == t.x and smelts(m)) then taken = true; break; end
+      end
+      if(not taken) then free[#free + 1] = t; end
+    end
+  end
+  if(#free == 0) then return nil; end
+  for i, n in ipairs(ins) do
+    local e = n.t == s and is_ore(n.item) and n.o.at and n.o.shape.ports.out[n.item];
+    local hd = s.shape.ports["in"][n.item];
+    if(e and hd) then
+      local at, best = n.o.at.x + e.x, free[1];
+      for j, t in ipairs(free) do
+        if(abs(t.x + hd.x + 2.5 - at) < abs(best.x + hd.x + 2.5 - at)) then best = t; end
+      end
+      return best.x;
+    end
+  end
+  return free[1].x;
+end
 function Plan:level()
   local ys = {};
   for i, c in ipairs(self.cells) do if(c.at and smelts(c)) then ys[#ys + 1] = c.at.y; end end
@@ -1683,10 +2462,23 @@ function Plan:level()
 end
 
 function Plan:place_all()
-  if(C.ROW and not self.scouting and self.turns == 0) then self.row_y = self:scout(); end
+  if(C.ROW and not self.scouting and self.turns == 0) then
+    -- (a map planned on before holds nothing: the rectangle is looked for first, the wall stands in it, else as before)
+    self:set_hold(nil);
+    local rect;
+    if(C.HOLD) then
+      for lines = C.HOLD_LINES, C.HOLD_MIN, -1 do
+        rect = self:wall_rect(lines);
+        if(rect) then break; end
+      end
+    end
+    if(rect) then self.row_y = rect.y0; self:set_hold(rect); else self.row_y = self:scout(); end
+  end
+  self.slots = nil;
   local groups = {burner={}, column={}, power={}, net={}, attached={}};
+  -- (labs are placed in the order of the cells, among the nets: their ground is not left to what comes later)
   for i, c in ipairs(self.cells) do
-    if(c.kind) then table.insert(groups[c.kind], c); end
+    if(c.kind) then table.insert(groups[c.kind == "lab" and "net" or c.kind], c); end
   end
   -- (one cell standing against burner buildings put beside each host as it is
   -- placed, so the next host leaves it room)
@@ -1724,6 +2516,13 @@ function Plan:place_all()
     end
   end
   for i, s in ipairs(later) do if(not s.at) then self:place(s); end end
+  -- (a stack with no room as one block: its copies each on a spot of its own)
+  local loose = {};
+  for i, s in ipairs(self.cells) do if(s.ids and not s.at) then loose[#loose + 1] = s; end end
+  for i, s in ipairs(loose) do
+    self:unstack(s);
+    for k, p in ipairs(s.parts) do self:place(p); end
+  end
   -- a fill stage keeps the pairs that found a place, up to the first that did not
   for i, st in ipairs(self.stages) do
     if(self.fills[st.key]) then
@@ -1752,6 +2551,8 @@ function Plan:place_all()
     self:relay();
   end
   if(C.BUS) then self:lay_bus(); end
+  self:unstack();
+  self:in_line_now();
   local placed, failed = 0, 0;
   for i, n in ipairs(self.nets) do if(not n.path) then failed = failed + 1; end end
   for i, c in ipairs(self.cells) do if(c.at) then placed = placed + 1; end end

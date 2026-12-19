@@ -41,15 +41,21 @@ end
 
 -- Whether it can be taken down from where the character stands (the reach of
 -- any of its buildings): else walks to one not given up on (MoveToPointTask
--- marks it), or, with none left, leaves the blueprint alone.
+-- marks it), or, with none left, leaves the blueprint alone. Taken down for
+-- good, its ground is wanted now: only walks of this task count as given up.
+-- (Seed 4, 2026-12-19: marked from 70 tiles off, where the bot was stuck, a
+-- burner drill was not walked to 12 seconds later from beside it, and the
+-- drill pair of R44 could not be built over it: oil not reached.)
 function RebuildBlueprintTask:approach(args)
+  self.since = self.since or game.tick;
+  local age = self.for_good and math.min(game.tick - self.since, Unreachable.BUILDING_TICKS) or Unreachable.BUILDING_TICKS;
   local standing, target;
   for i, building in ipairs(self.blueprint.buildings) do
     local entity = self.blueprint:entity(i);
     if(entity) then
       if(args.player.can_reach_entity(entity)) then return true; end
       standing = true;
-      if(not target and not Unreachable.is(entity, Unreachable.BUILDING_TICKS)) then target = entity; end
+      if(not target and not Unreachable.is(entity, age)) then target = entity; end
     end
   end
   if(not standing) then return true; end

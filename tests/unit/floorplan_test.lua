@@ -1,5 +1,6 @@
 local T = require 'tests/lib/testing'
 local Lab = require 'tests/lib/lab'
+local Fakes = require 'tests/lib/fakes'
 
 -- util/floorplan.lua on the lab surface: a drill column with its furnace block
 -- and an assembler after it, laid out as a chip.
@@ -135,6 +136,75 @@ T.describe("Floorplan", function()
     T.truthy(#cands > 0, "a spot")
     T.falsy(cands[1].x == was.x and cands[1].y == was.y, "not the old one")
   end)
+
+  T.it("stands the copies a stage builds one after another as one block, each on the end of the one before", function()
+    local P, stats = plan({ ORDER[1], { key = "B", build = { "RedScienceLine", "RedScienceLine", "RedScienceLine" } } })
+    T.eq(stats.no_way, 0, "every belt has a way")
+    local first = P.cell["B#1"]
+    for k = 2, 3 do
+      local c = P.cell["B#" .. k]
+      T.truthy(c and c.at, c.id .. " a cell of its own again")
+      T.same({ c.at.x, c.at.y }, { first.at.x, first.at.y + 11 * (k - 1) }, c.id .. " straight under the one before")
+      T.eq(c.at.after, Floorplan.ALL, c.id .. ": both heads in line")
+      T.truthy(c.res.ok, c.id .. " fits")
+    end
+    local joined = 0
+    for _, n in ipairs(P.nets) do
+      if n.o.name == "RedScienceLine" then
+        joined = joined + 1
+        T.eq(#n.path.tiles, 0, n.id .. ": no belt to lay")
+      end
+    end
+    T.eq(joined, 4, "iron and copper, from the first to the second and on to the third")
+    for i, c in ipairs(P.cells) do T.eq(c.n, i, "numbered in the order of building") end
+  end)
+
+  T.it("stacks only what passes on all it takes, straight", function()
+    local function step(name) return Floorplan.stack_step(Floorplan.shape(BlueprintLibrary.get(name))) end
+    T.same(step("GearAssembler"), { 0, 3 })
+    T.same(step("PackStation"), { 0, 16 })
+    T.eq(step("PreGreenScience"), nil, "keeps its copper")
+    T.eq(step("SteelFurnaces"), nil, "coal goes by the bus")
+    T.eq(step("IronFurnaceLine"), nil, "sends plates, not ore")
+  end)
+
+  T.it("keeps the copies as cells of their own in a plan taken up again (sections)", function()
+    local map = SiteMap.scan(Lab.surface(), game.forces.player, box)
+    local Q = Floorplan.new{ map = map, stages = { { key = "B", build = { "GearAssembler", "GearAssembler" } } },
+      library = BlueprintLibrary.get, seed = 1, landing = { 0, 0 }, sections = true }
+    T.eq(#Q.cells, 2)
+    T.truthy(Q.cell["B#2"], "the slot the bot asks for")
+  end)
+
+  T.it("stands the furnace blocks against one another, one wall", function()
+    Lab.patch("iron-ore", 8, -36, 26, -6)
+    local P = plan({ { key = "A", build = { "IronDrills", "IronFurnaces" } }, { key = "B", build = { "IronDrills", "IronFurnaces" } } })
+    local a, b = P.cell["A#2"], P.cell["B#2"]
+    T.truthy(a.at and b.at, "both placed")
+    T.eq(a.at.y, b.at.y, "level")
+    local gap = math.max(a.at.x, b.at.x) - math.min(a.at.x, b.at.x) - a.shape.w
+    T.truthy(gap >= Floorplan.C.WALL_GAP and gap <= Floorplan.C.WALL_GAPS, "side by side, " .. gap .. " tiles between")
+  end)
+
+  T.it("the game takes a copy right on the end of the one before, all its heads in line", function()
+    local unit = BlueprintLibrary.get("RedScienceLine")
+    for _, b in ipairs(unit.buildings) do
+      Lab.surface().create_entity{ name = b.type, position = { b.position.x, b.position.y }, direction = b.direction, force = "player" }
+    end
+    local player = Fakes.player{ surface = Lab.surface() }
+    local task = BuildBlueprintTask:new{ blueprint = unit }
+    task.in_plan, task.port_tiles = true, {}
+    local heads = {}
+    for _, p in ipairs(unit.ports) do
+      if p.kind == "in" then
+        local at = unit.buildings[p.index].position
+        heads[math.floor(at.x) .. "," .. math.floor(11 + at.y)] = p.index
+      end
+    end
+    T.falsy(task:canBuildAtPosition(player, { x = 0.5, y = 11.5 }), "not as a blueprint of its own: its heads are against the ends")
+    task.in_line = heads
+    T.truthy(task:canBuildAtPosition(player, { x = 0.5, y = 11.5 }), "in line with both ends")
+  end)
 end)
 
 -- A power line by a lake, the landing to one side of it: the rows' coal belt faces the landing.
@@ -153,5 +223,47 @@ T.describe("Floorplan.far", function()
     T.falsy(Floorplan.far(player, 15.5, 12.5), "open once past it")
     storage.floorplan = nil
     T.falsy(Floorplan.far(player, 15.5, 12.5), "no plan, nothing closed")
+  end)
+end)
+
+-- controllers/floorplan.lua: a stacked copy of a science segment may stand with its belt of packs on the tile after
+-- the end of the copy before (it is no head, and the spot check kept that tile free: the red column broke apart in
+-- a game, 2026-12-17)
+T.describe("Floorplan.carry_tiles", function()
+  T.it("gives a segment the top tile of its pack belt, under the end of the copy before", function()
+    local bp = BlueprintLibrary.get("RedScienceColumn")
+    local out
+    for _, port in ipairs(bp.ports) do
+      if port.kind == "out" and port.item == "automation-science-pack" then out = bp.buildings[port.index] end
+    end
+    T.truthy(out, "the pack belt sends")
+    local min_y = math.huge
+    for _, g in pairs(bp.geometry) do min_y = math.min(min_y, g.position.y) end
+    local tiles = Floorplan.carry_tiles(bp, { x = 0, y = 0 }, {})
+    local keys = 0
+    for key in pairs(tiles) do keys = keys + 1 end
+    T.eq(keys, 3, "the pack belt and the copper and gear belts (heads already)")
+    T.truthy(tiles[math.floor(out.position.x) .. "," .. math.floor(min_y)], "the pack belt top")
+  end)
+end)
+
+-- Plan:total: plans compare in a fixed order, first by the nets with no way, then by the belts (user, 2026-12-18)
+T.describe("Floorplan plan score", function()
+  local function total(nets) return setmetatable({ nets = nets }, Floorplan.Plan):total() end
+  local function laid(w, tiles)
+    local path = { tiles = {}, ug = 0 }
+    for i = 1, tiles do path.tiles[i] = { i, 0, 1, "b" } end
+    return { w = w, path = path }
+  end
+
+  T.it("puts a plan with every net laid before one with shorter belts and a net with no way", function()
+    local long, short = { laid(15, 400), laid(1, 10) }, { laid(15, 20), { w = 1 } }
+    T.truthy(Floorplan.routed(long[1]) > Floorplan.routed(short[1]) + Floorplan.routed(short[2]), "the belts alone would say the other")
+    T.truthy(total(long) < total(short), "one net with no way is worse than any belts")
+    T.truthy(total({ { w = 1 }, laid(15, 400) }) < total({ { w = 1 }, { w = 1 } }), "two are worse than one")
+  end)
+
+  T.it("compares by the belts where as many nets have no way", function()
+    T.truthy(total({ laid(15, 20), { w = 1 } }) < total({ laid(15, 21), { w = 1 } }), "the shorter belts")
   end)
 end)

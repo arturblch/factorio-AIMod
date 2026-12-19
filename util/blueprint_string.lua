@@ -245,8 +245,14 @@ end
      of that belt, an end that carries it)
    - takes: string; (optional) the item a line laid to the head of its belt
      brings (data.port_in: a head nothing of the blueprint puts anything on).
+   - passes: items; (optional) of `takes`, those a belt carries through with nothing here taking them off (the red
+     packs through a green science segment, on to the labs below): its head is the first of the heads left whose
+     belts no inserter takes from, in the order of the string's entities
    - carries: items; (optional) what a head brings with no line to lay (a
      tail's belt goes on from the row it carries on): not a port
+   - keeps: items; (optional) the ends of these feed only copies of the same
+     blueprint (the copper and gears at the end of a science column), kept as
+     data.keeps: no other block takes from them
    - fed_by: string; (optional) the name of the one blueprint whose end its
      head is joined to (a furnace line by its drills), kept as data.fed_by;
      its coal comes from any end
@@ -260,6 +266,7 @@ end
      pump, built instead where a row has room (a power row), kept as data.tail
    - carried: boolean; (optional) later rows carry this power row on, so the plan places it for the whole
      line (Plan:place_line), kept as data.carried
+   - lab: boolean; (optional) labs the plan places and keeps ground for (Plan:place_lab), kept as data.lab
    - anchor: n; (optional) the last n buildings are those of the row it carries on (a tail: no pump of its own);
      BlueprintLibrary takes them out of `buildings` into `anchors`
    - lanes: {item = "left"|"right"}; (optional) the item rides that lane of its belt alone (a port's `lane`,
@@ -530,6 +537,16 @@ function BlueprintString.parse(spec)
           end
         end
       end
+      -- (what a belt brings the machine, `takes`, is not the chest's: engines and circuits come by belt, sulfur by the chest)
+      if(next(wanted) and next(wanted, next(wanted))) then
+        local by_belt = {};
+        for n, item in ipairs(type(spec.takes) == "table" and spec.takes or {spec.takes}) do by_belt[item] = true; end
+        local rest = {};
+        for item in pairs(wanted) do
+          if(not by_belt[item]) then rest[item] = true; end
+        end
+        if(next(rest)) then wanted = rest; end
+      end
       local items = {};
       for item in pairs(wanted) do items[#items + 1] = item; end
       table.sort(items);
@@ -608,6 +625,22 @@ function BlueprintString.parse(spec)
         if(other.kind == "inserter" and other.from == i and other.to and parts[other.to].next) then go(other.to); end
       end
     end
+    -- (a line the blueprint's own furnaces drop their plates on is theirs, not a head: the steel furnaces at the end
+    -- of a plate belt burn coal, but the coal does not come in at the top of that belt. Only the belts the head's own
+    -- belt runs on to count, not those an inserter moves things onto: the coal head of the steel smelter taps the plate
+    -- belt with an inserter, and is a head all the same)
+    local own, queue = {[h] = true}, {h};
+    while(#queue > 0) do
+      local i = table.remove(queue);
+      for k, j in ipairs(parts[i].next or {}) do
+        if(not own[j]) then own[j] = true; queue[#queue + 1] = j; end
+      end
+    end
+    for j, other in ipairs(parts) do
+      if(other.kind == "inserter" and other.to and own[other.to] and other.from and parts[other.from].kind == "furnace") then
+        return false;
+      end
+    end
     for j, other in ipairs(parts) do
       if(other.kind == "inserter" and other.from and seen[other.from] and other.to and consumes(other.to, item)) then
         return true;
@@ -628,13 +661,29 @@ function BlueprintString.parse(spec)
     end
   end
   -- a head for `item` and its lane (a head takes two items when each has a lane of its own), taken for it
+  -- whether nothing here takes anything off the belts on from head h (a line passing through: `passes`)
+  local function line_untouched(h)
+    local seen, todo = {[h] = true}, {h};
+    while(#todo > 0) do
+      local i = table.remove(todo);
+      for k, j in ipairs(parts[i].next or {}) do
+        if(not seen[j]) then seen[j] = true; todo[#todo + 1] = j; end
+      end
+    end
+    for j, other in ipairs(parts) do
+      if(other.kind == "inserter" and other.from and seen[other.from]) then return false; end
+    end
+    return true;
+  end
+  local passing = {};
+  for n, item in ipairs(items_of(spec.passes)) do passing[item] = true; end
   local function head_for(item)
     local head;
     local lane = (spec.lanes or {})[item];
     for k, i in ipairs(heads) do
       local used = taken_at[i];
       if(not head and not carries[i] and not tapped[i] and (not used or (lane and not used.laneless and not used[lane])) and
-          line_wants(i, item)) then
+          ((passing[item] and line_untouched(i)) or (not passing[item] and line_wants(i, item)))) then
         head = i;
       end
     end
@@ -646,10 +695,15 @@ function BlueprintString.parse(spec)
     end
     return head, lane;
   end
-  for n, item in ipairs(items_of(spec.takes)) do
-    local head, lane = head_for(item);
-    if(head) then
-      ports[#ports + 1] = {index=head, item=item, kind="in", carrier="belt", lane=lane};
+  -- (what passes through last: the heads of what is taken off a belt here go first)
+  for pass = 1, 2 do
+    for n, item in ipairs(items_of(spec.takes)) do
+      if((pass == 2) == (passing[item] == true)) then
+        local head, lane = head_for(item);
+        if(head) then
+          ports[#ports + 1] = {index=head, item=item, kind="in", carrier="belt", lane=lane};
+        end
+      end
     end
   end
   -- what a head brings with no line to lay (`carries`: a tail's belt goes on from the row it carries on)
@@ -850,6 +904,9 @@ function BlueprintString.parse(spec)
   if(powered and not kinds["electric-pole"]) then
     errors[#errors + 1] = "no pole to bring power from our network";
   end
+  -- (a shore blueprint that makes power, or one that only takes the water)
+  local generates;
+  if(power) then generates = kinds["generator"] == true; end
   local pack_list = {};
   for item in pairs(packs) do pack_list[#pack_list + 1] = item; end
   table.sort(pack_list);
@@ -860,7 +917,8 @@ function BlueprintString.parse(spec)
     if(power and not kinds["offshore-pump"] and not spec.anchor) then
       errors[#errors + 1] = "a power blueprint needs an offshore pump";
     end
-    if(power and not kinds["generator"]) then
+    -- (a shore blueprint without a generator, a chemical plant on a pump, runs on our power as it takes our water)
+    if(power and not kinds["generator"] and not kinds["assembling-machine"]) then
       errors[#errors + 1] = "a power blueprint needs a generator (a steam engine)";
     end
     for i, part in ipairs(parts) do
@@ -895,9 +953,9 @@ function BlueprintString.parse(spec)
   return {name=spec.name, far=spec.far, port_of=spec.port_of, fluid_in=spec.fluid_in,
     fluid_in_at=spec.fluid_in_at,
     fluid_out=spec.fluid_out, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs,
-          partial=spec.partial, tail=spec.tail, carried=spec.carried,
-          sends=spec.sends, takes=spec.takes, fed_by=spec.fed_by, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,
-          power=power or nil, powered=powered or nil, packs=#pack_list > 0 and pack_list or nil,
+          partial=spec.partial, tail=spec.tail, carried=spec.carried, lab=spec.lab,
+          sends=spec.sends, takes=spec.takes, fed_by=spec.fed_by, keeps=spec.keeps, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,
+          power=power or nil, generates=generates, powered=powered or nil, packs=#pack_list > 0 and pack_list or nil,
           turns=orientation.turns, mirror=orientation.mirror,
           label=blueprint.label}, nil, {errors=errors, warnings=warnings, flows=flows};
 end

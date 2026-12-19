@@ -6,6 +6,8 @@
   A tile key is SiteMap.key(x, y). Layers:
    - water[k], ore[k] (the resource's name), blocked[k] (a cliff, a building of
      ours standing, ground held for something else: closed to everything);
+   - hold[k]: ground kept for the furnace wall (Plan:wall_rect): closed to every cell and
+     belt but a furnace block's and the belts that join one (net.wall);
    - bld[k]: the cells (planned blueprints, {id=, from=, till=}) on the tile;
    - prt[k]: {cell=, item=, out=} the tile ahead of a cell's open end (out) or
      behind its head, where its line runs; nothing else goes there;
@@ -38,7 +40,7 @@ local overlaps = SiteMap.overlaps;
 -- An empty map of the box {x0=, y0=, x1=, y1=} (tiles, both ends in it).
 function SiteMap.new(box)
   return setmetatable({x0=box.x0, y0=box.y0, x1=box.x1, y1=box.y1,
-    water={}, ore={}, blocked={}, bld={}, prt={}, use={}, hist={}}, SiteMap);
+    water={}, ore={}, blocked={}, hold={}, bld={}, prt={}, use={}, hist={}}, SiteMap);
 end
 
 function SiteMap:inside(x, y)
@@ -82,6 +84,7 @@ function SiteMap:closed(n, x, y)
   if(not self:inside(x, y)) then return true; end
   local k = key(x, y);
   if(self.water[k] or self.blocked[k]) then return true; end
+  if(self.hold[k] and not n.wall) then return true; end
   for i, o in ipairs(self.bld[k] or EMPTY) do
     if(overlaps(o, n)) then return true; end
   end

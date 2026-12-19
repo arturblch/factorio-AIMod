@@ -1,0 +1,1818 @@
+{
+ "blueprint": {
+  "label": "24 stone furnaces either side of an ore belt, its plates run on past a bay of six steel furnaces",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "steel-plate"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -2.5,
+     "y": 2.5
+    },
+    "entity_number": 1
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 2.5
+    },
+    "entity_number": 2,
+    "direction": 12
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 2.5
+    },
+    "entity_number": 3,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 2.5
+    },
+    "entity_number": 4,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 3.5
+    },
+    "entity_number": 5,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 4.5
+    },
+    "entity_number": 6,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 5.5
+    },
+    "entity_number": 7,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 6.5
+    },
+    "entity_number": 8,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 7.5
+    },
+    "entity_number": 9,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 8.5
+    },
+    "entity_number": 10,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 9.5
+    },
+    "entity_number": 11,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 10.5
+    },
+    "entity_number": 12,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 11.5
+    },
+    "entity_number": 13,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 12.5
+    },
+    "entity_number": 14,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 13.5
+    },
+    "entity_number": 15,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 14.5
+    },
+    "entity_number": 16,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 15.5
+    },
+    "entity_number": 17,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 16.5
+    },
+    "entity_number": 18,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 17.5
+    },
+    "entity_number": 19,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 18.5
+    },
+    "entity_number": 20,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 19.5
+    },
+    "entity_number": 21,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 20.5
+    },
+    "entity_number": 22,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 21.5
+    },
+    "entity_number": 23,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 22.5
+    },
+    "entity_number": 24,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 23.5
+    },
+    "entity_number": 25,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 24.5
+    },
+    "entity_number": 26,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 25.5
+    },
+    "entity_number": 27,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 4
+    },
+    "entity_number": 28
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 4
+    },
+    "entity_number": 29
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 3.5
+    },
+    "entity_number": 30,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 3.5
+    },
+    "entity_number": 31,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 3.5
+    },
+    "entity_number": 32,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 3.5
+    },
+    "entity_number": 33,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 6
+    },
+    "entity_number": 34
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 6
+    },
+    "entity_number": 35
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 5.5
+    },
+    "entity_number": 36,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 5.5
+    },
+    "entity_number": 37,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 5.5
+    },
+    "entity_number": 38,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 5.5
+    },
+    "entity_number": 39,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 8
+    },
+    "entity_number": 40
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 8
+    },
+    "entity_number": 41
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 7.5
+    },
+    "entity_number": 42,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 7.5
+    },
+    "entity_number": 43,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 7.5
+    },
+    "entity_number": 44,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 7.5
+    },
+    "entity_number": 45,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 10
+    },
+    "entity_number": 46
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 10
+    },
+    "entity_number": 47
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 9.5
+    },
+    "entity_number": 48,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 9.5
+    },
+    "entity_number": 49,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 9.5
+    },
+    "entity_number": 50,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 9.5
+    },
+    "entity_number": 51,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 12
+    },
+    "entity_number": 52
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 12
+    },
+    "entity_number": 53
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 11.5
+    },
+    "entity_number": 54,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 11.5
+    },
+    "entity_number": 55,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 11.5
+    },
+    "entity_number": 56,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 11.5
+    },
+    "entity_number": 57,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 14
+    },
+    "entity_number": 58
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 14
+    },
+    "entity_number": 59
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 13.5
+    },
+    "entity_number": 60,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 13.5
+    },
+    "entity_number": 61,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 13.5
+    },
+    "entity_number": 62,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 13.5
+    },
+    "entity_number": 63,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 16
+    },
+    "entity_number": 64
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 16
+    },
+    "entity_number": 65
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 15.5
+    },
+    "entity_number": 66,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 15.5
+    },
+    "entity_number": 67,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 15.5
+    },
+    "entity_number": 68,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 15.5
+    },
+    "entity_number": 69,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 18
+    },
+    "entity_number": 70
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 18
+    },
+    "entity_number": 71
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 17.5
+    },
+    "entity_number": 72,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 17.5
+    },
+    "entity_number": 73,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 17.5
+    },
+    "entity_number": 74,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 17.5
+    },
+    "entity_number": 75,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 20
+    },
+    "entity_number": 76
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 20
+    },
+    "entity_number": 77
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 19.5
+    },
+    "entity_number": 78,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 19.5
+    },
+    "entity_number": 79,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 19.5
+    },
+    "entity_number": 80,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 19.5
+    },
+    "entity_number": 81,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 22
+    },
+    "entity_number": 82
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 22
+    },
+    "entity_number": 83
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 21.5
+    },
+    "entity_number": 84,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 21.5
+    },
+    "entity_number": 85,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 21.5
+    },
+    "entity_number": 86,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 21.5
+    },
+    "entity_number": 87,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 24
+    },
+    "entity_number": 88
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 24
+    },
+    "entity_number": 89
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 23.5
+    },
+    "entity_number": 90,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 23.5
+    },
+    "entity_number": 91,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 23.5
+    },
+    "entity_number": 92,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 23.5
+    },
+    "entity_number": 93,
+    "direction": 4
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 26
+    },
+    "entity_number": 94
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": -1,
+     "y": 26
+    },
+    "entity_number": 95
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 25.5
+    },
+    "entity_number": 96,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 25.5
+    },
+    "entity_number": 97,
+    "direction": 12
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 0.5,
+     "y": 25.5
+    },
+    "entity_number": 98,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -2.5,
+     "y": 25.5
+    },
+    "entity_number": 99,
+    "direction": 4
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": -2.5,
+     "y": 4.5
+    },
+    "entity_number": 100
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 4.5
+    },
+    "entity_number": 101
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 4.5
+    },
+    "entity_number": 102
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": -2.5,
+     "y": 8.5
+    },
+    "entity_number": 103
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 8.5
+    },
+    "entity_number": 104
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 8.5
+    },
+    "entity_number": 105
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": -2.5,
+     "y": 12.5
+    },
+    "entity_number": 106
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 12.5
+    },
+    "entity_number": 107
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 12.5
+    },
+    "entity_number": 108
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": -2.5,
+     "y": 16.5
+    },
+    "entity_number": 109
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 16.5
+    },
+    "entity_number": 110
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 16.5
+    },
+    "entity_number": 111
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": -2.5,
+     "y": 20.5
+    },
+    "entity_number": 112
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 20.5
+    },
+    "entity_number": 113
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 20.5
+    },
+    "entity_number": 114
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": -2.5,
+     "y": 24.5
+    },
+    "entity_number": 115
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 24.5
+    },
+    "entity_number": 116
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 24.5
+    },
+    "entity_number": 117
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 3.5
+    },
+    "entity_number": 118,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 4.5
+    },
+    "entity_number": 119,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 5.5
+    },
+    "entity_number": 120,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 6.5
+    },
+    "entity_number": 121,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 7.5
+    },
+    "entity_number": 122,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 8.5
+    },
+    "entity_number": 123,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 9.5
+    },
+    "entity_number": 124,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 10.5
+    },
+    "entity_number": 125,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 11.5
+    },
+    "entity_number": 126,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 12.5
+    },
+    "entity_number": 127,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 13.5
+    },
+    "entity_number": 128,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 14.5
+    },
+    "entity_number": 129,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 15.5
+    },
+    "entity_number": 130,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 16.5
+    },
+    "entity_number": 131,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 17.5
+    },
+    "entity_number": 132,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 18.5
+    },
+    "entity_number": 133,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 19.5
+    },
+    "entity_number": 134,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 20.5
+    },
+    "entity_number": 135,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 21.5
+    },
+    "entity_number": 136,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 22.5
+    },
+    "entity_number": 137,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 23.5
+    },
+    "entity_number": 138,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 24.5
+    },
+    "entity_number": 139,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 25.5
+    },
+    "entity_number": 140,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 26.5
+    },
+    "entity_number": 141,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 27.5
+    },
+    "entity_number": 142,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 3.5
+    },
+    "entity_number": 143,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 4.5
+    },
+    "entity_number": 144,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 5.5
+    },
+    "entity_number": 145,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 6.5
+    },
+    "entity_number": 146,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 7.5
+    },
+    "entity_number": 147,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 8.5
+    },
+    "entity_number": 148,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 9.5
+    },
+    "entity_number": 149,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 10.5
+    },
+    "entity_number": 150,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 11.5
+    },
+    "entity_number": 151,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 12.5
+    },
+    "entity_number": 152,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 13.5
+    },
+    "entity_number": 153,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 14.5
+    },
+    "entity_number": 154,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 15.5
+    },
+    "entity_number": 155,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 16.5
+    },
+    "entity_number": 156,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 17.5
+    },
+    "entity_number": 157,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 18.5
+    },
+    "entity_number": 158,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 19.5
+    },
+    "entity_number": 159,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 20.5
+    },
+    "entity_number": 160,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 21.5
+    },
+    "entity_number": 161,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 22.5
+    },
+    "entity_number": 162,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 23.5
+    },
+    "entity_number": 163,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 24.5
+    },
+    "entity_number": 164,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 25.5
+    },
+    "entity_number": 165,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 26.5
+    },
+    "entity_number": 166,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 27.5
+    },
+    "entity_number": 167,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -2.5,
+     "y": 27.5
+    },
+    "entity_number": 168,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -1.5,
+     "y": 27.5
+    },
+    "entity_number": 169,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -0.5,
+     "y": 27.5
+    },
+    "entity_number": 170,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 27.5
+    },
+    "entity_number": 171,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 27.5
+    },
+    "entity_number": 172,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 27.5
+    },
+    "entity_number": 173,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 3.5,
+     "y": 27.5
+    },
+    "entity_number": 174,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 4.5,
+     "y": 27.5
+    },
+    "entity_number": 175,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 5.5,
+     "y": 27.5
+    },
+    "entity_number": 176,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": -1.5,
+     "y": 2.5
+    },
+    "entity_number": 177,
+    "direction": 12
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -0.5,
+     "y": 2.5
+    },
+    "entity_number": 178,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": -3.5,
+     "y": 2.5
+    },
+    "entity_number": 179,
+    "direction": 4
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 28.5
+    },
+    "entity_number": 180,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 29.5
+    },
+    "entity_number": 181,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 30.5
+    },
+    "entity_number": 182,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 31.5
+    },
+    "entity_number": 183,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 32.5
+    },
+    "entity_number": 184,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 33.5
+    },
+    "entity_number": 185,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 34.5
+    },
+    "entity_number": 186,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 35.5
+    },
+    "entity_number": 187,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 36.5
+    },
+    "entity_number": 188,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 37.5
+    },
+    "entity_number": 189,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 38.5
+    },
+    "entity_number": 190,
+    "direction": 8
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 6.5,
+     "y": 39.5
+    },
+    "entity_number": 191,
+    "direction": 8
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 29
+    },
+    "entity_number": 192
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 31
+    },
+    "entity_number": 193
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 33
+    },
+    "entity_number": 194
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 35
+    },
+    "entity_number": 195
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 37
+    },
+    "entity_number": 196
+   },
+   {
+    "name": "stone-furnace",
+    "position": {
+     "x": 4,
+     "y": 39
+    },
+    "entity_number": 197
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 28.5
+    },
+    "entity_number": 198,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 30.5
+    },
+    "entity_number": 199,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 32.5
+    },
+    "entity_number": 200,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 34.5
+    },
+    "entity_number": 201,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 36.5
+    },
+    "entity_number": 202,
+    "direction": 4
+   },
+   {
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 38.5
+    },
+    "entity_number": 203,
+    "direction": 4
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 29.5
+    },
+    "entity_number": 204
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 33.5
+    },
+    "entity_number": 205
+   },
+   {
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 37.5
+    },
+    "entity_number": 206
+   }
+  ]
+ }
+}

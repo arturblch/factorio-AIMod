@@ -45,15 +45,21 @@ require 'tests/unit/precraft_test'
 require 'tests/unit/craft_wait_test'
 require 'tests/unit/splits_gui_test'
 require 'tests/unit/ratios_test'
+require 'tests/unit/capacity_test'
+require 'tests/unit/wall_hold_test'
+require 'tests/unit/lab_plan_test'
 require 'tests/unit/orientation_test'
 require 'tests/unit/mini_mall_test'
 require 'tests/unit/router_test'
 require 'tests/unit/floorplan_test'
 require 'tests/unit/smelter_pair_test'
 require 'tests/unit/replace_burners_test'
+require 'tests/unit/refuse_test'
 require 'tests/unit/held_test'
 require 'tests/unit/red_line_test'
+require 'tests/unit/blue_science_test'
 require 'tests/unit/coal_line_test'
+require 'tests/unit/expedition_test'
 require 'tests/unit/coal_bus_test'
 
 -- shared state every test starts without
@@ -63,6 +69,7 @@ T.global_before[#T.global_before + 1] = function()
   storage.unreachable = nil
   storage.path_results = nil
   storage.failed_goals = nil
+  storage.not_built = nil
   storage.room_failed_at = nil
   storage.hand_furnaces = nil
   storage.hand_furnace_builds = nil

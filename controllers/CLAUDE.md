@@ -9,11 +9,12 @@ The mod is control stage only (there is no `data.lua`) and targets Factorio 2.1 
 **Goal machine.** A stack of tasks; each tick only the top one: popped if `achieved(args)`, else `tick(args)`. Sub-work is pushed on top (`pushSingle`, `pushStart`) and the parent re-ticked afterwards, so `tick` must re-plan from current state. `args = {player, machine}`.
 
 **Who makes which task.**
-- `BuildBlueprintTask` (one blueprint, from the spot to every building): `build_next`. A building that didn't go up is placed again on its tile (`REPAIRS` rounds); only then is the blueprint taken up and put elsewhere.
+- `BuildBlueprintTask` (one blueprint, from the spot to every building): `build_next`. A building that didn't go up is placed again on its tile (`REPAIRS` rounds); only then is the blueprint taken up and put elsewhere. A partial one (a drill column) missing nothing but drills stays and does without them while `min_drills` stand (`leaveOut`, 2026-12-19: for 2 drills of 13 out of reach the pair of R44 went 233 tiles off, seed 950356627; with it oil came at 107.0 min against 116.9, one game each).
 - `ResearchTask`: `research`, `research_topup`. `FeedMachineTask`: `feed_assemblers`.
 - `FuelBuildingTask`: `refuel`. `CollectBlueprintOutputTask`: `empty_coal` and `BlueprintResourceSource`.
 - `GatherResourceTask` ("have at least `qty` in the inventory"): any task that needs items; `ResourceManager`'s sources make the tasks that get them.
 - `BuildBuildingTask` makes `ClearAreaTask` and `PlaceBuildingTask`.
+- A drill column (`partial`) is built from outside its area, as its drills close cells: from the nearer side, past an end where that side is not free (`PlaceBuildingTask.sideSpot`, 2026-12-16). The area is as high as the drills alone (`BuildBlueprintTask.outside_of`): with the gathering belts below in it, the middle of a pair is out of reach.
 - `LayBeltTask` (a belt along a path, a splitter put into a standing line among its steps): `connect_belts`. `ConnectPowerTask` → `LayPolesTask`: `wire_poles`.
 - `RebuildBlueprintTask` (taken down, built anew or for good): `rebuild_depleted`, `remove`, `replace_burners`.
 
@@ -23,13 +24,13 @@ The mod is control stage only (there is no `data.lua`) and targets Factorio 2.1 
 
 **What periodic checks cost** (seed 4, minutes 75-130 from a save, 2026-12-10, profilers in a scratch copy). One check shares its lookups (`ResearchTask`'s `seen`: the lines and whose machine is whose), `Pickup.sweep` asks `near` before `is_valid` (every building of a blueprint), `ConnectBelts.open` follows each sender's belts once, and the test samples `held` every 307 ticks. Together: scripts 217 to 90 s, the run from that save 279 to 144 s with every test line the same. A `ResearchTask:achieved` went from 0.18 to 0.04 s. Left: `preempt` 14 s, `ResearchTask:achieved` 11, walking 11, `pickup` 11. With no stage to run, `MilestoneGoalTask` rests `REST` ticks between upkeep passes and asks for the research every `SUPPLY_REST` (`meanwhile`): without it a done order ran every rule every tick, 28 ms (2026-12-11).
 
-**Burners make room** (rule `replace_burners`, user, 2026-12-08): a drill column fitting under 2/3 of its drills may stand on burner drills of its ore (and the red science against them). Not run in a game. `predict.js` says it costs time (logistic 7-23 min later on seed 1, 8-10 on 42 and 950356627), because research waits on the red machines taken down.
+**Burners make room** (rule `replace_burners`, user, 2026-12-08): a drill column fitting under 2/3 of its drills may stand on burner drills of its ore (and the red science against them). What may go (`BuildBlueprintTask:burners`) includes columns out of ore that `rebuild_depleted` has not got to, and the red science left where a column was moved away (2026-12-19): passed by, a pole of that science kept the pair of R44 off its spot and the green science without iron (seed 4, 2026-12-18). A take-down for good walks even to what an earlier walk marked unreachable (`RebuildBlueprintTask:approach`, 2026-12-19): not walked to, a burner drill stopped the same pair in the next game; with both seed 4 reaches oil at 105.5 min. `predict.js` says it costs time (logistic 7-23 min later on seed 1, 8-10 on 42 and 950356627), because research waits on the red machines taken down.
 
 **Getting items.** `ResourceManager:best_resource_source`: a placed blueprint holding it → a map entity dropping it → hand-crafting → a blueprint to fuel and wait on → a research trigger → hand smelting. Blueprints are built by the order only. A building another building of the blueprint is made of is crafted last (`craft_order`).
 
 **What tasks need.** `needs(args)` decides what `MakeRoomTask` keeps and `WaitForOutputTask` fetches. **A new task that consumes items should implement it.**
 
-**Walking.** `MoveToPointTask`: feelers, the game pathfinder, then a step aside and an 8-way wiggle before `Unreachable`. Probe path requests one at a time (several in a tick answer "no route"). Known: seed 950356627 wedges by the water at (-36.8, 61.4) in long runs.
+**Walking.** `MoveToPointTask`: feelers, the game pathfinder, then a way out found on a 0.1-tile grid (`squeeze_out`), a step aside and an 8-way wiggle before `Unreachable`. Steering slips through gaps the pathfinder does not see: steam engines 3 tiles apart leave a 0.5-tile slit (collision box 2.5 high, the character's 0.4), boilers 0.42. Seed 4 (2026-12-18) stood 20 minutes in such a slit of a power row, shut at its end by a chest of `MiniMallGears` (STALLED at 42.7 min); with `squeeze_out` the same game reaches steel at 48.7 min. Probe path requests one at a time (several in a tick answer "no route"). Known: seed 950356627 wedges by the water at (-36.8, 61.4) in long runs.
 
 ## Factorio Lua specifics
 

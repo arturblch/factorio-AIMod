@@ -29,9 +29,10 @@ local log = Logger.makeLogger("ConnectBelts");
   column comes into the side of it. A branch that can't be had is given up
   (net.failed) and its head or end joined as any other.
 ]]
-ConnectBelts = Rule:new{name="connect_belts", kind="upkeep",
+ConnectBelts = Rule:new{name="connect_belts", kind="upkeep", field=true,
   does="lays a belt from a drill column to a furnace block, or from a furnace block to an assembler, that no belt joins"};
 
+-- seq [belt]: not enforced by the order: a taker is built whether its sender stands or not, and is joined here
 ConnectBelts.RECHECK = 60;
 local MAX_TRIES = 3;
 -- (two ends the plan of the base does not join are joined only this near, as

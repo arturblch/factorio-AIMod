@@ -32,6 +32,7 @@ require 'controllers/floorplan'
   A partial blueprint (blueprint.partial) is built whole but for its drills:
   those with no place (no ore, other ore, something in the way) are left out
   (self.skip, then building.skipped), and the spot is the one that takes most.
+  So are those the bot could not put up there (leaveOut).
   Where that is too few (Floorplan.tight), burner drills of its ore may be in
   the spot (rule replace_burners): self.take_down, taken down before building.
 ]]
@@ -84,6 +85,29 @@ function BuildBlueprintTask:fail(player, message)
   Floorplan.release(player, self.slot);
 end
 
+-- Not built for want of a spot at its belts (Floorplan.replan), and why: told to the player and kept in
+-- storage.not_built. Unlike fail, which gives up on every blueprint of that name, only this one (user, 2026-12-19).
+function BuildBlueprintTask:refuse(player, why)
+  BlueprintPlan.clear(self.plan);
+  self.plan = nil;
+  self.failed = true;
+  local name = (self.full or self.blueprint).name;
+  local message = name .. (self.slot and (" " .. self.slot) or "") .. " is not built: " .. why;
+  log(message, "WARN");
+  player.print("AIMod: " .. message);
+  storage.not_built = storage.not_built or {};
+  local list = storage.not_built[player.index] or {};
+  list[#list + 1] = {name=name, slot=self.slot, why=why, tick=game.tick};
+  storage.not_built[player.index] = list;
+  if(self.optional) then
+    -- (a stage's `fill` ends here: what the pair was to feed is not built either)
+    storage.fill_full = storage.fill_full or {};
+    storage.fill_full[player.index] = storage.fill_full[player.index] or {};
+    storage.fill_full[player.index][name] = true;
+  end
+  Floorplan.release(player, self.slot);
+end
+
 -- Dropped by JamTimeout: the ghosts go. Not recorded as given up: a later
 -- entry of the order with this name is still built.
 function BuildBlueprintTask:abort(args)
@@ -94,19 +118,22 @@ function BuildBlueprintTask:abort(args)
     "WARN");
 end
 
--- The area a partial blueprint (a drill column) is built from outside of, see
--- PlaceBuildingTask; nil for the others.
-local function outside_of(blueprint, corner)
+-- The area a partial blueprint (a drill column) is built from outside of, see PlaceBuildingTask; nil for the others.
+-- As wide as all of it, as high as its drills: they close the cells, and the belts that gather the ore below them
+-- can be stood on. (With those in it, the middle of a pair was out of reach from both ends, seed 4, 2026-12-16.)
+function BuildBlueprintTask.outside_of(blueprint, corner)
   if(not blueprint.partial) then
     return nil;
   end
-  local outside;
+  local outside = {x0=math.huge, y0=math.huge, x1=-math.huge, y1=-math.huge};
   for i, building in ipairs(blueprint.buildings) do
-    local area = BlueprintString.footprint(prototypes.entity[building.type],
+    local prototype = prototypes.entity[building.type];
+    local area = BlueprintString.footprint(prototype,
       {x=corner.x + building.position.x, y=corner.y + building.position.y}, building.direction or defines.direction.north);
-    outside = outside or {x0=area.x0, y0=area.y0, x1=area.x1 + 1, y1=area.y1 + 1};
-    outside.x0, outside.y0 = math.min(outside.x0, area.x0), math.min(outside.y0, area.y0);
-    outside.x1, outside.y1 = math.max(outside.x1, area.x1 + 1), math.max(outside.y1, area.y1 + 1);
+    outside.x0, outside.x1 = math.min(outside.x0, area.x0), math.max(outside.x1, area.x1 + 1);
+    if(prototype.type == "mining-drill") then
+      outside.y0, outside.y1 = math.min(outside.y0, area.y0), math.max(outside.y1, area.y1 + 1);
+    end
   end
   return outside;
 end
@@ -152,12 +179,35 @@ function BuildBlueprintTask:placeMissing(args)
   self.repairs = (self.repairs or 0) + 1;
   log(self.blueprint.name .. " at " .. self.location.x .. ", " .. self.location.y .. " is missing " ..
     table.concat(names, ", ") .. ": placing again (" .. self.repairs .. " of " .. REPAIRS .. ")", "INFO");
-  local outside = outside_of(blueprint, blueprint.corner);
+  local outside = BuildBlueprintTask.outside_of(blueprint, blueprint.corner);
   local tasks = {};
   for i, building in ipairs(missing) do
     tasks[#tasks + 1] = build_task(blueprint, building, outside);
   end
   args.machine:pushStart(tasks);
+end
+
+-- A partial blueprint still missing nothing but drills after that does without them, if enough stand
+-- (partial.min_drills): whether it does. Moved for two drills of 13 out of reach, the pair of R44 went from
+-- beside its furnaces to a patch 233 tiles off (seed 950356627, 2026-12-18).
+function BuildBlueprintTask:leaveOut()
+  local blueprint = self.built;
+  if(not blueprint.partial) then return false; end
+  local missing, standing = {}, 0;
+  for i, building in ipairs(blueprint.buildings) do
+    local drill = prototypes.entity[building.type].type == "mining-drill";
+    if(blueprint:entity(i)) then
+      if(drill) then standing = standing + 1; end
+    elseif(not building.skipped) then
+      if(not drill) then return false; end
+      missing[#missing + 1] = building;
+    end
+  end
+  if(standing < math.max(blueprint.partial.min_drills or 1, 1)) then return false; end
+  for i, building in ipairs(missing) do building.skipped = true; end
+  log(blueprint.name .. " at " .. self.location.x .. ", " .. self.location.y .. " does without " .. #missing ..
+    " drills out of reach, " .. standing .. " stand", "WARN");
+  return true;
 end
 
 -- Called when a building is still missing after that.
@@ -922,6 +972,7 @@ function BuildBlueprintTask:roomAhead(player, position, count)
         self.in_line[math.floor(corner.x + building.position.x) .. "," .. math.floor(corner.y + building.position.y)] = port.index;
       end
     end
+    Floorplan.carry_tiles(self.blueprint, corner, self.in_line);
     local fits = self:canBuildAtPosition(player, at);
     self.in_line = nil;
     if(not fits) then
@@ -1077,13 +1128,20 @@ end
 --[[
   What of ours may be taken down for this drill column: the placed blueprints
   of burner drills on its ore, and those standing against them (`shared`: the
-  red science at a burner iron column).
+  red science at a burner iron column). Those out of ore too, until rebuild_depleted
+  gets to them, and what stood against one it has moved away: passed by, a pole of
+  such red science kept the drill pair of R44 off its spot, and the iron of the
+  green science with it (seed 4, 2026-12-18: oil not reached in 150 min).
   {entities={[unit_number] = placed blueprint}, drills={[placed] = its burner drills},
    against={[placed] = {those standing against it}}, host={[one standing against] = the burner one}}
 ]]
 function BuildBlueprintTask:burners(player)
   local resource = self.blueprint.resource;
-  local list = Rule.blueprints(player);
+  local manager, list = storage.resource_managers and storage.resource_managers[player.index], {};
+  for i, source in ipairs(manager and manager.sources or {}) do
+    -- (not Rule.blueprints: those work)
+    if(source.blueprint and source.blueprint:allPlaced()) then list[#list + 1] = source.blueprint; end
+  end
   local found = {entities={}, drills={}, against={}, host={}};
   local function add(placed)
     for i, building in ipairs(placed.buildings) do
@@ -1104,9 +1162,10 @@ function BuildBlueprintTask:burners(player)
   for i, placed in ipairs(list) do
     if(placed.shared == resource) then
       local corner = BuildBlueprintTask.corner_of(placed);
-      local hosts = {};
+      local hosts, left = {}, corner ~= nil;
       for j, building in ipairs(corner and placed.shared_buildings or {}) do
         local entity = player.surface.find_entity(building.type, {x=corner.x + building.position.x, y=corner.y + building.position.y});
+        if(entity) then left = false; end
         local host = entity and found.entities[entity.unit_number];
         if(host and found.drills[host] and not hosts[host]) then
           hosts[host] = true;
@@ -1115,7 +1174,8 @@ function BuildBlueprintTask:burners(player)
           found.host[placed] = host;
         end
       end
-      if(found.host[placed]) then add(placed); end
+      -- (left: nothing of the column it stood against is there any more)
+      if(found.host[placed] or left) then add(placed); end
     end
   end
   return found;
@@ -1242,24 +1302,33 @@ function BuildBlueprintTask:findPartialLocation(player)
 end
 
 -- Center of the blueprint's geometry tile (0, 0), or nil: the spot nearest the
--- search origin where it fits.
+-- search origin where it fits. Sets self.refused to the reason when it is not to be built at all.
 function BuildBlueprintTask:findLocation(player)
+  self.refused = nil;
   -- (a spot tried before was the tail's: the whole blueprint again)
   if(self.full) then self.blueprint, self.full = self.full, nil; end
   if(self.blueprint.tail) then
     local position = self:findAtTail(player);
     if(position) then return position; end
   end
+  -- seq [on]: see blueprints/orders.lua
   -- one fed by a blueprint of its own (fed_by) waits for one to stand with its end free
   if(self.blueprint.fed_by and #ConnectBelts.waiting_for(player, self.blueprint) == 0) then
     log(self.blueprint.name .. ": no " .. self.blueprint.fed_by .. " of ours waits for it", "WARN");
+    -- (its own was refused: so is this one, not every one of its name)
+    for i, entry in ipairs(storage.not_built and storage.not_built[player.index] or {}) do
+      if(entry.name == self.blueprint.fed_by) then
+        self.refused = "no " .. entry.name .. " feeds it (" .. (entry.slot or "one") .. " was not built)";
+      end
+    end
     return nil;
   end
   self.port_tiles = ConnectBelts.port_tiles(player);
   self.take_down = nil;
   -- the spot the plan of the base has for it, else the bot's own search
-  local position = Rules.on(player, "floorplan") and Floorplan.spot(player, self);
-  if(not position) then
+  local position;
+  if(Rules.on(player, "floorplan")) then position, self.refused = Floorplan.spot(player, self); end
+  if(not position and not self.refused) then
     self.in_plan = nil;
     position = self:searchLocation(player);
   end
@@ -1355,6 +1424,7 @@ function BuildBlueprintTask:searchLocation(player)
   if(self.blueprint.port_of) then
     return self:findAtPumpjack(player);
   end
+  -- seq [on]: its furnaces are those of a burner column, which has to stand
   if(self.blueprint.shared) then
     return self:findAtColumn(player);
   end
@@ -1472,7 +1542,7 @@ function BuildBlueprintTask:tick (args)
     -- the build tasks are done but achieved() said a building is missing
     if((self.repairs or 0) < REPAIRS) then
       self:placeMissing(args);
-    else
+    elseif(not self:leaveOut()) then
       self:retryElsewhere(player);
     end
     return;
@@ -1484,6 +1554,10 @@ function BuildBlueprintTask:tick (args)
       return;
     end
     self.location = self:findLocation(player);
+    if(self.refused) then
+      self:refuse(player, self.refused);
+      return;
+    end
     if(not self.location) then
       local reach = self.blueprint.power and WATER_FROM_START[#WATER_FROM_START] or SEARCH_RADII[#SEARCH_RADII];
       local where = self.blueprint.resource and (self.blueprint.resource .. " spot within " .. reach .. " tiles")
@@ -1557,7 +1631,7 @@ function BuildBlueprintTask:tick (args)
   blueprint.corner = corner; -- (BuildBlueprintTask.corner_of)
   blueprint.slot = self.slot; -- (its cell in the plan: ConnectBelts follows the planned belts)
   -- a partial one (a drill column) is built from beside it
-  local outside = outside_of(blueprint, corner);
+  local outside = BuildBlueprintTask.outside_of(blueprint, corner);
   local tasks = {};
   for i, building in pairs(blueprint.buildings) do
     local reused = self.reuse and self.reuse[i];
