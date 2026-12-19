@@ -11,9 +11,29 @@
 const Chip = (() => {
   // Floorplan.C
   const C = {
-    TOP: 4, LOOK: 6, CANDS: 60, ROUNDS: 3, WORST: 5, T0: 20, PULL: 0.05, GAP_FAULT: 1000, FAIL: 150, FAIL_W: 7.5,
+    TOP: 4, LOOK: 6, CANDS: 60, ROUNDS: 3, WORST: 5, T0: 20, PULL: 0.05, GAP_FAULT: 1000, FAIL: 150, FAIL_W: 7.5, NO_WAY: 1e6,
     ORE_GAP: 10, CHAIN_MIN: 1.0, COAL_W: 0.5, ROW: true, BUS: true, ROW_REACH: 64, BUS_TRIES: 12, SPIRAL: 110, COLUMN_TRIES: 20000, SPOT_TRIES: 8000, FILL_MAX: 4,
-    FAR_KEEP: 1, FAR_MARGIN: 3, FAR_UNTIL: 'electric-mining-drill', TIGHT: 2 / 3, GAIN_MIN: 3, ROW_BOILERS: 16,
+    FAR_KEEP: 1, FAR_MARGIN: 3, FAR_UNTIL: 'electric-mining-drill', TIGHT: 2 / 3, GAIN_MIN: 3, ROW_BOILERS: 24,
+    STACK: true, WALL: true, WALL_GAP: 1, WALL_GAPS: 4, WALL_MORE: 150,
+    // the ground held for the furnace wall, a free rectangle found first (util/floorplan.lua Plan:wall_rect)
+    HOLD: true, HOLD_LINES: 11, HOLD_MIN: 6, HOLD_LINE_W: 12, HOLD_ORE: 10, HOLD_WATER: 8,
+    // the furnace blocks stand in the held ground in one order, laid out before the first is placed (Plan:wallSlots; user,
+    // 2026-12-18, "St Cu Cu Fe Fe Fe" from tools/planner/slots.js): a block takes the free slot of its kind whose head is
+    // nearest the end of its drill pair. SLOT_GAP tiles between two blocks, SLOT_GAP_STEEL beside the steel smelter (its
+    // coal goes round the head row: one tile failed the plan's check). SLOTS false: every spot of the row, as before.
+    SLOTS: true, SLOT_ORDER: ['steel', 'copper', 'copper', 'iron', 'iron', 'iron'], SLOT_GAP: 2, SLOT_GAP_STEEL: 4,
+    // the plate head of a consumer in the line of its furnace column's output (within LINE_TOL tiles across) is worth
+    // LINE_BONUS tiles of belt a unit of flow; 0: off
+    LINE_BONUS: 40, LINE_TOL: 2,
+    // a furnace block whose plate output makes a pair with another plate's column (see pairHit) is worth PAIR_BONUS tiles
+    PAIR_BONUS: 0, PAIR_GAP: 6, PAIR_TOL: 1, PAIR_PICK: 1,
+    // the labs of a stage stand in columns of LAB_COLUMN rows (3 labs each)
+    LAB: 1, LAB_COLUMN: 7,
+    // a spot with a head straight on its sender's end is offered and worth DIRECT_BONUS tiles of belt a head so joined
+    DIRECT_BONUS: 10,
+    // the first of blocks a stage builds one on the end of the other is worth CHAIN_BONUS tiles of belt for each of those
+    // that fits straight on the one before at a spot (chainLinks)
+    CHAIN_BONUS: 100,
   };
   // util/ratios.lua: electric drill on ore, stone furnace on plates, yellow belt, items a second
   const RATE = { ed: 0.5, furnace: 0.3125, belt: 15 };
@@ -27,6 +47,53 @@ const Chip = (() => {
   const has = (list, x) => !!list && list.includes(x);
   // a furnace block on ore: those stand level, their heads on the line the coal comes along
   const smelts = c => c.kind === 'net' && c.shape.furnaces > 0 && c.shape.takes.some(isOre);
+  // (`after` of a cell: the item of its head in line, or ALL of them: a section of a stack, see stackStep)
+  const ALL = '*';
+  // (a cell's `before` while the plan is made: the items of its ends a taker's heads stand straight on, "a|b")
+  const inLineWith = (after, item) => !!after && (after === ALL || after === item || ('|' + after + '|').includes('|' + item + '|'));
+  // Copies of one blueprint built one after another in a stage stand as one block: each on the end of the one
+  // before, all its heads straight at that one's ends. The step from a copy to the next, or null when the ends
+  // do not meet the heads. (Coal goes by its bus: nothing that takes it is stacked.)
+  // The cells a stage's `reserve` keeps, in order: {name, serves (the stage it is kept for, or undefined)}. An entry is a bare
+  // name (kept for nobody, never built) or {name, serves: {[stage key]: rows}}: that many cells for each stage, in the order of
+  // `stages` (a stage not in the order yet: by its number, after those that are).
+  function reserveCells(st, stages) {
+    const index = new Map(stages.map((s, i) => [s.key, i]));
+    const num = k => Number((/\d+/.exec(k) || [0])[0]);
+    const before = (a, b) => {
+      const ia = index.has(a) ? index.get(a) : Infinity, ib = index.has(b) ? index.get(b) : Infinity;
+      return ia !== ib ? (ia < ib ? -1 : 1) : num(a) !== num(b) ? num(a) - num(b) : a < b ? -1 : a > b ? 1 : 0;
+    };
+    const out = [];
+    for (const r of st.reserve || []) {
+      if (typeof r === 'string') { out.push({ name: r }); continue; }
+      for (const key of Object.keys(r.serves || {}).sort(before)) for (let n = 0; n < r.serves[key]; n++) out.push({ name: r.name, serves: key });
+    }
+    return out;
+  }
+  function stackStep(sh) {
+    let step = null;
+    for (const item of sh.takes) {
+      const i = sh.ports.in[item], o = sh.ports.out[item];
+      if (!i || !o || i.d !== o.d || item === 'coal') return null;
+      const x = o.x + DXY[o.d][0] - i.x, y = o.y + DXY[o.d][1] - i.y;
+      if (step && (step[0] !== x || step[1] !== y)) return null;
+      step = [x, y];
+    }
+    return step && (Math.abs(step[0]) >= sh.w || Math.abs(step[1]) >= sh.h) ? step : null;
+  }
+  // The shape of `n` copies of `sh`, `step` apart: the heads of the first, the ends of the last. Its corner is the
+  // first copy's, so with the lines running north or west the others lie at negative tiles.
+  function stackShape(sh, step, n) {
+    const out = { ...sh, parts: [], ports: { in: sh.ports.in, out: {} }, wants: {}, w: sh.w + Math.abs(step[0]) * (n - 1), h: sh.h + Math.abs(step[1]) * (n - 1) };
+    for (let k = 0; k < n; k++) for (const p of sh.parts) {
+      out.parts.push({ ...p, index: out.parts.length, x0: p.x0 + step[0] * k, x1: p.x1 + step[0] * k, y0: p.y0 + step[1] * k, y1: p.y1 + step[1] * k });
+    }
+    for (const [item, p] of Object.entries(sh.ports.out)) out.ports.out[item] = { ...p, x: p.x + step[0] * (n - 1), y: p.y + step[1] * (n - 1) };
+    for (const [item, v] of Object.entries(sh.wants)) out.wants[item] = v * n;
+    for (const k of ['furnaces', 'on_belt', 'electric', 'burners']) out[k] = sh[k] * n;
+    return out;
+  }
   const tight = (electric, free) => electric > 0 && free < Math.ceil(C.TIGHT * electric);
   const worth = (placed, free, burners) => placed - free >= C.GAIN_MIN && (placed - free) * 2 > burners;
 
@@ -44,6 +111,7 @@ const Chip = (() => {
       for (const [x, y] of water) if (this.inside(x, y)) this.water[this.key(x, y)] = 1;
       for (const [x, y] of blocked) if (this.inside(x, y)) this.blocked[this.key(x, y)] = 1;
       for (const [name, tiles] of Object.entries(ore)) for (const [x, y] of tiles) if (this.inside(x, y)) this.ore[this.key(x, y)] = name;
+      this.hold = new Uint8Array(n);   // (ground held for the furnace wall: not cleared with the buildings)
       this.clear();
     }
     clear() {
@@ -73,6 +141,7 @@ const Chip = (() => {
       if (!this.inside(x, y)) return true;
       const k = this.key(x, y);
       if (this.water[k] || this.blocked[k]) return true;
+      if (this.hold[k] && !n.wall) return true;
       const bld = this.bld[k];
       if (bld) for (const o of bld) if (overlaps(o, n)) return true;
       const prt = this.prt[k];
@@ -281,7 +350,7 @@ const Chip = (() => {
     return !!p && !!q && p.x === q.x && p.y === q.y && p.d === q.d;
   };
   const kindOf = bp => bp.shared ? null : bp.power ? 'power' : bp.resource && bp.partial ? 'column' : bp.resource ? 'burner'
-    : bp.takes.length || bp.sends.length ? 'net' : null;   // (labs: where the bot would put them, when they are built)
+    : bp.lab && C.LAB ? 'lab' : bp.takes.length || bp.sends.length ? 'net' : null;   // (labs: where the bot would put them, when they are built)
   const byDistance = (list, ox, oy, ax, ay) => list.map(t => [t[0] - ax, t[1] - ay, (t[0] - ox) ** 2 + (t[1] - oy) ** 2]);
   const nearestFirst = (a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0];
   const anchorsOf = sh => sh.parts.filter(p => p.mines).map(p => [p.mines.x0, p.mines.y0]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
@@ -327,12 +396,19 @@ const Chip = (() => {
       // underground belts from the first stage that waits for logistics
       this.ugFrom = Infinity;
       o.stages.forEach((st, i) => { for (const tech of (st.needs && st.needs.researched) || []) if (tech === 'logistics') this.ugFrom = Math.min(this.ugFrom, i); });
-      const add = (st, i, id, name, pair) => {
+      const add = (st, i, id, name, pair, kept) => {
         const bp = o.library(name);
-        if (!bp) return;
+        if (!bp) return [null, 0];
         let till = Infinity;
         for (let j = i + 1; j < o.stages.length; j++) for (const removed of o.stages[j].remove || []) if (removed === name && till === Infinity) till = j;
-        const c = { id, name, bp, shape: this.shapeOf(bp), key: st.key, from: i, till, pair, kind: kindOf(bp), n: this.cells.length + 1, at: null };
+        // (the next copy of a stack: no cell of its own until the plan is made, Plan.unstack)
+        const prev = this.cells[this.cells.length - 1];
+        // (ground kept and ground built on do not make one stack)
+        if (C.STACK && !o.sections && !pair && prev && prev.key === st.key && prev.name === name && prev.kind === 'net' && !!prev.kept === !!kept && stackStep(prev.shape)) {
+          (prev.ids || (prev.ids = [prev.id])).push(id);
+          return [prev, prev.ids.length];
+        }
+        const c = { id, name, bp, shape: this.shapeOf(bp), key: st.key, from: i, till, pair, kind: kindOf(bp), n: this.cells.length + 1, at: null, kept: !!kept };
         if (bp.shared) {
           const layouts = o.variants ? o.variants(name) : [];
           c.kind = 'attached';
@@ -341,14 +417,74 @@ const Chip = (() => {
         if (bp.tail) { c.tailName = bp.tail; this.tailName = bp.tail; }
         this.cells.push(c);
         this.cell[id] = c;
+        return [c, 1];
+      };
+      // Ground kept for what is built later (a stage's `reserve`): spare[stage key][name] -> the cells kept for that stage,
+      // in order. The stage that builds that name takes them, as many as `serves` says: the cell stays where it is planned,
+      // held from the stage that kept it, and is now that stage's own slot. A cell kept for no stage is nobody's.
+      const spare = {};
+      const claim = (id, stageKey, name) => {
+        const list = (spare[stageKey] || {})[name];
+        if (!list || !list.length) return false;
+        const e = list.shift(), c = e.cell;
+        // (copies kept one after another are a stack: taken copy by copy, Plan.unstack)
+        if (c.ids) { (c.claimed || (c.claimed = {}))[e.copy] = id; return true; }
+        delete this.cell[c.id];
+        c.id = id; c.reserve = false;
+        this.cell[id] = c;
+        return true;
       };
       o.stages.forEach((st, i) => {
-        (st.build || []).forEach((name, k) => add(st, i, `${st.key}#${k + 1}`, name));
+        (st.build || []).forEach((name, k) => { if (!claim(`${st.key}#${k + 1}`, st.key, name)) add(st, i, `${st.key}#${k + 1}`, name); });
+        reserveCells(st, o.stages).forEach((kept, k) => {
+          const [c, copy] = add(st, i, `${st.key}#r${k + 1}`, kept.name, undefined, true);
+          if (c) {
+            c.reserve = true; c.serves = kept.serves;
+            if (kept.serves) (((spare[kept.serves] = spare[kept.serves] || {})[kept.name]) = spare[kept.serves][kept.name] || []).push({ cell: c, copy });
+          }
+        });
         if (st.fill && st.fill.length) {
           this.fills[st.key] = st.fill_max || C.FILL_MAX;
           for (let p = 1; p <= this.fills[st.key]; p++) st.fill.forEach((name, k) => add(st, i, `${st.key}#f${p}.${k + 1}`, name, p));
         }
       });
+      for (const c of this.cells) if (c.ids) {
+        c.single = c.shape; c.step = stackStep(c.shape); c.shape = stackShape(c.shape, c.step, c.ids.length);
+      }
+    }
+
+    // The stacks as single cells again: the copies on their spots (or on none), joined end to head.
+    unstack(only) {
+      const cells = [];
+      for (const c of this.cells) {
+        if (!c.ids || (only && c !== only)) { cells.push(c); continue; }
+        const { ids, single, step, claimed, parts: was, ...rest } = c;
+        if (c.at) this.take(c);
+        const parts = ids.map((id, k) => ({ ...rest, id: (claimed || {})[k + 1] || id, shape: single, own: null, res: null,
+          reserve: !!c.reserve && !(claimed || {})[k + 1],
+          at: c.at ? { x: c.at.x + step[0] * k, y: c.at.y + step[1] * k, after: k ? ALL : c.at.after } : null }));
+        c.parts = parts;
+        for (const p of parts) if (p.at) this.put(p);
+        for (const n of this.nets) {
+          if (n.t === c) n.t = parts[0];
+          if (n.o === c) n.o = parts[parts.length - 1];
+          n.id = `${n.o.id}>${n.t.id}|${n.item}`;
+        }
+        for (let k = 1; c.at && k < parts.length; k++) {
+          const joined = [];
+          for (const item of single.takes) {
+            if (joined.some(i => samePort(single, 'out', i, item) && samePort(single, 'in', i, item))) continue;
+            joined.push(item);
+            const n = this.net(parts[k - 1], parts[k], item, Math.max(0.5, Math.min(RATE.belt, single.wants[item] || 0)));
+            n.path = route(this.map, n, ends(n), Infinity);
+            put(this.map, n);
+            this.nets.push(n);
+          }
+        }
+        cells.push(...parts);
+      }
+      this.cells = cells;
+      cells.forEach((c, i) => { c.n = i + 1; this.cell[c.id] = c; });
     }
 
     random() {
@@ -426,7 +562,9 @@ const Chip = (() => {
 
     // Cell c at corner X, Y (`inLine`: the item of a head straight at a sender's end). `report` (the page's, the
     // mod has no such thing): {bad: [[x, y]], why: Set} filled with every fault; nothing is left unchecked then.
-    check(c, X, Y, inLine, report) {
+    check(c, X, Y, inLine, report, before) {
+      // (a bay stands on the ground its host keeps)
+      if (c.bp.bay_of) return { ok: true, skip: new Set(), placed: 0, built: 0, blocked: false };
       const map = this.map, sh = c.shape, bp = c.bp, partial = bp.partial;
       const skip = new Set();
       // (placed: drills the plan counts, the whole mining area on their ore; built: drills the bot puts up there,
@@ -434,8 +572,10 @@ const Chip = (() => {
       let placed = 0, built = 0, blocked = false, ok = true;
       const far = c.from <= this.farUpto ? this.farSet() : null;
       const fault = (x, y, why) => { if (report) { report.bad.push([x, y]); report.why.add(why); } };
+      const held = !smelts(c);
       const taken = k => {
         if (map.blocked[k]) return 'blocked';
+        if (held && map.hold[k]) return 'wall';
         const bld = map.bld[k];
         if (bld) for (const o of bld) if (o !== c && overlaps(o, c)) return 'building';
         const use = map.use[k];
@@ -444,7 +584,8 @@ const Chip = (() => {
       };
       const portAt = k => {
         const prt = map.prt[k];
-        if (prt) for (const p of prt) if (p.cell !== c && overlaps(p.cell, c) && !(inLine && p.out && p.item === inLine)) return true;
+        if (prt) for (const p of prt) if (p.cell !== c && overlaps(p.cell, c) && !(p.out && inLineWith(inLine, p.item))
+          && !(!p.out && inLineWith(before, p.item))) return true;
         return false;
       };
       for (const p of sh.parts) {
@@ -493,7 +634,8 @@ const Chip = (() => {
       }
       for (const [kind, ahead] of [['out', 1], ['in', -1]]) {
         for (const [item, p] of Object.entries(sh.ports[kind])) {
-          if (kind === 'in' && item === inLine) continue;
+          if (kind === 'in' && inLineWith(inLine, item)) continue;
+          if (kind === 'out' && inLineWith(before, item)) continue;
           const x = X + p.x + DXY[p.d][0] * ahead, y = Y + p.y + DXY[p.d][1] * ahead;
           const end = kind === 'out' ? 'end-blocked' : 'head-blocked';
           if (!map.inside(x, y) || map.water[map.key(x, y)] || taken(map.key(x, y))) { ok = false; fault(x, y, end); }
@@ -508,7 +650,9 @@ const Chip = (() => {
 
     put(c) {
       const map = this.map, sh = c.shape;
-      c.res = this.check(c, c.at.x, c.at.y, c.at.after);
+      // (a bay stands on the ground its host keeps: nothing of its own to hold, and it goes where the host goes)
+      if (c.bp.bay_of) { c.res = { ok: true, skip: new Set(), placed: 0, built: 0 }; c.own = []; c.bldKeys = []; c.prtKeys = []; return; }
+      c.res = this.check(c, c.at.x, c.at.y, c.at.after, undefined, c.at.before);
       c.own = []; c.bldKeys = []; c.prtKeys = [];
       for (const p of sh.parts) {
         if (c.res.skip.has(p.index)) continue;
@@ -526,12 +670,23 @@ const Chip = (() => {
           map.add(map.prt, x, y, { cell: c, item, out: kind === 'out' });
           c.own.push([x, y]);
           // (behind a head in line is its sender's end: the sender's ground)
-          if (!(kind === 'in' && item === c.at.after)) c.prtKeys.push([x, y]);
+          // (ahead of an end in line is its taker's head: the taker's ground)
+          if (!(kind === 'in' && inLineWith(c.at.after, item)) && !(kind === 'out' && inLineWith(c.at.before, item))) c.prtKeys.push([x, y]);
         }
       }
+      const bay = this.bayOf(c);
+      if (bay) { bay.at = { x: c.at.x, y: c.at.y }; bay.host = c; }
+    }
+    // The cell of the bay beside host c (the n-th such host's is the n-th bay), or null.
+    bayOf(c) {
+      if (!c.bp.reserved) return null;
+      const rank = this.cells.filter(o => o.name === c.name).indexOf(c);
+      return this.cells.filter(o => o.bp.bay_of === c.name)[rank] || null;
     }
     take(c) {
       const map = this.map;
+      const bay = this.bayOf(c);
+      if (bay) { bay.at = null; bay.host = null; }
       for (const [x, y] of c.own || []) {
         map.remove(map.bld, x, y, e => e === c);
         map.remove(map.prt, x, y, e => e.cell === c);
@@ -541,7 +696,7 @@ const Chip = (() => {
 
     // -------------------------------------------------------------- nets
     net(o, t, item, w) {
-      const n = { id: `${o.id}>${t.id}|${item}`, o, t, item, w, gap: isOre(item) && !!o.bp.partial, from: Math.max(o.from, t.from), till: Math.min(o.till, t.till), path: null };
+      const n = { id: `${o.id}>${t.id}|${item}`, o, t, item, w, gap: isOre(item) && !!o.bp.partial, from: Math.max(o.from, t.from), till: Math.min(o.till, t.till), path: null, wall: smelts(o) || smelts(t) };
       n.ug = n.from >= this.ugFrom;
       return n;
     }
@@ -594,10 +749,13 @@ const Chip = (() => {
       return out(o, item, 0);
     }
 
-    pickSender(s, item) {
+    // (want: the across position of the column a plate line should come from, to make a pair with the other plate's)
+    pickSender(s, item, want) {
       let best = null;
       for (const o of this.cells) {
         if (!(o !== s && o.at && overlaps(o, s) && o.shape.ports.out[item] && (!s.bp.fed_by || o.name === s.bp.fed_by))) continue;
+        // (the ends a blueprint keeps feed only copies of it)
+        if (o.name !== s.name && has(o.bp.keeps, item)) continue;
         let free = true;
         for (const n of this.nets) if (n.o === o && (n.item === item || samePort(o.shape, 'out', n.item, item))) free = false;
         if (free && has(o.shape.takes, item)) {
@@ -608,7 +766,10 @@ const Chip = (() => {
         const f = this.sends(o, item);
         if (isOre(item) && f < C.CHAIN_MIN) continue;
         const late = o.from > s.from ? 1 : 0;
-        if (!best || late < best.late || (late === best.late && (f > best.f || (f === best.f && o.from < best.o.from)))) best = { o, f, late };
+        let off = 0;
+        if (want !== undefined && want !== null) { const r = this.rootAcross(o, item); off = r !== null && Math.abs(r - want) <= C.PAIR_TOL ? 0 : 1; }
+        if (!best || late < best.late || (late === best.late && (off < best.off || (off === best.off && (f > best.f || (f === best.f && o.from < best.o.from))))))
+          best = { o, f, late, off };
       }
       return best;
     }
@@ -626,6 +787,16 @@ const Chip = (() => {
       const before = this.cells.filter(o => o !== s && o.at && o.from <= s.from && s.from < o.till);
       const last = test => { for (let i = before.length - 1; i >= 0; i--) if (test(before[i])) return centre(before[i]); return null; };
       if (bp.resource && !bp.power) return last(o => o.bp.resource === bp.resource) || [this.landing[0], this.landing[1]];
+      // (labs: among the buildings that hold some of the latest stage that has any, where the packs are; the next row of a
+      // stage's own labs is put by placeLab, beside the one before)
+      if (s.kind === 'lab') {
+        const holders = before.filter(o => o.kind !== 'lab' && o.shape.parts.some(p => p.name === 'lab'));
+        const latest = holders.reduce((v, o) => Math.max(v, o.from), -1);
+        const mine = holders.filter(o => o.from === latest).map(centre);
+        if (mine.length) return [mine.reduce((a, c) => a + c[0], 0) / mine.length, mine.reduce((a, c) => a + c[1], 0) / mine.length];
+        const near = last(o => o.kind === 'lab');
+        if (near) return near;
+      }
       // (a power row takes its coal by a line: it stands where its water is, not by its sender)
       if (s.shape.takes.length > 0 && !bp.power) {
         for (let i = before.length - 1; i >= 0; i--) {
@@ -640,11 +811,30 @@ const Chip = (() => {
           }
         }
       }
-      return last(o => o.bp.power) || last(() => true) || [this.landing[0], this.landing[1]];
+      return last(o => o.bp.power && o.bp.generates !== false) || last(() => true) || [this.landing[0], this.landing[1]];
     }
 
     // Where the bot's search would put cell s.
+    // The rows of labs of one stage, as a field: a column of LAB_COLUMN rows one after another along the lines, then the
+    // next column across, beside the first row of the one before.
+    placeLab(s) {
+      const sh = s.shape, v = LINE[this.turns];
+      const mine = this.cells.filter(o => o !== s && o.kind === 'lab' && o.at && o.key === s.key && overlaps(o, s));
+      if (!mine.length) return false;
+      const along = o => o.at.x * v[0] + o.at.y * v[1], prev = mine[mine.length - 1];
+      const stepV = [v[0] * (sh.w + 1), v[1] * (sh.h + 1)], stepU = [Math.abs(v[1]) * (sh.w + 1), Math.abs(v[0]) * (sh.h + 1)];
+      const col = mine.filter(o => this.across(o.at.x, o.at.y) === this.across(prev.at.x, prev.at.y));
+      const first = col.reduce((a, o) => along(o) < along(a) ? o : a), end = col.reduce((a, o) => along(o) > along(a) ? o : a);
+      const spots = [];
+      if (col.length < C.LAB_COLUMN) spots.push([end.at.x + stepV[0], end.at.y + stepV[1]]);
+      spots.push([first.at.x + stepU[0], first.at.y + stepU[1]], [first.at.x - stepU[0], first.at.y - stepU[1]]);
+      if (col.length >= C.LAB_COLUMN) spots.push([end.at.x + stepV[0], end.at.y + stepV[1]]);
+      for (const [x, y] of spots) if (this.check(s, x, y).ok) { s.at = { x, y }; return true; }
+      return false;
+    }
+
     autoplace(s) {
+      if (s.kind === 'lab' && this.placeLab(s)) return true;
       if (s.bp.carried && this.tailName && this.placeLine(s)) return true;
       const bp = s.bp, sh = s.shape, o = this.origin(s);
       const ox = round(o[0]), oy = round(o[1]);
@@ -741,15 +931,58 @@ const Chip = (() => {
       return [hit, burners];
     }
 
+    // The across position of the furnace column a plate line comes from (through the assemblers that pass it on), or
+    // that of the line's own start.
+    lineRoot(n) { return this.rootAcross(n.o, n.item); }
+    rootAcross(o, item) {
+      let c = o;
+      for (let hops = 0; c && hops < 40; hops++) {
+        if (smelts(c)) { const e = c.shape.ports.out[item]; return e && c.at ? this.across(c.at.x + e.x, c.at.y + e.y) : null; }
+        const m = this.nets.find(q => q.t === c && q.item === item);
+        c = m && m.o;
+      }
+      return null;
+    }
+    // Belt weight of the plate heads of s (set at the spot being tried) that stand in the line of their furnace
+    // column: within LINE_TOL tiles across. Zero when the rule is off.
+    lineHit(s, ins) {
+      if (!C.LINE_BONUS) return 0;
+      let w = 0;
+      for (const n of ins) {
+        if (!/-plate$/.test(n.item)) continue;
+        const hd = s.shape.ports.in[n.item], root = this.lineRoot(n);
+        if (!hd || root === null) continue;
+        if (Math.abs(this.across(s.at.x + hd.x, s.at.y + hd.y) - root) <= C.LINE_TOL) w += n.w;
+      }
+      return w;
+    }
+
+    // An iron column and a copper column stand as a pair when the copper plate's output is PAIR_GAP (+- PAIR_TOL)
+    // tiles across on from the iron plate's: the heads of a consumer of both are that far apart. 1 when the furnace
+    // block s (set at the spot being tried) makes such a pair with one that stands, else 0.
+    pairHit(s) {
+      if (!C.PAIR_BONUS || !smelts(s)) return 0;
+      const mine = ['iron-plate', 'copper-plate'].find(i => s.shape.ports.out[i]);
+      if (!mine) return 0;
+      const other = mine === 'iron-plate' ? 'copper-plate' : 'iron-plate';
+      const port = (c, item) => { const e = c.shape.ports.out[item]; return this.across(c.at.x + e.x, c.at.y + e.y); };
+      for (const m of this.cells) {
+        if (m === s || !m.at || !smelts(m) || !overlaps(m, s) || !m.shape.ports.out[other]) continue;
+        const iron = mine === 'iron-plate' ? port(s, mine) : port(m, other), copper = mine === 'iron-plate' ? port(m, other) : port(s, mine);
+        if (Math.abs(copper - iron - C.PAIR_GAP) <= C.PAIR_TOL) return 1;
+      }
+      return 0;
+    }
+
     // Legal spots for cell s, best first.
     candidates(s, ins, mayReplace, replacing) {
       const bp = s.bp, sh = s.shape, out = [], seen = new Set(), was = s.at;
-      const takeSpot = (x, y, inLine) => {
+      const takeSpot = (x, y, inLine, before) => {
         const k = x + ',' + y;
         if (seen.has(k)) return;
         seen.add(k);
         s.at = { x, y };
-        const r = this.check(s, x, y, inLine);
+        const r = this.check(s, x, y, inLine, undefined, before);
         if (!r.ok) return;
         // (a drill column: none of its drills left out for something standing there)
         if (bp.partial && r.blocked) return;
@@ -761,8 +994,11 @@ const Chip = (() => {
         const [cx, cy] = centre(s);
         let est = 0;
         for (const n of ins) est += this.estimate(n);
-        const score = est + C.PULL * Math.sqrt((cx - this.landing[0]) ** 2 + (cy - this.landing[1]) ** 2) + (bp.partial ? -3 * r.placed : 0) + 1.5 * burners;
-        out.push({ x, y, after: inLine, est, score, placed: r.placed, over, n: out.length + 1 });
+        let direct = 0;
+        for (const n of ins) { const e = !n.gap && ends(n); if (e && e.direct) direct++; }
+        const score = est + C.PULL * Math.sqrt((cx - this.landing[0]) ** 2 + (cy - this.landing[1]) ** 2) + (bp.partial ? -3 * r.placed : 0) + 1.5 * burners
+          - C.LINE_BONUS * this.lineHit(s, ins) - C.PAIR_BONUS * this.pairHit(s) - C.DIRECT_BONUS * direct;
+        out.push({ x, y, after: inLine, before, est, score, placed: r.placed, over, n: out.length + 1 });
       };
       if (bp.resource && !bp.power) {
         const o = this.origin(s);
@@ -779,12 +1015,50 @@ const Chip = (() => {
           if (out.length >= C.CANDS * 3 || tried > C.COLUMN_TRIES) break;
         }
       } else {
+        // the spot (X, Y) as a head in line: the item of its head straight on its sender's end, ALL when every head of a
+        // blueprint taking more than one is; and whether such a sender is built after it
+        const at = (X, Y) => {
+          let inLine = null, early = false, before = null;
+          const joined = [];
+          s.at = { x: X, y: Y };
+          for (const n of ins) {
+            const e = ends(n);
+            if (e && e.direct && n.t === s) { inLine = n.item; early = early || n.o.from > s.from; joined.push(n.item); }
+            if (e && e.direct && n.o === s) before = before ? before + '|' + n.item : n.item;
+          }
+          if (inLine && sh.takes.length > 1 && sh.takes.every(item => joined.some(o => o === item || samePort(sh, 'in', o, item)))) inLine = ALL;
+          return [inLine, early, before];
+        };
+        // the spots where a head stands straight on its sender's end
+        for (const n of ins) {
+          const o = n.o, e = n.t === s && !n.gap && !n.tap && !n.join && o.at && o.shape.ports.out[n.item], hd = sh.ports.in[n.item];
+          if (!(e && hd && e.d === hd.d)) continue;
+          const X = o.at.x + e.x + DXY[e.d][0] - hd.x, Y = o.at.y + e.y + DXY[e.d][1] - hd.y;
+          const [inLine, early, before] = at(X, Y);
+          if (!early) takeSpot(X, Y, inLine, before);
+        }
+        // the spots where its ends run straight into the heads of a taker that stands (ground kept for later)
+        for (const n of ins) {
+          const tk = n.t, e = n.o === s && !n.tap && !n.join && tk.at && sh.ports.out[n.item], hd = tk.shape.ports.in[n.item];
+          if (!(e && hd && e.d === hd.d)) continue;
+          const X = tk.at.x + hd.x - DXY[e.d][0] - e.x, Y = tk.at.y + hd.y - DXY[e.d][1] - e.y;
+          const [inLine, early, before] = at(X, Y);
+          if (!early) takeSpot(X, Y, inLine, before);
+        }
         // the head's goal tile about the ideal point: each in-net's start (ten tiles on after a drill column)
         let wx = 0, wy = 0, ws = 0;
         s.at = { x: 0, y: 0 };
+        const outs = ins.some(n => n.o === s);
         for (const n of ins) {
           const e = ends(n);
           if (!e) continue;
+          if (outs) {
+            // (with lines from its ends: the corner each line would have it at, its end or head one tile off the other)
+            const hd = sh.ports.in[n.item];
+            const [px, py] = n.o === s ? [e.g[0] - e.s[0], e.g[1] - e.s[1]] : [e.s[0] - (hd.x - DXY[hd.d][0]), e.s[1] - (hd.y - DXY[hd.d][1])];
+            wx += n.w * px; wy += n.w * py; ws += n.w;
+            continue;
+          }
           const gap = n.gap ? C.ORE_GAP : 1;
           wx += n.w * (e.s[0] + DXY[e.sd][0] * gap);
           wy += n.w * (e.s[1] + DXY[e.sd][1] * gap);
@@ -792,20 +1066,15 @@ const Chip = (() => {
         }
         const hd = ins.length ? sh.ports.in[ins[0].item] : null;
         let hx, hy;
-        if (hd) { hx = hd.x - DXY[hd.d][0]; hy = hd.y - DXY[hd.d][1]; } else { hx = Math.floor(sh.w / 2); hy = Math.floor(sh.h / 2); }
+        if (outs) { hx = 0; hy = 0; } else if (hd) { hx = hd.x - DXY[hd.d][0]; hy = hd.y - DXY[hd.d][1]; } else { hx = Math.floor(sh.w / 2); hy = Math.floor(sh.h / 2); }
         let cx, cy;
         if (ws > 0) { cx = round(wx / ws); cy = round(wy / ws); } else { const o = this.origin(s); cx = round(o[0]); cy = round(o[1]); }
         let tried = 0;
         for (const d of spiral()) {
           const X = cx + d[0] - hx, Y = cy + d[1] - hy;
-          let inLine = null, early = false;
-          s.at = { x: X, y: Y };
-          for (const n of ins) {
-            const e = ends(n);
-            if (e && e.direct) { inLine = n.item; early = early || n.o.from > s.from; }
-          }
+          const [inLine, early, before] = at(X, Y);
           // (no head right at the end of a sender built after it: that end would have no room then)
-          if (!early) takeSpot(X, Y, inLine);
+          if (!early) takeSpot(X, Y, inLine, before);
           tried++;
           if (out.length >= C.CANDS || tried > C.SPOT_TRIES) break;
         }
@@ -821,8 +1090,28 @@ const Chip = (() => {
         }
         const from = weight ? Math.round(sum / weight) : out.length ? out[0].x : this.landing[0];
         for (let d = 0; d <= C.ROW_REACH; d++) for (const x of d ? [from - d, from + d] : [from]) takeSpot(x, y, null);
-        const level = out.filter(c => c.y === y);
+        // (the wall stands in the ground held for it: every spot of its row)
+        const hold = this.hold;
+        if (hold) for (let x = hold[0]; x <= hold[2] - sh.w + 1; x++) takeSpot(x, y, null);
+        const inHold = c => !hold || (c.x >= hold[0] && c.x + sh.w - 1 <= hold[2]);
+        // (and of those the ones against a block that stands there: one wall of furnaces, as a speedrunner has it)
+        const level = out.filter(c => c.y === y && inHold(c)), every = level.slice();
+        if (C.WALL) {
+          const n = out.length, wall = new Set();
+          for (const m of this.cells) if (m !== s && m.at && m.at.y === y && smelts(m) && overlaps(m, s)) {
+            for (let g = C.WALL_GAP; g <= C.WALL_GAPS; g++) for (const x of [m.at.x + m.shape.w + g, m.at.x - sh.w - g]) { wall.add(x); takeSpot(x, y, null); }
+          }
+          level.push(...out.slice(n).filter(inHold));
+          const flush = level.filter(c => wall.has(c.x));
+          // (the ore may come up to WALL_MORE tiles further for it: a pair far off has a wall of its own)
+          const least = list => list.reduce((v, c) => Math.min(v, c.score), Infinity);
+          const load = ins.reduce((v, n) => v + n.w, 0);
+          if (flush.length && least(flush) <= least(level) + C.WALL_MORE * load) { level.length = 0; level.push(...flush); }
+        }
         if (level.length) { out.length = 0; out.push(...level); }
+        // (the slot of its kind, Plan:wallSlot; `C.SLOTX[id] = x` from outside, tools/planner/slots.js, an experiment, goes first)
+        const fx = C.SLOTX && C.SLOTX[s.id] !== undefined ? C.SLOTX[s.id] : C.SLOTS ? this.wallSlot(s, ins, y) : null;
+        if (fx !== undefined && fx !== null) { const f = every.filter(c => c.x === fx); if (f.length) { out.length = 0; out.push(...f); } else if (C.SLOTDBG) { s.at = { x: fx, y }; console.log('slot', s.id, fx, JSON.stringify(this.check(s, fx, y, null, undefined, null)).slice(0, 300)); s.at = was; } }
       }
       s.at = was;
       out.sort((a, b) => a.score - b.score || a.n - b.n);
@@ -841,11 +1130,12 @@ const Chip = (() => {
     }
 
     tryAt(s, c, nets) {
-      s.at = { x: c.x, y: c.y, after: c.after };
+      s.at = { x: c.x, y: c.y, after: c.after, before: c.before };
       if (c.over) this.replace(s, c.over);
       this.put(s);
       let sum = 0;
       for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity); put(this.map, n); sum += routed(n); }
+      this.lost = nets.filter(n => !n.path); // (the second value of the mod's Plan:try_at)
       for (const n of nets) { take(this.map, n); n.path = null; }
       this.take(s);
       if (c.over) this.unreplace(s);
@@ -853,10 +1143,69 @@ const Chip = (() => {
       return sum;
     }
     settle(s, c, nets) {
-      s.at = { x: c.x, y: c.y, after: c.after };
+      s.at = { x: c.x, y: c.y, after: c.after, before: c.before };
       if (c.over) this.replace(s, c.over);
       this.put(s);
       for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity); put(this.map, n); }
+    }
+    // How many cells of s's stage after it stand one straight on the end of the one before from spot c of s.
+    chainLinks(s, c) {
+      if (c.over) return 0;
+      s.at = { x: c.x, y: c.y, after: c.after, before: c.before };
+      this.put(s);
+      const placed = [s];
+      let cur = s, links = 0;
+      for (let depth = 0; depth < 8; depth++) {
+        const nt = this.nextTaker(cur);
+        if (!nt) break;
+        const t = nt[0];
+        if (t.kind !== 'net' || t.bp.partial) break;
+        let X = null, Y = null;
+        const joined = [];
+        for (const item of t.shape.takes) {
+          const e = cur.shape.ports.out[item], hd = t.shape.ports.in[item];
+          if (!(e && hd && e.d === hd.d)) continue;
+          const x = cur.at.x + e.x + DXY[e.d][0] - hd.x, y = cur.at.y + e.y + DXY[e.d][1] - hd.y;
+          if (X === null) { X = x; Y = y; }
+          if (x === X && y === Y) joined.push(item);
+        }
+        if (X === null) break;
+        let inLine = joined[joined.length - 1];
+        if (t.shape.takes.length > 1 && joined.length === t.shape.takes.length) inLine = ALL;
+        if (!this.check(t, X, Y, inLine).ok) break;
+        t.at = { x: X, y: Y, after: inLine };
+        this.put(t);
+        placed.push(t);
+        links++;
+        cur = t;
+      }
+      // (and the cells of the stage sending into one of those straight: ground kept for a block that feeds the chain)
+      const chain = placed.slice();
+      for (const u of this.cells) {
+        if (u.at || u.key !== s.key || u.kind !== 'net' || u.bp.partial) continue;
+        // (the spot with the most of its ends in line)
+        let X = null, Y = null, items = [];
+        const spots = new Map();
+        for (const t of chain) for (const item of u.shape.sends) {
+          const e = u.shape.ports.out[item], hd = has(t.shape.takes, item) && t.shape.ports.in[item];
+          if (!(e && hd && e.d === hd.d)) continue;
+          const x = t.at.x + hd.x - DXY[e.d][0] - e.x, y = t.at.y + hd.y - DXY[e.d][1] - e.y;
+          const k = x + ',' + y;
+          if (!spots.has(k)) spots.set(k, []);
+          const list = spots.get(k);
+          list.push(item);
+          if (list.length > items.length) { X = x; Y = y; items = list; }
+        }
+        if (X === null) continue;
+        const before = items.join('|');
+        if (!this.check(u, X, Y, null, undefined, before).ok) continue;
+        u.at = { x: X, y: Y, before };
+        this.put(u);
+        placed.push(u);
+        links++;
+      }
+      for (let k = placed.length - 1; k >= 0; k--) { this.take(placed[k]); placed[k].at = null; }
+      return links;
     }
     nextTaker(s) {
       for (let i = s.n; i < this.cells.length; i++) {
@@ -971,6 +1320,14 @@ const Chip = (() => {
 
     feedsPower(s) {
       return s.shape.sends.some(item => this.cells.some(t => t.kind === 'power' && overlaps(t, s) && t.shape.ports.in[item]));
+    }
+    // A placed cell of ground kept for later (a stage's `reserve`) with a head of `item` no line comes to yet, or null.
+    keptWaiting(s, item) {
+      for (const t of this.cells) {
+        if (!(t.kept && t !== s && t.at && overlaps(t, s) && t.shape.ports.in[item])) continue;
+        if (!this.nets.some(n => n.t === t && (n.item === item || samePort(t.shape, 'in', n.item, item)))) return t;
+      }
+      return null;
     }
     headWaiting(s, item) {
       for (let pass = 1; pass <= 2; pass++) {
@@ -1172,15 +1529,29 @@ const Chip = (() => {
         return true;
       }
       const ins = [];
-      for (const item of s.shape.takes) {
-        const p = item !== 'coal' && this.pickSender(s, item);   // (coal: chainCoal)
+      // (a consumer of both plates takes the copper first, and the iron from the column that makes a pair with it)
+      const order = C.PAIR_PICK && s.shape.takes.includes('copper-plate') && s.shape.takes.includes('iron-plate')
+        ? ['copper-plate', ...s.shape.takes.filter(i => i !== 'copper-plate')] : s.shape.takes;
+      let copperAt = null;
+      for (const item of order) {
+        const want = item === 'iron-plate' && copperAt !== null ? copperAt - C.PAIR_GAP : undefined;
+        const p = item !== 'coal' && this.pickSender(s, item, want);   // (coal: chainCoal)
+        if (p && item === 'copper-plate') copperAt = this.rootAcross(p.o, item);
         if (!p) continue;
         // (an item that rides the other lane of a line already planned to this head has that line)
         const twin = ins.some(n => n.o === p.o && samePort(p.o.shape, 'out', n.item, item) && samePort(s.shape, 'in', n.item, item));
         if (!twin) ins.push(this.net(p.o, s, item, Math.max(0.5, Math.min(RATE.belt, p.f))));
       }
       // (one fed by a blueprint of its own has no use without it: not placed)
+      // (the nets stay in the order of the blueprint's `takes`: it decides the order they are laid in)
+      if (order !== s.shape.takes) ins.sort((a, b) => s.shape.takes.indexOf(a.item) - s.shape.takes.indexOf(b.item));
       if (bp.fed_by && !ins.length) return false;
+      // (and the lines from its ends to the heads of ground kept for later that wait for what it sends)
+      for (const item of s.shape.sends) {
+        const t = item !== 'coal' && this.keptWaiting(s, item);
+        // (an item on the other lane of a line already planned to that head has that line)
+        if (t && !ins.some(n => n.o === s && n.t === t && samePort(s.shape, 'out', n.item, item) && samePort(t.shape, 'in', n.item, item))) ins.push(this.net(s, t, item, Math.max(0.5, Math.min(RATE.belt, t.shape.wants[item] || 1))));
+      }
       // (and the lines from its ends to heads that stand: a column's coal to a power row)
       for (const item of bp.partial ? s.shape.sends : []) {
         const t = this.headWaiting(s, item);
@@ -1193,6 +1564,13 @@ const Chip = (() => {
         if (!this.autoplace(s)) return false;
         cands = [{ x: s.at.x, y: s.at.y, score: 0, est: 0, placed: 0 }];
         s.at = null;
+      }
+      // (the first of blocks its stage builds one on the end of the other: a spot counts as many of them as fit there in line)
+      // (one fed by a block of its stage already placed is not the first: it goes on the end of that one)
+      const first = !ins.some(n => n.t === s && n.o.key === s.key && n.o.at);
+      if (C.CHAIN_BONUS > 0 && first && s.kind === 'net' && cands.length > 1 && this.nextTaker(s)) {
+        for (const c of cands) c.score -= C.CHAIN_BONUS * this.chainLinks(s, c);
+        cands.sort((a, b) => a.score - b.score || a.n - b.n);
       }
       let top = cands.slice(0, Math.max(C.TOP, C.LOOK));
       const taker = bp.partial ? this.nextTaker(s) : null;
@@ -1208,7 +1586,7 @@ const Chip = (() => {
           this.take(s);
           if (c.over) this.unreplace(s);
           s.at = null;
-          return { x: c.x, y: c.y, after: c.after, est: c.est, placed: c.placed, over: c.over, n: i + 1, score: c.score + (tc.length ? tc[0].score : C.FAIL * 10) };
+          return { x: c.x, y: c.y, after: c.after, before: c.before, est: c.est, placed: c.placed, over: c.over, n: i + 1, score: c.score + (tc.length ? tc[0].score : C.FAIL * 10) };
         });
         looked.sort((a, b) => a.score - b.score || a.n - b.n);
         top = looked;
@@ -1227,7 +1605,8 @@ const Chip = (() => {
       return true;
     }
 
-    total() { return this.nets.reduce((a, n) => a + routed(n), 0); }
+    // What whole plans are compared by, in a fixed order (user, 2026-12-18): first the nets with no way, then the belts.
+    total() { return this.nets.reduce((a, n) => a + routed(n) + (n.path ? 0 : C.NO_WAY), 0); }
 
     improve() {
       let bestCost = this.total(), bestAt = snapshot(this.cells), moves = 0;
@@ -1239,12 +1618,15 @@ const Chip = (() => {
           for (const c of [n.o, n.t]) cost.set(c, (cost.get(c) || 0) + d);
         }
         // (a column that had burners taken down stays; a power row where its water and its line put it)
-        const worst = [...cost.keys()].filter(c => cost.get(c) > 1 && c.at && !c.over && c.kind !== 'power')
+        // (a cell in line with a sender or a taker stays: moved, the blocks joined end to head would come apart)
+        const joined = new Set();
+        if (C.DIRECT_BONUS > 0) for (const n of this.nets) { const e = ends(n); if (e && e.direct) { joined.add(n.o); joined.add(n.t); } }
+        const worst = [...cost.keys()].filter(c => cost.get(c) > 1 && c.at && !c.over && c.kind !== 'power' && !joined.has(c))
           .sort((a, b) => cost.get(b) - cost.get(a) || a.n - b.n);
         for (const s of worst.slice(0, C.WORST)) {
           const mine = this.nets.filter(n => n.o === s || n.t === s);
           const now = mine.reduce((a, n) => a + routed(n), 0);
-          const here = { x: s.at.x, y: s.at.y, after: s.at.after };
+          const here = { x: s.at.x, y: s.at.y, after: s.at.after, before: s.at.before };
           for (const n of mine) take(this.map, n);
           this.take(s);
           s.at = null;
@@ -1265,6 +1647,30 @@ const Chip = (() => {
       return { moves, bestAt, bestCost };
     }
 
+    // Each cell's head in line (and its `before`) as the plan stands now.
+    inLineNow() {
+      for (const c of this.cells) {
+        if (!c.at || c.at.after === ALL) continue;
+        const joined = [];
+        let last = null, before = null;
+        for (const n of this.nets) {
+          const e = !n.join && !n.tap && ends(n);
+          if (e && e.direct && n.t === c) { joined.push(n.item); last = n.item; }
+          if (e && e.direct && n.o === c) before = before ? before + '|' + n.item : n.item;
+        }
+        let after = last;
+        if (last && c.shape.takes.length > 1 && c.shape.takes.every(item => joined.some(o => o === item || samePort(c.shape, 'in', o, item)))) after = ALL;
+        if ((after || null) !== (c.at.after || null) || (before || null) !== (c.at.before || null)) {
+          // (its own belts lie by now, on the tiles behind its heads and ahead of its ends: lifted, or they fail its check)
+          const mine = this.nets.filter(n => n.o === c || n.t === c);
+          for (const n of mine) take(this.map, n);
+          this.take(c);
+          c.at.after = after; c.at.before = before;
+          this.put(c);
+          for (const n of mine) put(this.map, n);
+        }
+      }
+    }
     routeAll() { return routeAll(this.map, this.nets, ends); }
     relay() {
       this.map.clear();
@@ -1317,14 +1723,140 @@ const Chip = (() => {
       this.map.clear();
       return y;
     }
+    // The ground held for the furnace wall (util/floorplan.lua Plan:wall_rect), found before anything is placed: the free
+    // rectangle of `lines` furnace lines side by side and the tallest furnace block deep, no ore within C.HOLD_ORE tiles,
+    // no water within C.HOLD_WATER, no rock, a ring of 2 tiles round it on the map, the one nearest the iron and copper
+    // the wall smelts. [x0, y0, x1, y1] or null.
+    wallRect(lines) {
+      const map = this.map;
+      let depth = 0;
+      for (const c of this.cells) if (smelts(c)) depth = Math.max(depth, c.shape.h);
+      const w = lines * C.HOLD_LINE_W, W = map.w, H = map.h;
+      if (!depth || w + 4 > W || depth + 4 > H) return null;
+      const sums = test => {
+        const ps = new Int32Array((W + 1) * (H + 1));
+        for (let r = 1; r <= H; r++) {
+          let row = 0;
+          for (let c = 1; c <= W; c++) {
+            if (test((r - 1) * W + (c - 1))) row++;
+            ps[r * (W + 1) + c] = ps[(r - 1) * (W + 1) + c] + row;
+          }
+        }
+        return ps;
+      };
+      const ore = sums(k => map.ore[k] !== null), water = sums(k => map.water[k] === 1), rock = sums(k => map.blocked[k] === 1);
+      const count = (ps, x0, y0, x1, y1) => {
+        x0 = Math.max(x0, map.x0) - map.x0; y0 = Math.max(y0, map.y0) - map.y0; x1 = Math.min(x1, map.x1) - map.x0; y1 = Math.min(y1, map.y1) - map.y0;
+        if (x0 > x1 || y0 > y1) return 0;
+        return ps[(y1 + 1) * (W + 1) + x1 + 1] - ps[y0 * (W + 1) + x1 + 1] - ps[(y1 + 1) * (W + 1) + x0] + ps[y0 * (W + 1) + x0];
+      };
+      let tx = 0, ty = 0, n = 0;
+      for (const name of ['iron-ore', 'copper-ore']) {
+        let best = null, bd = Infinity;
+        for (const p of this.ores()[1]) {
+          const d = Math.hypot(p.cx - this.landing[0], p.cy - this.landing[1]);
+          if (p.ore === name && d < bd) { best = p; bd = d; }
+        }
+        if (best) { tx += best.cx; ty += best.cy; n++; }
+      }
+      if (!n) { tx = this.landing[0]; ty = this.landing[1]; } else { tx /= n; ty /= n; }
+      // (the lines run on from the ore towards the landing and the base: the wall stands between, on the base's side of the
+      // ore, and as near the middle of the two as the ground allows)
+      const mx = (tx + this.landing[0]) / 2, my = (ty + this.landing[1]) / 2, mo = C.HOLD_ORE, mw = C.HOLD_WATER;
+      for (let pass = 1; pass <= 2; pass++) {
+        let best = null, bestD = Infinity;
+        for (let y = map.y0 + 2; y <= map.y1 - depth - 1; y += 2) {
+          for (let x = map.x0 + 2; x <= map.x1 - w - 1; x += 2) {
+            const x1 = x + w - 1, y1 = y + depth - 1;
+            const d = Math.hypot(x + w / 2 - mx, y + depth / 2 - my);
+            // (pass 1: not on the far side of the ore from the landing)
+            const side = pass === 2 || !n || (y + depth / 2 - ty) * (this.landing[1] - ty) >= 0;
+            if (side && d < bestD && count(rock, x - 1, y - 1, x1 + 1, y1 + 1) === 0 && count(ore, x - mo, y - mo, x1 + mo, y1 + mo) === 0 &&
+                count(water, x - mw, y - mw, x1 + mw, y1 + mw) === 0) { best = [x, y, x1, y1]; bestD = d; }
+          }
+        }
+        if (best) return best;
+      }
+      return null;
+    }
+    setHold(box) {
+      this.hold = box;
+      this.map.hold.fill(0);
+      if (box) for (let x = box[0]; x <= box[2]; x++) for (let y = box[1]; y <= box[3]; y++) if (this.map.inside(x, y)) this.map.hold[this.map.key(x, y)] = 1;
+    }
+    // The kind of a furnace block for the wall's order: copper, iron (its plates leave) or steel (iron ore, no plate out).
+    slotKind(c) {
+      if (c.shape.takes.includes('copper-ore')) return 'copper';
+      return c.shape.ports.out['iron-plate'] ? 'iron' : c.shape.ports.out['steel-plate'] || c.shape.takes.includes('iron-ore') ? 'steel' : 'iron';
+    }
+    // The slots of the wall: C.SLOT_ORDER of the kinds the order has blocks of, side by side in the held row, SLOT_GAP between,
+    // laid about the middle of the iron and copper patches nearest the landing (the ore comes down on them), inside the held
+    // ground. null: no ground held, lines not south, the blocks wider than the ground.
+    wallSlots() {
+      if (this.slots !== undefined) return this.slots;
+      this.slots = null;
+      const hold = this.hold;
+      if (!C.SLOTS || !hold || this.turns !== 0) return null;
+      const count = {}, width = {};
+      for (const c of this.cells) if (smelts(c)) { const k = this.slotKind(c); count[k] = (count[k] || 0) + 1; width[k] = Math.max(width[k] || 0, c.shape.w); }
+      const left = { ...count }, seq = [];
+      for (const k of C.SLOT_ORDER) if (left[k] > 0) { seq.push(k); left[k]--; }
+      if (!seq.length) return null;
+      const gap = (a, b) => a === 'steel' || b === 'steel' ? C.SLOT_GAP_STEEL : C.SLOT_GAP;
+      // (the iron and copper patches nearest the landing: the slots lie about their middle, and the order is turned round
+      // where the iron is the west one, so that no block's ore crosses the slot of the other kind)
+      let tx = 0, tw = 0;
+      const at = {};
+      for (const [ore, kind] of [['iron-ore', 'iron'], ['copper-ore', 'copper']]) {
+        let best = null, bd = Infinity;
+        for (const p of this.ores()[1]) {
+          const d = Math.hypot(p.cx - this.landing[0], p.cy - this.landing[1]);
+          if (p.ore === ore && d < bd) { best = p; bd = d; }
+        }
+        if (best) at[kind] = best.cx;
+        if (best && count[kind]) { tx += best.cx * count[kind]; tw += count[kind]; }
+      }
+      if (at.iron !== undefined && at.copper !== undefined && at.iron < at.copper) seq.reverse();
+      let total = 0;
+      seq.forEach((k, i) => { total += width[k] + (i ? gap(seq[i - 1], k) : 0); });
+      if (total > hold[2] - hold[0] + 1) return null;
+      tx = tw ? tx / tw : (hold[0] + hold[2]) / 2;
+      let x = Math.max(hold[0], Math.min(hold[2] - total + 1, Math.round(tx - total / 2)));
+      this.slots = seq.map((k, i) => { if (i) x += gap(seq[i - 1], k); const t = { kind: k, x }; x += width[k]; return t; });
+      return this.slots;
+    }
+    // The slot x for block s on row y: the free one of its kind whose head is nearest the end of its drill pair (straight in).
+    wallSlot(s, ins, y) {
+      const slots = this.wallSlots();
+      if (!slots) return null;
+      const kind = this.slotKind(s);
+      const free = slots.filter(t => t.kind === kind && !this.cells.some(m => m !== s && m.at && m.at.y === y && m.at.x === t.x && smelts(m)));
+      if (!free.length) return null;
+      for (const n of ins) {
+        const e = n.t === s && isOre(n.item) && n.o.at && n.o.shape.ports.out[n.item], hd = s.shape.ports.in[n.item];
+        if (e && hd) {
+          const at = n.o.at.x + e.x;
+          return free.reduce((b, t) => Math.abs(t.x + hd.x + 2.5 - at) < Math.abs(b.x + hd.x + 2.5 - at) ? t : b).x;
+        }
+      }
+      return free[0].x;
+    }
     level() {
       const ys = this.cells.filter(c => c.at && smelts(c)).map(c => c.at.y).sort((a, b) => a - b);
       return ys.length ? ys[ys.length >> 1] : null;
     }
     placeAll() {
-      if (C.ROW && !this.scouting && this.turns === 0) this.rowY = this.scout();
+      if (C.ROW && !this.scouting && this.turns === 0) {
+        // (a map planned on before holds nothing: the rectangle is looked for first, the wall stands in it, else as before)
+        this.setHold(null);
+        let rect = null;
+        if (C.HOLD) for (let lines = C.HOLD_LINES; lines >= C.HOLD_MIN && !rect; lines--) rect = this.wallRect(lines);
+        if (rect) { this.rowY = rect[1]; this.setHold(rect); } else this.rowY = this.scout();
+      }
+      this.slots = undefined;
       const groups = { burner: [], column: [], power: [], net: [], attached: [] };
-      for (const c of this.cells) if (c.kind) groups[c.kind].push(c);
+      // (labs are placed in the order of the cells, among the nets: their ground is not left to what comes later)
+      for (const c of this.cells) if (c.kind) groups[c.kind === 'lab' ? 'net' : c.kind].push(c);
       // (one cell standing against burner buildings put beside each host as it is placed)
       const attachTo = host => { for (const c of groups.attached) if (!c.at && this.attach(c, host)) return; };
       // (what a column alone feeds, fed_by, is placed with it)
@@ -1350,6 +1882,11 @@ const Chip = (() => {
         }
       }
       for (const s of later) if (!s.at) this.place(s);
+      // (a stack with no room as one block: its copies each on a spot of its own)
+      for (const s of this.cells.filter(c => c.ids && !c.at)) {
+        this.unstack(s);
+        for (const p of s.parts) this.place(p);
+      }
       // a fill stage keeps the pairs that found a place, up to the first that did not
       for (const st of this.stages) {
         if (!(st.key in this.fills)) continue;
@@ -1370,6 +1907,8 @@ const Chip = (() => {
         this.relay();
       }
       if (C.BUS) this.layBus();
+      this.unstack();
+      this.inLineNow();
       return {
         rounds, moves: imp.moves, nets: this.nets.length, noWay: this.nets.filter(n => !n.path).length,
         placed: this.cells.filter(c => c.at).length, cells: this.cells.length, cost: this.total(),
@@ -1384,10 +1923,10 @@ const Chip = (() => {
   function restore(cells, was) { cells.forEach((c, i) => { c.till = was[i]; }); }
   function snapshot(cells) {
     const at = new Map();
-    for (const c of cells) if (c.at) at.set(c.id, { x: c.at.x, y: c.at.y, after: c.at.after });
+    for (const c of cells) if (c.at) at.set(c.id, { x: c.at.x, y: c.at.y, after: c.at.after, before: c.at.before });
     return at;
   }
 
-  return { C, R, RATE, DXY, SiteMap, Plan, route, routeAll, put, take, ends, routed, kindOf, overlaps };
+  return { ALL, C, R, RATE, DXY, SiteMap, Plan, route, routeAll, put, take, ends, routed, kindOf, overlaps, reserveCells };
 })();
 if (typeof module !== 'undefined') module.exports = Chip;

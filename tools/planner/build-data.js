@@ -102,9 +102,11 @@ for (const entry of Object.values(library.entries).filter(e => typeof e === 'obj
   const asList = v => v == null ? [] : Array.isArray(v) ? v : [v];
   blueprints[entry.name] = {
     name: entry.name, source: keys.join(', '), resource: entry.resource || null, product: entry.product || null,
-    sends: asList(entry.sends), takes: asList(entry.takes), carries: asList(entry.carries), lanes: entry.lanes || null,
-    shared: entry.shared || null, fed_by: entry.fed_by || null,
+    sends: asList(entry.sends), takes: asList(entry.takes), carries: asList(entry.carries), passes: asList(entry.passes), lanes: entry.lanes || null,
+    shared: entry.shared || null, fed_by: entry.fed_by || null, keeps: asList(entry.keeps),
     tail: entry.tail || null, anchor: entry.anchor || null, // a power row's tail (Plan:append)
+    reserve: entry.reserve || null, bay_of: entry.bay_of || null, // a bay beside a line (Plan:bayOf)
+    lab: !!entry.lab,  // labs, planned and put where the bot has the packs near (Plan:origin)
     carried: !!entry.carried,  // a row that later ones carry on (Plan:place_line)
     partial: entry.partial ? entry.partial.min_drills || 1 : 0,
     layouts: keys.map(k => decode(library.blueprints[k] || k)),
@@ -130,7 +132,7 @@ for (const section of Object.values(orders[PLAN])) {
     const id = s.id || `${section.milestone}/${place + 1}`;
     stages.push({
       id, own: !s.id, build: s.build || [], fill: s.fill || [], fill_max: s.fill_max || null, remove: s.remove || [], research: s.research || [],
-      optional: !!s.optional, at: s.at || null, needs: s.needs || null, replay: described[s.id] || null,
+      reserve: s.reserve || [], optional: !!s.optional, at: s.at || null, needs: s.needs || null, replay: described[s.id] || null,
     });
   });
   sections.push({ milestone: section.milestone, stages });

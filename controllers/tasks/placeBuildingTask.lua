@@ -15,7 +15,7 @@ require 'controllers/tasks/moveToPointTask'
    - position: {x=number,y=number}; the location to build the building
    - direction: defines.direction; The orientation for the building
    - outside: {x0=, y0=, x1=, y1=}; (Optional) build from outside this area,
-                      left or right of it: the drills of a column close cells
+                      left or right of it, else past its ends: the drills of a column close cells
                       between them, and the character in one stays there
    - replaces: {x=, y=}; (Optional) a tile's centre: a transport belt of ours
                       there is mined to make room (a splitter put into a line)
@@ -68,18 +68,31 @@ local function inside(outside, p)
     p.y > outside.y0 - 0.3 and p.y < outside.y1 + 0.3;
 end
 
--- Where to stand to build at `position` from beside `outside`: the side
--- nearer to it first (the other is out of reach of the far drills), the other
--- on every second walk. The walk there ends within SIDE_ACCURACY, so outside
--- the area and, from the nearer side, within reach.
-local SIDE_ACCURACY = 0.5;
-function PlaceBuildingTask.sideSpot(position, outside, attempt)
-  local left, right = {x=outside.x0 - 1, y=position.y}, {x=outside.x1 + 1, y=position.y};
-  local near_left = position.x <= (outside.x0 + outside.x1) / 2;
-  if(near_left == (attempt % 2 == 1)) then
-    return left;
+-- Where to stand to build at `position` from outside `outside` on the `attempt`th walk there ({x=, y=, accuracy=}):
+-- the side nearer to it, past the nearer end, past the other end, the other side - those the character can stand at
+-- and reach it from, in turn. A side is often not one: another column stands right against it, and the bot asked for a
+-- way into its drills for 26 minutes (seed 4, R44, 2026-12-15). The plan keeps no lane there: it would cost the
+-- pairs of R44 on seeds 1 and 4. The walk ends within accuracy * sqrt 2 of the spot, so outside the area.
+local SIDE, SIDE_ACCURACY = 1, 0.5;
+local END, END_ACCURACY = 0.7, 0.2;   -- (nearer: a pair of 16 rows is built up to its middle from each end)
+function PlaceBuildingTask.sideSpot(player, position, outside, attempt)
+  local left = {x=outside.x0 - SIDE, y=position.y, accuracy=SIDE_ACCURACY};
+  local right = {x=outside.x1 + SIDE, y=position.y, accuracy=SIDE_ACCURACY};
+  local top = {x=position.x, y=outside.y0 - END, accuracy=END_ACCURACY};
+  local bottom = {x=position.x, y=outside.y1 + END, accuracy=END_ACCURACY};
+  if(position.x > (outside.x0 + outside.x1) / 2) then left, right = right, left; end
+  if(position.y > (outside.y0 + outside.y1) / 2) then top, bottom = bottom, top; end
+  local reach = PlaceBuildingTask.reach(player);
+  local character = player.character and player.character.name or "character";
+  local spots = {};
+  for i, spot in ipairs({left, top, bottom, right}) do
+    if(util.distance(spot, position) + spot.accuracy * 2 ^ 0.5 <= reach and
+        player.surface.can_place_entity{name=character, position={x=spot.x, y=spot.y}}) then
+      spots[#spots + 1] = spot;
+    end
   end
-  return right;
+  if(#spots == 0) then return left; end
+  return spots[(attempt - 1) % #spots + 1];
 end
 
 --[[
@@ -152,11 +165,11 @@ function PlaceBuildingTask:tick (args)
       self.failed = true;
       return;
     end
-    local stand = self.outside and PlaceBuildingTask.sideSpot(self.position, self.outside, self.walk_attempts)
+    local stand = self.outside and PlaceBuildingTask.sideSpot(player, self.position, self.outside, self.walk_attempts)
       or PlaceBuildingTask.standSpot(player.surface, self.position, box, self.walk_attempts);
     -- off the spot or out of the area first: the walk goes all the way
     local near = not (standing_on_spot or self.outside) and {x=self.position.x, y=self.position.y, distance=NEAR} or nil;
-    args.machine:pushSingle(MoveToPointTask:new{x=stand.x, y=stand.y, accuracy=self.outside and SIDE_ACCURACY or nil,
+    args.machine:pushSingle(MoveToPointTask:new{x=stand.x, y=stand.y, accuracy=stand.accuracy,
       near=near})
   else
     if(Inventories.total_craftable_count(player, self.type) == 0) then

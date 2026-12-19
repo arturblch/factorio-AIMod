@@ -132,11 +132,25 @@ function slotsOf(st) {
   const out = st.build.map((name, k) => ({ id: `${st.id}#${k + 1}`, stage: st, name }));
   const pairs = plan.fills[st.id] ?? (st.fill.length ? 1 : 0);
   for (let p = 0; p < pairs; p++) st.fill.forEach((name, k) => out.push({ id: `${st.id}#f${p + 1}.${k + 1}`, stage: st, name, fill: true }));
+  // (ground kept in the plan for blueprints never built: the labs the route has later, `reserve` of a stage)
+  Chip.reserveCells(st, STAGES.map(s => ({ key: s.id }))).forEach((kept, k) => out.push({ id: `${st.id}#r${k + 1}`, stage: st, name: kept.name, reserve: true, serves: kept.serves }));
   return out.filter(s => D.blueprints[s.name]);
 }
 let SLOTS = [], SLOT = {};
+// A stage that builds what an earlier stage keeps ground for it (`serves`) takes those reserved slots (chip.js, claim):
+// the reserved slot is gone and the building one stands on its ground, held from the stage that kept it.
+function claimReserved(slots) {
+  const spare = {}, taken = new Set();
+  for (const s of slots) {
+    if (s.reserve) { if (s.serves) (((spare[s.serves] = spare[s.serves] || {})[s.name]) = spare[s.serves][s.name] || []).push(s); continue; }
+    if (s.fill) continue;
+    const r = ((spare[s.stage.id] || {})[s.name] || []).shift();
+    if (r) { taken.add(r); s.claimed = r.stage.index; }
+  }
+  return slots.filter(s => !taken.has(s));
+}
 function rebuildSlots() {
-  SLOTS = STAGES.flatMap(slotsOf);
+  SLOTS = claimReserved(STAGES.flatMap(slotsOf));
   SLOT = Object.fromEntries(SLOTS.map(s => [s.id, s]));
   for (const id of Object.keys(plan.at)) if (!SLOT[id]) delete plan.at[id];
   for (const s of SLOTS) {
@@ -177,7 +191,7 @@ function modBp(s) {
 
 // ---------------------------------------------------------------- shapes
 const kindName = n => n === 'burner-mining-drill' ? 'bdrill' : n === 'electric-mining-drill' ? 'edrill' : n === 'pumpjack' ? 'pumpjack'
-  : /furnace/.test(n) ? 'furnace' : /^assembling-machine/.test(n) ? 'asm' : n === 'lab' ? 'lab' : n === 'boiler' ? 'boiler'
+  : /furnace/.test(n) ? 'furnace' : /^assembling-machine|^oil-refinery$|^chemical-plant$/.test(n) ? 'asm' : n === 'lab' ? 'lab' : n === 'boiler' ? 'boiler'
   : n === 'steam-engine' ? 'engine' : n === 'offshore-pump' ? 'pump' : /underground/.test(n) ? 'ubelt' : /belt|splitter/.test(n) ? 'belt'
   : /inserter/.test(n) ? 'ins' : /pole/.test(n) ? 'pole' : /chest/.test(n) ? 'chest' : n === 'storage-tank' ? 'tank' : 'other';
 const views = new WeakMap();
@@ -226,12 +240,12 @@ const occAdd = (x, y, e) => { const k = x + ',' + y; if (!occ.has(k)) occ.set(k,
 function newPlan(pairs) {
   const map = new Chip.SiteMap(MAP.box, WATER_TILES, ORE_TILES, BLOCKED_TILES);
   const stages = STAGES.map(st => ({
-    key: st.id, build: st.build, fill: st.fill, remove: st.remove, needs: st.needs, milestone: st.milestone,
+    key: st.id, build: st.build, fill: st.fill, reserve: st.reserve, remove: st.remove, needs: st.needs, milestone: st.milestone,
     fill_max: pairs ? Math.max(st.fill_max || Chip.C.FILL_MAX, plan.fills[st.id] || 0) : st.fill_max,
   }));
   const kept = Object.keys(plan.patches || {}).length;   // (the one thing the mod has not)
   return new Chip.Plan({
-    map, stages, shape: bp => Blueprints.shape(bp, D.recipes), seed: Number(SEED), turns: turnsNow(), landing: [0, 0],
+    map, stages, sections: pairs, shape: bp => Blueprints.shape(bp, D.recipes), seed: Number(SEED), turns: turnsNow(), landing: [0, 0],
     library: (name, o) => LIB.get(name, o || baseOrient()), variants: name => LIB.variants(name, baseOrient()),
     allow: kept ? (cell, x, y) => { const pt = patchAt(x, y); return !pt || !SLOT[cell.id] || patchAllowed(pt, SLOT[cell.id]); } : null,
   });
@@ -244,7 +258,7 @@ function cellOf(p, s) {
 }
 // What the mod says of a spot, told for the page.
 const WHY = {
-  outside: 'за краем карты', water: 'на воде', blocked: 'скала или чужая постройка', building: 'занято', belt: 'занято лентой',
+  outside: 'за краем карты', water: 'на воде', blocked: 'скала или чужая постройка', building: 'занято', belt: 'занято лентой', wall: 'участок стены печей (зарезервирован)',
   port: 'здесь пойдёт лента от конца или к голове', 'on-ore': 'на руде (бот ставит такие только вне руды)', 'no-water': 'перед насосом нет воды',
   'off-ore': 'бур не весь на руде', far: 'дальняя залежь: до электробуров бот туда не ходит', kept: 'залежь отведена другим этапам',
   'end-blocked': 'конец ленты упирается', 'head-blocked': 'перед головой ленты занято', 'lines-meet': 'здесь пойдёт лента другого предмета',
@@ -465,7 +479,7 @@ function flowSums(i) {
 // (centre to centre), up to stage i: what the placement costs in time, which no other metric counts.
 function walkTo(i) {
   let at = [0, 0], n = 0;
-  for (const s of SLOTS) if (plan.at[s.id] && s.from <= i) { const c = centre(s); n += Math.hypot(c[0] - at[0], c[1] - at[1]); at = c; }
+  for (const s of SLOTS) if (plan.at[s.id] && s.from <= i && !s.reserve) { const c = centre(s); n += Math.hypot(c[0] - at[0], c[1] - at[1]); at = c; }
   return n;
 }
 
@@ -520,8 +534,10 @@ function chipReroute() {
 }
 // One slot placed with the others where they are (the A key), as the mod places a cell anew
 // (Floorplan.replan, controllers/floorplan.lua): the best of the plan's spots by the length of its belts. A slot
-// the plan has no belt of yet is placed as the plan places one (Plan:place). Whether it was.
+// the plan has no belt of yet is placed as the plan places one (Plan:place). Whether it was; autoplace.why says
+// what is wrong when a belt that had a way has none from any spot (the mod does not build it then).
 function autoplace(s) {
+  autoplace.why = 'места нет';
   const p = newPlan(true);
   delete plan.at[s.id];
   fill(p, s.id);
@@ -534,6 +550,7 @@ function autoplace(s) {
     const o = p.cell[r.o], t = p.cell[r.t];
     if (!o || !t || !(touches(r) ? (o === c || o.at) && (t === c || t.at) : o.at && t.at)) continue;
     const n = p.net(o, t, r.item, r.w);
+    n.had = !!r.tiles;
     if (touches(r)) mine.push(n); else lay(p, n, r.tiles);
     p.nets.push(n);
   }
@@ -553,7 +570,8 @@ function autoplace(s) {
     } else cands = p.candidates(c, mine);
     let best = null, bc = Infinity;
     for (const spotAt of cands.slice(0, Chip.C.TOP * 2)) {
-      const v = p.tryAt(c, spotAt, mine);
+      const v = p.tryAt(c, spotAt, mine), shut = p.lost.find(n => n.had);
+      if (shut) { autoplace.why = `нет пути: ${shut.item}, ${shut.o.id} → ${shut.t.id}`; continue; }
       if (v < bc || !best) { best = spotAt; bc = v; }
     }
     if (!best) return false;
@@ -1005,6 +1023,84 @@ function report(o, m) {
     onBelt: fs.belt, chest: fs.chest, takers: `${pair('iron-plate')} · ${pair('copper-plate')}`,
     walk: Math.round(walkTo(last)) };
 }
+// ---------------------------------------------------------------- the verdict: does the whole base stand on this map
+// One yes or no for the map as placed now (everything of every stage at once, as the game's Plan:place_all does),
+// with the rules that failed. Every rule is a count that must be 0; nothing is weighed against anything else.
+//   blueprints  every name of the order is a blueprint of the library and parses (a name that does not is dropped
+//               from SLOTS without a word)
+//   placed      every building of a stage that is not `optional` has a spot: a blueprint the plan places ahead (a
+//               net, a column, power) in the plan; one the bot puts where it can when it is built (labs, tanks:
+//               `kind` null) has a spot among all that stands; a fill stage keeps its first pair
+//   faults      no spot fails the mod's own check against everything that stands with it
+//   overlap     (counted again here from the tiles, not by the plan's check) no tile holds two buildings or belts
+//               standing at the same time
+//   terrain     (the same, from the ground) no building on water, rock or outside the map, no belt on them, no
+//               building but a mining one on ore
+//   belts       every pair of blueprints that exchange an item has a belt between them
+//   heads       every head that takes an item by belt has a belt feeding it
+function verdict() {
+  const last = STAGES.length - 1, fails = [], fail = (rule, what) => fails.push({ rule, what });
+  // blueprints
+  // (the library holds more than the order names, and a layout with a burner drill has no mirrored form: only what
+  // the order names, in the orientation placed)
+  const named = new Set();
+  for (const st of STAGES) for (const name of [...st.build, ...(st.fill || [])]) {
+    if (named.has(name)) continue;
+    named.add(name);
+    if (!D.blueprints[name]) fail('blueprints', `${st.id}: ${name} is not in the library`);
+    else if (!LIB.get(name, baseOrient())) fail('blueprints', `${name}: ${LIB.problems.filter(p => p.startsWith(name + ' ')).join('; ') || 'not made'}`);
+  }
+  // placed (what the mod places ahead is in the plan; the rest is tried on a plan of all that stands)
+  const cellKind = id => PLAN.cell[id] && PLAN.cell[id].kind;
+  const lateOnes = [];
+  for (const s of SLOTS) {
+    if (plan.at[s.id] || s.stage.optional) continue;
+    if (cellKind(s.id)) fail('placed', `${s.id} ${s.name}: no spot`);
+    else lateOnes.push(s);
+  }
+  for (const st of STAGES) if (st.fill.length && !st.optional && !(plan.fills[st.id] >= 1)) fail('placed', `${st.id}: not one pair of ${st.fill.join(' + ')} found a spot`);
+  if (lateOnes.length) {
+    const p = newPlan(true);
+    fill(p);
+    for (const s of lateOnes) {
+      const c = cellOf(p, s);
+      if (c && p.autoplace(c)) { p.put(c); }
+      else fail('placed', `${s.id} ${s.name}: no spot among what stands`);
+    }
+  }
+  // faults
+  for (const s of SLOTS) if (s.res && !s.res.ok) fail('faults', `${s.id} ${s.name}: ${s.res.problems.join('; ')}`);
+  // overlap, terrain: from the tiles of occ
+  const map = PLAN.map, seen = new Set();
+  for (const [k, list] of occ) {
+    const [x, y] = k.split(',').map(Number);
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      if (a.s === b.s || !overlaps(a.s, b.s)) continue;
+      const bothBelts = a.p.laid && b.p.laid;   // (belts of different nets meet where one joins or taps another)
+      if (bothBelts) continue;
+      const id = [a.s.id, b.s.id].sort().join(' x ');
+      if (!seen.has(id)) { seen.add(id); fail('overlap', `${a.s.id} ${a.s.name || ''} and ${b.s.id} ${b.s.name || ''} on ${x},${y}`); }
+    }
+    for (const e of list) {
+      const name = e.s.name || e.s.id;
+      if (!map.inside(x, y)) fail('terrain', `${e.s.id} ${name} outside the map at ${x},${y}`);
+      else {
+        const kk = map.key(x, y);
+        if (map.water[kk]) fail('terrain', `${e.s.id} ${name} on water at ${x},${y}`);
+        else if (map.blocked[kk]) fail('terrain', `${e.s.id} ${name} on rock at ${x},${y}`);
+        else if (!e.p.laid && map.ore[kk] && (modBp(e.s).power || !modBp(e.s).resource) && !modBp(e.s).shared) fail('terrain', `${e.s.id} ${name} on ore at ${x},${y}`);
+      }
+    }
+  }
+  // belts, heads
+  const un = unfed(last);
+  for (const n of NOWAY.filter(n => standsAt(n, last))) fail('belts', `${n.o.id} ${n.o.name} > ${n.t.id} ${n.t.name} (${n.item}): no way`);
+  for (const h of un.nowayList) fail('heads', `${h}: no belt`);
+  const by = {};
+  for (const f of fails) by[f.rule] = (by[f.rule] || 0) + 1;
+  return { ok: fails.length === 0, fails, by };
+}
 plan.orientAuto = !!plan.orientAuto;   // (the mod builds with the lines running south unless told otherwise)
 const showOrient = () => {
   $('orient').value = plan.orientAuto ? 'auto' : plan.orient || 'S';
@@ -1123,7 +1219,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight') setStage(cur + 1);
   else if (e.key === 'ArrowLeft') setStage(cur - 1);
   else if ((e.key === 'Delete' || e.key === 'Backspace') && s) { delete plan.at[s.id]; ghost = null; changed(); }
-  else if ((e.key === 'a' || e.key === 'ф') && s) { ghost = null; delete plan.at[s.id]; rebuildOcc(); if (!autoplace(s)) alert(`${s.name}: места нет`); select(s.id, false); changed(); }
+  else if ((e.key === 'a' || e.key === 'ф') && s) { ghost = null; delete plan.at[s.id]; rebuildOcc(); if (!autoplace(s)) alert(`${s.name}: ${autoplace.why}`); select(s.id, false); changed(); }
   else if ((e.key === 'v' || e.key === 'м') && s && bpOf(s).layouts.length > 1) {
     const v = (vOf(s) + 1) % bpOf(s).layouts.length;
     if (ghost && ghost.s === s) ghost.v = v; else if (plan.at[s.id]) plan.at[s.id].v = v;

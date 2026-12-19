@@ -12,6 +12,7 @@
   MilestoneGoalTask in the order of the list, the first tasks win.
   A rule is on when it applies and is not in storage.rules_off[player.index].
 ]]
+require 'controllers/expedition'
 require 'controllers/rules/rule'
 require 'controllers/rules/refuel'
 require 'controllers/rules/refuel_little_by_hand'
@@ -106,8 +107,10 @@ end
 
 -- Asks the rules of `kind` that are on, in order: the first tasks, or nil.
 function Rules.run(kind, context)
+  -- (on an expedition, away from the base: the upkeep of the base waits, Expedition)
+  local away = kind == "upkeep" and Expedition.away(context.player);
   for i, rule in ipairs(Rules.LIST) do
-    if(rule.kind == kind and Rules.on(context.player, rule.name)) then
+    if(rule.kind == kind and not (away and not rule.field) and Rules.on(context.player, rule.name)) then
       local tasks = rule:run(context);
       if(tasks) then
         return tasks;

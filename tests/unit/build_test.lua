@@ -34,6 +34,66 @@ T.describe("PlaceBuildingTask", function()
     T.truthy(walk.y < SPOT.y - 2, "stands above the building, y=" .. tostring(walk and walk.y))
   end)
 
+  -- a drill column of 14 x 16 tiles with its area at (0, 0), as two pairs stood on seed 4
+  local COLUMN = { x0 = 0, y0 = 0, x1 = 14, y1 = 16 }
+  local function stand(position, attempt)
+    return PlaceBuildingTask.sideSpot(Fakes.player{ surface = Lab.surface(), position = { x = -20, y = 0 } }, position, COLUMN, attempt)
+  end
+
+  T.it("builds a drill column from beside it, the nearer side first", function()
+    T.eq(stand({ x = 3.5, y = 5.5 }, 1).x, -1, "left")
+    T.eq(stand({ x = 10.5, y = 5.5 }, 1).x, 15, "right")
+  end)
+
+  T.it("builds a drill column from its ends where another column stands against its side", function()
+    for y = 1, 13, 3 do
+      Lab.surface().create_entity{ name = "electric-mining-drill", position = { x = 15.5, y = y + 0.5 }, force = game.forces.player }
+    end
+    local reach = PlaceBuildingTask.reach(Fakes.player{})
+    for y = 0.5, 14.5 do
+      local at = { x = 10.5, y = y }
+      local spot = stand(at, 1)
+      T.truthy(spot.y < 0 or spot.y > 16, "past an end for y " .. y)
+      T.truthy(util.distance(spot, at) + spot.accuracy * 2 ^ 0.5 <= reach, "in reach of it for y " .. y)
+    end
+    T.truthy(stand({ x = 10.5, y = 2.5 }, 1).y < 0, "the nearer end")
+  end)
+
+  T.it("reaches every building of a drill pair between two others from outside its drills", function()
+    local blueprint = BlueprintLibrary.get("IronDrillPair"):instantiate()
+    local corner = { x = 0, y = 0 }
+    local outside = BuildBlueprintTask.outside_of(blueprint, corner)
+    for y = math.floor(outside.y0) - 1, math.ceil(outside.y1), 3 do -- (drills along both sides)
+      for _, x in ipairs({ outside.x0 - 1.5, outside.x1 + 1.5 }) do
+        Lab.surface().create_entity{ name = "electric-mining-drill", position = { x, y + 1.5 }, force = game.forces.player }
+      end
+    end
+    local player = Fakes.player{ surface = Lab.surface(), position = { x = -20, y = 0 } }
+    for _, building in ipairs(blueprint.buildings) do
+      local at = { x = corner.x + building.position.x, y = corner.y + building.position.y }
+      local spot = PlaceBuildingTask.sideSpot(player, at, outside, 1)
+      local name = building.type .. " at " .. at.x .. ", " .. at.y
+      T.truthy(util.distance(spot, at) + spot.accuracy * 2 ^ 0.5 <= PlaceBuildingTask.reach(player), name .. " in reach")
+      T.truthy(Lab.surface().can_place_entity{ name = "character", position = { spot.x, spot.y } }, name .. ": room to stand")
+    end
+  end)
+
+  T.it("places a belt of a column hemmed in by another from its end", function()
+    for y = 1, 13, 3 do
+      Lab.surface().create_entity{ name = "electric-mining-drill", position = { x = 15.5, y = y + 0.5 }, force = game.forces.player }
+    end
+    local player = Fakes.player{ surface = Lab.surface(), position = { x = 12.9, y = 5.5 }, items = { ["transport-belt"] = 1 } }
+    local machine = GoalMachine:new()
+    local task = PlaceBuildingTask:new{ type = "transport-belt", position = { x = 10.5, y = 5.5 }, direction = defines.direction.south,
+      outside = COLUMN }
+    task:tick{ player = player, machine = machine }
+    local walk = only_goal(machine)
+    T.truthy(walk and walk.y < 0, "walks past the end")
+    player.position = { x = walk.x, y = walk.y }
+    task:tick{ player = player, machine = machine }
+    T.truthy(task.placed and task.placed.valid, "placed from there")
+  end)
+
   T.it("picks up what lies where it is to build first", function()
     local player = Fakes.player{ surface = Lab.surface(), position = { x = 10, y = 7 }, items = { ["wooden-chest"] = 1 } }
     Lab.surface().create_entity{ name = "item-on-ground", position = { x = 10.5, y = 10.5 }, stack = { name = "coal" } }

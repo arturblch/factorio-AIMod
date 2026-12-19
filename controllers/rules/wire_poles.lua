@@ -15,7 +15,7 @@ require 'controllers/rules/rule'
   counting the poles every tick: a search of the whole surface goes through
   all its chunks, about 5 ms with 3000 of them (seed 4, end of the logistic stage).
 ]]
-WirePoles = Rule:new{name="wire_poles", kind="upkeep",
+WirePoles = Rule:new{name="wire_poles", kind="upkeep", field=true,
   does="lays poles between the nearest two networks of ours that stand apart"};
 
 WirePoles.RECHECK = 30;

@@ -1,0 +1,266 @@
+{
+ "blueprint": {
+  "label": "Red science segment: two red machines on a copper belt and a gear belt that go on, packs onto a belt that goes on; copies stack",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "automation-science-pack"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "transport-belt",
+    "position": {
+     "x": 7.5,
+     "y": 0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 2,
+    "name": "transport-belt",
+    "position": {
+     "x": 7.5,
+     "y": 1.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 3,
+    "name": "transport-belt",
+    "position": {
+     "x": 7.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 4,
+    "name": "transport-belt",
+    "position": {
+     "x": 7.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 5,
+    "name": "transport-belt",
+    "position": {
+     "x": 7.5,
+     "y": 4.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 6,
+    "name": "transport-belt",
+    "position": {
+     "x": 7.5,
+     "y": 5.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 7,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 8,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 1.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 9,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 10,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 11,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 4.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 12,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 5.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 13,
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 14,
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 15,
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 16,
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 17,
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 4.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 18,
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 5.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 19,
+    "name": "assembling-machine-1",
+    "position": {
+     "x": 4.5,
+     "y": 1.5
+    },
+    "recipe": "automation-science-pack"
+   },
+   {
+    "entity_number": 20,
+    "name": "long-handed-inserter",
+    "position": {
+     "x": 2.5,
+     "y": 0.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 21,
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 1.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 22,
+    "name": "inserter",
+    "position": {
+     "x": 6.5,
+     "y": 1.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 23,
+    "name": "assembling-machine-1",
+    "position": {
+     "x": 4.5,
+     "y": 4.5
+    },
+    "recipe": "automation-science-pack"
+   },
+   {
+    "entity_number": 24,
+    "name": "long-handed-inserter",
+    "position": {
+     "x": 2.5,
+     "y": 3.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 25,
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 4.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 26,
+    "name": "inserter",
+    "position": {
+     "x": 6.5,
+     "y": 4.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 27,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 28,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 6.5,
+     "y": 2.5
+    }
+   }
+  ]
+ }
+}

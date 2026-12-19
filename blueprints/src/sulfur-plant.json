@@ -1,0 +1,84 @@
+{
+ "blueprint": {
+  "label": "Sulfur plant on the shore: an offshore pump into the plant, petroleum gas by a pipe from the south, sulfur into a chest",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "sulfur"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "chemical-plant",
+    "position": {
+     "x": 4.5,
+     "y": 1.5
+    },
+    "direction": 4,
+    "recipe": "sulfur"
+   },
+   {
+    "entity_number": 2,
+    "name": "offshore-pump",
+    "position": {
+     "x": 6.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 3,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 4,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
+     "y": 3.5
+    }
+   },
+   {
+    "entity_number": 5,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
+     "y": 4.5
+    }
+   },
+   {
+    "entity_number": 6,
+    "name": "inserter",
+    "position": {
+     "x": 2.5,
+     "y": 1.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 7,
+    "name": "iron-chest",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 8,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 0.5
+    }
+   }
+  ]
+ }
+}

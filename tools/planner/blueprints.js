@@ -30,6 +30,11 @@ const Blueprints = (() => {
     'small-electric-pole': { type: 'electric-pole', w: 1, h: 1 },
     'wooden-chest': { type: 'container', w: 1, h: 1 },
     'storage-tank': { type: 'storage-tank', w: 3, h: 3 },
+    // (oil: the game's chemical plant and refinery are assembling machines, with a recipe, that take their fluids by pipe)
+    'oil-refinery': { type: 'assembling-machine', w: 5, h: 5, speed: 1 },
+    'chemical-plant': { type: 'assembling-machine', w: 3, h: 3, speed: 1 },
+    'pipe': { type: 'pipe', w: 1, h: 1 },
+    'pipe-to-ground': { type: 'pipe-to-ground', w: 1, h: 1 },
     'iron-chest': { type: 'container', w: 1, h: 1 },
   };
   const BELTS = new Set(['transport-belt', 'underground-belt', 'splitter']);
@@ -206,6 +211,12 @@ const Blueprints = (() => {
         if (target && target.type === 'assembling-machine')
           for (const item of (recipeItems(target.recipe) || { ingredients: [] }).ingredients) if (!madeHere.has(item)) wanted.add(item);
       }
+      // (what a belt brings the machine, `takes`, is not the chest's)
+      if (wanted.size > 1) {
+        const byBelt = new Set([].concat(spec.takes || []));
+        const rest = new Set([...wanted].filter(item => !byBelt.has(item)));
+        if (rest.size) { wanted.clear(); rest.forEach(item => wanted.add(item)); }
+      }
       const items = [...wanted].sort();
       if (items.length > 1) return { problem: p.name + ' ' + (i + 1) + ' would have to hold ' + items.join(', ') + ': one item a chest' };
       add(receives, i, items[0] || FUEL);
@@ -249,6 +260,11 @@ const Blueprints = (() => {
         for (const j of parts[i].next || []) go(j);
         for (const other of parts) if (other.type === 'inserter' && other.from === i && other.to != null && parts[other.to].next) go(other.to);
       }
+      // (a line the blueprint's own furnaces drop their plates on is theirs, not a head: see util/blueprint_string.lua;
+      // only the belts the head's own belt runs on to, not those an inserter moves things onto)
+      const own = new Set([head]), queue = [head];
+      while (queue.length) { const i = queue.pop(); for (const j of parts[i].next || []) if (!own.has(j)) { own.add(j); queue.push(j); } }
+      if (parts.some(other => other.type === 'inserter' && other.to != null && own.has(other.to) && other.from != null && parts[other.from].type === 'furnace')) return false;
       return parts.some(other => other.type === 'inserter' && other.from != null && seen.has(other.from) && other.to != null && consumes(other.to, item));
     }
     const ports = [], takenAt = new Map(), tapped = new Set();
@@ -256,13 +272,23 @@ const Blueprints = (() => {
     const lanes = spec.lanes || {};
     const freeAt = (used, lane) => !used || (lane && !used.laneless && !used[lane]);
     const useAt = (map, i, lane) => { const u = map.get(i) || {}; map.set(i, u); if (lane) u[lane] = true; else u.laneless = true; };
+    // whether nothing here takes anything off the belts on from a head (a line passing through: `passes`)
+    function lineUntouched(head) {
+      const seen = new Set([head]), todo = [head];
+      while (todo.length) { const i = todo.pop(); for (const j of parts[i].next || []) if (!seen.has(j)) { seen.add(j); todo.push(j); } }
+      return !parts.some(other => other.type === 'inserter' && other.from != null && seen.has(other.from));
+    }
+    const passing = new Set(itemsOf(spec.passes));
     function headFor(item) {
       const lane = lanes[item] || null;
-      const head = heads.find(i => !carries.has(i) && !tapped.has(i) && freeAt(takenAt.get(i), lane) && lineWants(i, item));
+      const head = heads.find(i => !carries.has(i) && !tapped.has(i) && freeAt(takenAt.get(i), lane) &&
+        (passing.has(item) ? lineUntouched(i) : lineWants(i, item)));
       if (head !== undefined) useAt(takenAt, head, lane);
       return [head, lane];
     }
-    for (const item of itemsOf(spec.takes)) {
+    // (what passes through last: the heads of what is taken off a belt here go first)
+    for (const pass of [false, true]) for (const item of itemsOf(spec.takes)) {
+      if (passing.has(item) !== pass) continue;
       const [head, lane] = headFor(item);
       if (head === undefined) return { problem: 'no head of a belt to take ' + item + ' at' };
       ports.push({ index: head, item, kind: 'in', lane });
@@ -287,29 +313,52 @@ const Blueprints = (() => {
     }
     return {
       blueprint: {
-        name: spec.name, label: layout.label || '', resource: spec.resource || null, power, partial: spec.partial ? { min_drills: spec.partial } : null,
-        takes: itemsOf(spec.takes), sends: itemsOf(spec.sends), lanes: spec.lanes || null, fed_by: spec.fed_by || null, shared: null,
-        tail: spec.tail || null, carried: !!spec.carried, buildings, ports, w, h, orientation: normal(o),
+        name: spec.name, label: layout.label || '', resource: spec.resource || null, power, generates: power && buildings.some(b => ENTITY[b.type].type === 'generator'), partial: spec.partial ? { min_drills: spec.partial } : null,
+        takes: itemsOf(spec.takes), sends: itemsOf(spec.sends), lanes: spec.lanes || null, fed_by: spec.fed_by || null, keeps: itemsOf(spec.keeps), shared: null,
+        tail: spec.tail || null, carried: !!spec.carried, lab: !!spec.lab, buildings, ports, w, h, orientation: normal(o),
       },
     };
   }
 
-  // (controllers/blueprints/library.lua) the burner buildings last in the string are another blueprint's, the
-  // last `n` buildings of a tail are the end of the row it carries on
+  // (controllers/blueprints/library.lua) the last buildings of a string set apart: the burner ones are another
+  // blueprint's (share), the last n of a tail are the end of the row it carries on (anchor), the last n of a line are
+  // ground kept for a bay (reserve), and the bay is only those n (keep: the host's `reserve`, written once)
+  function cutTail(bp, first) {
+    const cut = bp.buildings.slice(first);
+    bp.buildings = bp.buildings.slice(0, first);
+    return cut;
+  }
+  // where the last n buildings start, or the reason there are not n of them with something left before them
+  function tailFrom(bp, n, why) {
+    const first = bp.buildings.length - n;
+    return first < 1 ? { why } : { first };
+  }
   function share(bp, ore) {
     const first = bp.buildings.findIndex(b => ENTITY[b.type].burner);
     if (first < 0) return 'nothing to share';
     if (bp.buildings.slice(first).some(b => !ENTITY[b.type].burner)) return 'the shared buildings must come last';
     bp.shared = ore;
-    bp.shared_buildings = bp.buildings.slice(first);
-    bp.buildings = bp.buildings.slice(0, first);
+    bp.shared_buildings = cutTail(bp, first);
+    return null;
+  }
+  function reserve(bp, n) {
+    const t = tailFrom(bp, n, 'nothing but the reserve');
+    if (t.why) return t.why;
+    bp.reserved = cutTail(bp, t.first);
+    return null;
+  }
+  function keep(bp, n, host) {
+    const t = tailFrom(bp, n, 'nothing but the bay');
+    if (t.why) return t.why;
+    bp.buildings = bp.buildings.slice(t.first);
+    bp.ports = []; bp.takes = []; bp.sends = []; bp.fed_by = null; bp.keeps = [];
+    bp.bay_of = host;
     return null;
   }
   function anchor(bp, n) {
-    const first = bp.buildings.length - n;
-    if (first < 1) return 'nothing but anchors';
-    bp.anchors = bp.buildings.slice(first);
-    bp.buildings = bp.buildings.slice(0, first);
+    const t = tailFrom(bp, n, 'nothing but anchors');
+    if (t.why) return t.why;
+    bp.anchors = cutTail(bp, t.first);
     return null;
   }
 
@@ -322,6 +371,11 @@ const Blueprints = (() => {
       let wrong = r.problem || null;
       if (!wrong && entry.shared) wrong = share(r.blueprint, entry.shared);
       if (!wrong && entry.anchor) wrong = anchor(r.blueprint, entry.anchor);
+      if (!wrong && entry.reserve) wrong = reserve(r.blueprint, entry.reserve);
+      if (!wrong && entry.bay_of) {
+        const host = entries[entry.bay_of];
+        wrong = host && host.reserve ? keep(r.blueprint, host.reserve, entry.bay_of) : `its host ${entry.bay_of} keeps no ground (reserve)`;
+      }
       if (wrong) { problems.push(`${entry.name} ${orientationKey(o)}: ${wrong}`); return null; }
       return r.blueprint;
     }
@@ -383,6 +437,12 @@ const Blueprints = (() => {
       }
       for (let x = t.x0; x <= t.x1; x++) for (let y = t.y0; y <= t.y1; y++) owner.set(key(x, y), p);
       sh.parts[i] = p;
+    });
+    // (ground kept for a bay: not ours to build, but nothing else is put there)
+    (bp.reserved || []).forEach((b, k) => {
+      const proto = ENTITY[b.type];
+      const t = footprint(proto, [b.x, b.y], b.direction);
+      sh.parts[bp.buildings.length + k] = { index: bp.buildings.length + k, name: b.type, kind: proto.type, x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1 };
     });
     const onBelt = new Set();
     for (const b of bp.buildings) {

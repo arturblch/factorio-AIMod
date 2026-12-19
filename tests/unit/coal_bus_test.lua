@@ -58,7 +58,12 @@ T.describe("The furnace row and the coal bus in the plan", function()
   end)
 
   T.it("splits a branch off a straight tile, the splitter's other half on free ground", function()
-    local P = plan()
+    -- (the wall's slots, C.SLOTS, put the two blocks of this stand where the coal needs no branch: this is about the branch)
+    local slots = Floorplan.C.SLOTS
+    Floorplan.C.SLOTS = false
+    local ok, P = pcall(plan)
+    Floorplan.C.SLOTS = slots
+    assert(ok, P)
     local nets, by_id, taps = coal(P), {}, 0
     for _, n in ipairs(nets) do by_id[n.id] = n end
     for _, n in ipairs(nets) do

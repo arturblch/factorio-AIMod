@@ -19,6 +19,7 @@ return {
     ["steel-processing"] = {milestones = "steel-processing", minutes = 75},
     ["logistic-science-pack"] = {milestones = "logistic-science-pack", minutes = 90},
     ["oil-gathering"] = {milestones = "oil-gathering", minutes = 150},
+    ["chemical-science-pack"] = {milestones = "chemical-science-pack", minutes = 240},
     ["rocket"] = {rocket = true, minutes = 240},
     ["endless"] = {minutes = 60},
   },

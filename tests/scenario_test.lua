@@ -170,6 +170,12 @@ local function report_held(player, t, tech, tick, reached)
   for i, key in ipairs(names) do names[i] = key .. " x" .. counts[key] end
   if #names > 0 then log("[test] held   belt heads with no line: " .. table.concat(names, ", ")) end
   for _, row in ipairs(ConnectBelts.budget(player)) do log("[test] held   plates " .. ConnectBelts.budget_line(row)) end
+  for _, entry in ipairs(storage.not_built and storage.not_built[player.index] or {}) do
+    if entry.tick >= t.held.from then
+      log("[test] held   not built: " .. entry.name .. " " .. (entry.slot or "") .. " at " .. string.format("%.1f", entry.tick / 3600) ..
+        " min: " .. entry.why)
+    end
+  end
   t.held = Held.new(tick, made_at)
 end
 

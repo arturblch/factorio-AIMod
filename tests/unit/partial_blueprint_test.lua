@@ -4,7 +4,7 @@ local Lab = require 'tests/lib/lab'
 
 T.describe("A partial blueprint", function()
   local player
-  local function column() return BlueprintLibrary.get("CoalColumn") end
+  local function column() return BlueprintLibrary.get("CoalBeltColumn") end
   local function drills(blueprint, skip)
     local all, left = 0, 0
     for i, building in ipairs(blueprint.buildings) do
@@ -58,6 +58,37 @@ T.describe("A partial blueprint", function()
     local blueprint = column():instantiate()
     blueprint.partial = { min_drills = 9 }
     T.eq(BuildBlueprintTask:new{ blueprint = blueprint }:findLocation(player), nil)
+  end)
+
+  -- a coal column built but for its first `missing` drills (and its first belt, with `belt`)
+  local function built(missing, belt)
+    local blueprint = column():instantiate()
+    for i, building in ipairs(blueprint.buildings) do
+      if building.type == "electric-mining-drill" and missing > 0 then
+        missing = missing - 1
+      elseif building.type == "transport-belt" and belt then
+        belt = false
+      else
+        building.entity = Lab.entity(building.type, { building.position.x - 3, building.position.y - 10 })
+      end
+    end
+    return BuildBlueprintTask:new{ blueprint = column(), built = blueprint, location = { x = -2.5, y = -9.5 } }, blueprint
+  end
+
+  T.it("does without the drills out of reach instead of moving", function()
+    local task, blueprint = built(2)
+    T.falsy(blueprint:allPlaced(), "two are missing")
+    T.truthy(task:leaveOut())
+    T.truthy(blueprint:allPlaced(), "nothing missing any more")
+    T.truthy(task.location, "where it was")
+  end)
+
+  T.it("moves when too few drills stand, or something else is missing", function()
+    local task, blueprint = built(8)
+    T.falsy(task:leaveOut(), "one of nine, two wanted")
+    task, blueprint = built(1, true)
+    T.falsy(task:leaveOut(), "no belt")
+    T.falsy(blueprint:allPlaced())
   end)
 
   T.it("stands without the skipped drills, and works on when one runs out", function()

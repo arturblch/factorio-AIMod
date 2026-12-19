@@ -9,6 +9,8 @@
    - does: what it does
    - when: (optional) `when(player)` says whether it applies now; without, always
    - levels: (optional) numbers the rule works by
+   - field: (optional, upkeep rules) the rule goes on while the character is away from the base on an expedition
+     (controllers/expedition.lua); the other upkeep rules wait until it is back
    - urgent: (optional, upkeep rules) `urgent(player)` says whether what it
      serves can't wait for the step on top to end: then Preempt puts the
      rule's tasks on top of whatever runs (controllers/rules/preempt.lua)

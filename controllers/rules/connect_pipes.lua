@@ -19,7 +19,7 @@ local log = Logger.makeLogger("ConnectPipes");
   tile it broke at; one there was no way for is
   planned anew; TRIES times at most.
 ]]
-ConnectPipes = Rule:new{name="connect_pipes", kind="upkeep",
+ConnectPipes = Rule:new{name="connect_pipes", kind="upkeep", field=true,
   does="pipes the crude of a pumpjack into the oil port's tank, mostly underground"};
 
 local MARGIN = 40;

@@ -18,20 +18,46 @@ local by_name = {};
 local variants = {}; -- name -> every layout of an entry with several (blueprint = {a, b})
 local checks = {};  -- name -> {errors=, warnings=, flows=} from BlueprintString.parse
 
+-- Several entries set the last buildings of their string apart: those that stand against another blueprint's
+-- burners (`shared`), that are the end of a row it carries on (`anchor`), or that are ground kept for a bay built later
+-- (`reserve`). All three are the same cut: the buildings from `first` on leave `buildings` (and the inputs and outputs
+-- that name them) and are handed back in order; their tiles stay in the geometry, where the plan and the build tasks
+-- want them to be ours (Floorplan.shape, BuildBlueprintTask:findAtColumn / findAtTail).
+local function cut_tail(data, first)
+  local cut = {};
+  for i = first, #data.buildings do
+    cut[#cut + 1] = data.buildings[i];
+  end
+  for i = #data.buildings, first, -1 do
+    table.remove(data.buildings, i);
+  end
+  for i, list in ipairs({"inputs", "outputs"}) do
+    local kept = {};
+    for j, entry in ipairs(data[list] or {}) do
+      if(entry.building < first) then kept[#kept + 1] = entry; end
+    end
+    data[list] = data[list] and kept;
+  end
+  return cut;
+end
+
+-- Where the last `n` buildings start, or nil and why not (nothing would be left of the blueprint itself).
+local function tail_from(data, n, why)
+  local first = #data.buildings - n + 1;
+  if(first < 2) then return nil, why; end
+  return first;
+end
+
 -- An entry with `shared` (an ore) stands against the burner buildings of
 -- another blueprint mining that ore (RedScienceAtColumn at an IronColumn4's
 -- furnaces): those of its own are that one's, so they are neither built,
 -- counted nor supplied by it. They stand last in its string and leave
--- `buildings` for `shared_buildings` ({type=, position=}); their tiles stay in
--- the geometry, where BuildBlueprintTask:findAtColumn wants them to be ours.
+-- `buildings` for `shared_buildings` ({type=, position=}).
 local function share(data, ore)
-  data.shared = ore;
-  data.shared_buildings = {};
   local first;
   for i, building in ipairs(data.buildings) do
     if(prototypes.entity[building.type].burner_prototype) then
       first = first or i;
-      data.shared_buildings[#data.shared_buildings + 1] = {type=building.type, position=building.position};
     elseif(first) then
       return "the shared buildings must come last";
     end
@@ -39,43 +65,75 @@ local function share(data, ore)
   if(not first) then
     return "nothing to share";
   end
-  for i = #data.buildings, first, -1 do
-    table.remove(data.buildings, i);
-  end
-  for i, list in ipairs({"inputs", "outputs"}) do
-    local kept = {};
-    for j, entry in ipairs(data[list] or {}) do
-      if(entry.building < first) then kept[#kept + 1] = entry; end
-    end
-    data[list] = data[list] and kept;
+  data.shared = ore;
+  data.shared_buildings = {};
+  for i, building in ipairs(cut_tail(data, first)) do
+    data.shared_buildings[i] = {type=building.type, position=building.position};
   end
   return nil;
 end
 
 -- An entry with `anchor` = n carries on a standing row (a power tail): its last n buildings are the end of that
--- row, which stands already. They leave `buildings` for `anchors` ({type=, position=, direction=}); their tiles
--- stay in the geometry, where BuildBlueprintTask:findAtTail wants them to be ours.
+-- row, which stands already. They leave `buildings` for `anchors` ({type=, position=, direction=}).
 local function anchor(data, n)
-  local first = #data.buildings - n + 1;
-  if(first < 2) then
-    return "nothing but anchors";
-  end
-  data.anchors = {};
-  for i = first, #data.buildings do
-    data.anchors[#data.anchors + 1] = data.buildings[i];
-  end
-  for i = #data.buildings, first, -1 do
+  local first, why = tail_from(data, n, "nothing but anchors");
+  if(not first) then return why; end
+  data.anchors = cut_tail(data, first);
+  return nil;
+end
+
+-- An entry with `reserve` = n keeps the ground of its last n buildings, which another entry (`bay_of` it: the
+-- same string, only those n) builds later beside it: they leave `buildings` for `reserved` ({type=, position=,
+-- direction=}); their tiles stay in the geometry and the plan keeps them free (Floorplan.shape).
+local function reserve(data, n)
+  local first, why = tail_from(data, n, "nothing but the reserve");
+  if(not first) then return why; end
+  data.reserved = cut_tail(data, first);
+  return nil;
+end
+
+-- The other half: only the last `n` buildings of the string, standing where they do in the whole (its corner is the
+-- host's, so the plan puts it on the host's spot). No belts of its own: the host's bring it what it takes. `n` is the
+-- host's `reserve`: the bay is what the host keeps, so the count is written once.
+local function keep(data, n, host)
+  local first, why = tail_from(data, n, "nothing but the bay");
+  if(not first) then return why; end
+  for i = first - 1, 1, -1 do
     table.remove(data.buildings, i);
   end
   for i, list in ipairs({"inputs", "outputs"}) do
     local kept = {};
     for j, entry in ipairs(data[list] or {}) do
-      if(entry.building < first) then kept[#kept + 1] = entry; end
+      if(entry.building >= first) then
+        entry.building = entry.building - (first - 1);
+        if(entry.via) then entry.via, entry.line = nil, nil; end
+        kept[#kept + 1] = entry;
+      end
     end
     data[list] = data[list] and kept;
   end
+  data.ports, data.port_in, data.port_out, data.takes, data.sends, data.fed_by, data.keeps = nil, nil, nil, nil, nil, nil, nil;
+  -- the geometry is the bay's own tiles too (in the host's frame, which they keep): the whole string's would have the
+  -- build task's check (canBuildAtPosition) find the host's belts on the spot, built long before, and send the bay
+  -- to some other place (seed 4, 2026-12-17: "no longer fits (ours: transport-belt at 6, -15)")
+  local own = {};
+  for i, building in ipairs(data.buildings) do
+    local f = BlueprintString.footprint(prototypes.entity[building.type], building.position,
+      building.direction or defines.direction.north);
+    for x = f.x0, f.x1 do
+      for y = f.y0, f.y1 do own[x .. "," .. y] = true; end
+    end
+  end
+  local tiles = {};
+  for i, entry in ipairs(data.geometry) do
+    if(own[entry.position.x .. "," .. entry.position.y]) then tiles[#tiles + 1] = entry; end
+  end
+  data.geometry = tiles;
+  data.bay_of = host;
   return nil;
 end
+
+local entries = {}; -- name -> the entry of the library list
 
 -- One layout of `entry` made in orientation `orientation`: the blueprint, or nil and why not
 -- (and the checks).
@@ -94,11 +152,14 @@ local function make(entry, layout, orientation)
     sends=entry.sends,
     takes=entry.takes,
     carries=entry.carries,
+    passes=entry.passes,
     fed_by=entry.fed_by,
+    keeps=entry.keeps,
     lanes=entry.lanes,
     shared=entry.shared,
     tail=entry.tail,
     carried=entry.carried,
+    lab=entry.lab,
     anchor=entry.anchor,
     turns=orientation.turns,
     mirror=orientation.mirror,
@@ -111,13 +172,26 @@ local function make(entry, layout, orientation)
     local wrong = anchor(data, entry.anchor);
     if(wrong) then check.errors[#check.errors + 1] = wrong; end
   end
+  if(data and entry.reserve and #check.errors == 0) then
+    local wrong = reserve(data, entry.reserve);
+    if(wrong) then check.errors[#check.errors + 1] = wrong; end
+  end
+  if(data and entry.bay_of and #check.errors == 0) then
+    local host = entries[entry.bay_of];
+    local wrong;
+    if(host and host.reserve) then
+      wrong = keep(data, host.reserve, entry.bay_of);
+    else
+      wrong = "its host " .. tostring(entry.bay_of) .. " keeps no ground (reserve)";
+    end
+    if(wrong) then check.errors[#check.errors + 1] = wrong; end
+  end
   if(data and #check.errors == 0) then
     return Blueprint:new(data), nil, check;
   end
   return nil, problem or table.concat(check.errors, "; "), check;
 end
 
-local entries = {}; -- name -> the entry of the library list
 local STRAIGHT = Orientation.normal(nil);
 
 -- Puts `entry` (as in blueprints/library.lua) into the library.

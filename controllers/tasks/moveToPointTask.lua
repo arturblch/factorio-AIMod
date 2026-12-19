@@ -12,6 +12,21 @@ local LOST_TICKS = 600; -- 10 s of walking without getting closer: lost
 -- a free spot (at most ESCAPE_TICKS) and asks again from there, once.
 local ESCAPE_DISTANCE = 1.5;
 local ESCAPE_TICKS = 60;
+-- Before that, a way out is looked for on a grid of SQUEEZE_STEP tiles
+-- (`squeeze_out`): steering slips through gaps narrower than a tile, which
+-- the pathfinder does not see, so from inside one it finds no route at all,
+-- and a free spot nearby may be one that can't be walked to (2026-12-18,
+-- seed 4: the half-tile slit between two steam engines of a power row, shut
+-- at its end by a chest; the step aside chose a spot past the chest, the
+-- wiggle got one tile along a slit of seven, the next walk steered back in,
+-- and the bot stood there 20 minutes). The search goes up to SQUEEZE_RADIUS
+-- tiles out to the nearest spot with SQUEEZE_OPEN free all round the
+-- character, and the character walks there along the grid's lines.
+local SQUEEZE_STEP = 0.1;
+local SQUEEZE_RADIUS = 8;
+local SQUEEZE_OPEN = 0.5;
+local SQUEEZE_NEAR = 0.12; -- a turn of the way is reached this near (a step is 0.15)
+local SQUEEZE_STALL = 60;  -- ticks without moving: the way out is given up
 -- Wedged (at the water's edge, say) with no spot around that the game calls
 -- free: it walks each of the 8 ways in turn, WIGGLE_TICKS each, until it has
 -- got WIGGLE_DISTANCE away.
@@ -285,10 +300,156 @@ function MoveToPointTask:startWiggle(player, distance)
   log(string.format("No route from (%.1f, %.1f), trying every way out", p.x, p.y), "INFO");
 end
 
+--[[
+  The way out of a gap the pathfinder can't route from: a list of turns
+  ({x=, y=}, the last one the spot reached), or nil when `from` is open
+  already or no open spot is reachable within SQUEEZE_RADIUS. Cells are
+  SQUEEZE_STEP apart on lines through `from`, joined to their 4 neighbours;
+  a cell is passable where the character's box hits no tile and no entity it
+  collides with (`character` itself left out), open where that box grown by
+  SQUEEZE_OPEN does neither. Of the open cells fewest steps away the one
+  nearest `toward` (optional) is taken.
+]]
+function MoveToPointTask.squeeze_out(surface, character, from, toward)
+  local proto = prototypes.entity[character.name];
+  local cb, layers = proto.collision_box, proto.collision_mask.layers;
+  local function hits(mask)
+    if(not mask or mask.colliding_with_tiles_only) then return false; end
+    for layer in pairs(mask.layers) do
+      if(layers[layer]) then return true; end
+    end
+    return false;
+  end
+  local R = SQUEEZE_RADIUS + SQUEEZE_OPEN + 2;
+  local buckets = {};
+  for i, e in pairs(surface.find_entities{{from.x - R, from.y - R}, {from.x + R, from.y + R}}) do
+    if(e.valid and e ~= character and not (character.unit_number and e.unit_number == character.unit_number) and hits(e.prototype.collision_mask)) then
+      local b = e.bounding_box;
+      local box = {b.left_top.x, b.left_top.y, b.right_bottom.x, b.right_bottom.y};
+      for tx = math.floor(box[1]), math.floor(box[3]) do
+        for ty = math.floor(box[2]), math.floor(box[4]) do
+          local k = tx .. "," .. ty;
+          buckets[k] = buckets[k] or {};
+          table.insert(buckets[k], box);
+        end
+      end
+    end
+  end
+  local tiles = {};
+  local function tile_blocked(tx, ty)
+    local k = tx .. "," .. ty;
+    if(tiles[k] == nil) then
+      tiles[k] = hits(surface.get_tile(tx, ty).prototype.collision_mask);
+    end
+    return tiles[k];
+  end
+  local function free(x, y, m)
+    local x0, y0 = x + cb.left_top.x - m, y + cb.left_top.y - m;
+    local x1, y1 = x + cb.right_bottom.x + m, y + cb.right_bottom.y + m;
+    for tx = math.floor(x0), math.floor(x1 - 1e-6) do
+      for ty = math.floor(y0), math.floor(y1 - 1e-6) do
+        if(tile_blocked(tx, ty)) then return false; end
+        for i, b in ipairs(buckets[tx .. "," .. ty] or {}) do
+          if(b[1] < x1 and b[3] > x0 and b[2] < y1 and b[4] > y0) then return false; end
+        end
+      end
+    end
+    return true;
+  end
+  if(free(from.x, from.y, SQUEEZE_OPEN)) then return nil; end
+  local N = math.floor(SQUEEZE_RADIUS / SQUEEZE_STEP);
+  local function key(i, j) return (i + N) * (2 * N + 1) + (j + N); end
+  -- (breadth first: of the open cells fewest steps away, the one nearest `toward`)
+  local parent, queue, head = {[key(0, 0)] = false}, {{0, 0, 0}}, 1;
+  local goal, goal_far;
+  while(queue[head] and not (goal and queue[head][3] >= goal[3])) do
+    local c = queue[head];
+    head = head + 1;
+    for i, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
+      local a, b = c[1] + d[1], c[2] + d[2];
+      local k = key(a, b);
+      if(math.abs(a) <= N and math.abs(b) <= N and parent[k] == nil) then
+        local x, y = from.x + a * SQUEEZE_STEP, from.y + b * SQUEEZE_STEP;
+        if(free(x, y, 0)) then
+          parent[k] = c;
+          queue[#queue + 1] = {a, b, c[3] + 1};
+          if(free(x, y, SQUEEZE_OPEN)) then
+            local far = toward and util.distance({x=x, y=y}, toward) or 0;
+            if(not goal or far < goal_far) then
+              goal, goal_far = queue[#queue], far;
+            end
+          end
+        else
+          parent[k] = false; -- seen, not passable (only the start has false and is passable)
+        end
+      end
+    end
+  end
+  if(not goal) then return nil; end
+  local cells = {};
+  local c = goal;
+  while(c) do
+    table.insert(cells, 1, c);
+    c = parent[key(c[1], c[2])];
+  end
+  -- only the turns, and the end
+  local turns = {};
+  for i = 2, #cells do
+    local nxt = cells[i + 1];
+    local prev, cur = cells[i - 1], cells[i];
+    if(not nxt or (cur[1] - prev[1] ~= nxt[1] - cur[1]) or (cur[2] - prev[2] ~= nxt[2] - cur[2])) then
+      turns[#turns + 1] = {x=from.x + cur[1] * SQUEEZE_STEP, y=from.y + cur[2] * SQUEEZE_STEP};
+    end
+  end
+  return turns;
+end
+
+-- Walks the way out along the grid's lines, one axis at a time; at its end,
+-- or when it stops moving, asks the pathfinder again.
+function MoveToPointTask:tickSqueeze(player)
+  local sq = self.squeeze;
+  local p = player.position;
+  self.progress_tick = game.tick; -- getting out isn't being stuck
+  if(not sq.at or util.distance(p, sq.at) > 0.02) then
+    sq.at, sq.moved = {x=p.x, y=p.y}, game.tick;
+  end
+  local target = sq.turns[sq.turn];
+  while(target and math.abs(target.x - p.x) <= SQUEEZE_NEAR and math.abs(target.y - p.y) <= SQUEEZE_NEAR) do
+    sq.turn = sq.turn + 1;
+    target = sq.turns[sq.turn];
+  end
+  if(not target or game.tick - sq.moved > SQUEEZE_STALL) then
+    if(target) then
+      log(string.format("Way out stopped at (%.1f, %.1f)", p.x, p.y), "INFO");
+    end
+    self.squeeze = nil;
+    player.walking_state = {walking = false, direction = defines.direction.north};
+    self:requestPath(player);
+    return;
+  end
+  local dx, dy = target.x - p.x, target.y - p.y;
+  local direction;
+  if(math.abs(dx) >= math.abs(dy)) then
+    direction = dx > 0 and "east" or "west";
+  else
+    direction = dy > 0 and "south" or "north";
+  end
+  player.walking_state = {walking = true, direction = defines.direction[direction]};
+end
+
 function MoveToPointTask:startEscape(player)
-  local spot = self:escapeSpot(player);
   local p = player.position;
   self.escaped = true;
+  local turns = player.character and player.surface.find_entities and
+    MoveToPointTask.squeeze_out(player.surface, player.character, p, {x=self.x, y=self.y});
+  if(turns) then
+    local last = turns[#turns];
+    self.squeeze = {turns=turns, turn=1};
+    log(string.format("No route from (%.1f, %.1f), squeezing out to (%.1f, %.1f) by %d turns",
+      p.x, p.y, last.x, last.y, #turns), "INFO");
+    return true;
+  end
+  local spot = self:escapeSpot(player);
   if(not spot) then
     self:startWiggle(player, WIGGLE_DISTANCE);
     return true;
@@ -319,6 +480,7 @@ function MoveToPointTask:interrupt(args)
   self:destroyFeelers();
   self.path, self.path_requested, self.request_id, self.waypoint, self.following_done = nil, nil, nil, nil, nil;
   self.escape, self.escape_until, self.escaped, self.wiggle, self.wiggled = nil, nil, nil, nil, nil;
+  self.squeeze = nil;
   self.wide, self.narrow = nil, nil;
   self.progress_position, self.progress_tick, self.best_distance, self.closer_tick = nil, nil, nil, nil;
   self.current_bearing = nil;
@@ -404,6 +566,10 @@ function MoveToPointTask:tick (args)
   local player = args.player;
   if(self.wiggle) then
     self:tickWiggle(player);
+    return;
+  end
+  if(self.squeeze) then
+    self:tickSqueeze(player);
     return;
   end
   self:checkProgress(player);

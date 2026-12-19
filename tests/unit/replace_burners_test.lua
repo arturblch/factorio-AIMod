@@ -94,4 +94,44 @@ T.describe("Burner drills make room for electric ones", function()
     local expected = StageTask:new{ before = { "IronColumn4", "IronColumn4" } }:expected(player)
     T.eq(expected.iron, 4, "one of the two columns is gone")
   end)
+
+  -- the names of what may be taken down for an iron drill column, sorted
+  local function may_go()
+    local found = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("IronDrills") }:burners(Fakes.player{ surface = Lab.surface() })
+    local seen, names = {}, {}
+    for _, placed in pairs(found.entities) do
+      if not seen[placed] then
+        seen[placed] = true
+        names[#names + 1] = placed.name
+      end
+    end
+    table.sort(names)
+    return names, found
+  end
+
+  T.it("go when out of ore too, with the red science against them", function()
+    column_patch()
+    local burners = stand("IronColumn4", -39, -38)
+    local science = stand("RedScienceAtColumn", -51, -38)
+    T.same((may_go()), { "IronColumn4", "RedScienceAtColumn" }, "at work")
+    -- (a column whose drill has run dry is none of those at work, Rule.blueprints, until rebuild_depleted moves it)
+    burners.isOperational = function() return false end
+    local names, found = may_go()
+    T.same(names, { "IronColumn4", "RedScienceAtColumn" }, "out of ore")
+    T.eq(found.host[science], burners)
+  end)
+
+  T.it("leave the red science to go alone once the column is moved away", function()
+    column_patch()
+    local burners = stand("IronColumn4", -39, -38)
+    local science = stand("RedScienceAtColumn", -51, -38)
+    for i in ipairs(burners.buildings) do burners:entity(i).destroy() end
+    T.same((may_go()), { "RedScienceAtColumn" })
+    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("IronDrills") }
+    local _, found = may_go()
+    -- (the science's lab stands at its west end)
+    local hit, drills = task:under(Fakes.player{ surface = Lab.surface() }, { x = -50.5, y = -37.5 }, {}, found)
+    T.eq(hit[1], science)
+    T.eq(drills, 0)
+  end)
 end)

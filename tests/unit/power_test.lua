@@ -160,9 +160,12 @@ T.describe("A power row carried on", function()
   end)
 
   T.it("starts a new row once the row is as long as one may be", function()
-    local names = {}
-    for i = 1, 5 do names[i] = (build()) end
-    T.same(names, { "SteamPowerRow4", "SteamPowerTail4", "SteamPowerTail4", "SteamPowerTail4", "SteamPowerRow4" })
+    local rows = Floorplan.C.ROW_BOILERS / 4
+    local names, expected = {}, { "SteamPowerRow4" }
+    for i = 1, rows + 1 do names[i] = (build()) end
+    for i = 2, rows do expected[i] = "SteamPowerTail4" end
+    expected[rows + 1] = "SteamPowerRow4"
+    T.same(names, expected)
   end)
 
   T.it("is planned so: the second row of the order stands at the end of the first", function()

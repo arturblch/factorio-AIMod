@@ -1,6 +1,6 @@
 {
   "blueprint": {
-    "label": "Electric drills either side of a belt, poles in the gaps of one row, two chests at its end (no underground belts: buildable before logistics)",
+    "label": "Electric coal drills either side of a belt, one chest filled off its last tile for the bot, its end open for the line on (no underground belts: buildable before logistics)",
     "item": "blueprint",
     "icons": [
       {
@@ -262,45 +262,19 @@
       },
       {
         "entity_number": 29,
-        "name": "transport-belt",
+        "name": "inserter",
         "position": {
-          "x": 3.5,
-          "y": 16.5
+          "x": 4.5,
+          "y": 15.5
         },
         "direction": 12
       },
       {
         "entity_number": 30,
-        "name": "inserter",
-        "position": {
-          "x": 2.5,
-          "y": 16.5
-        },
-        "direction": 4
-      },
-      {
-        "entity_number": 31,
-        "name": "inserter",
-        "position": {
-          "x": 4.5,
-          "y": 16.5
-        },
-        "direction": 12
-      },
-      {
-        "entity_number": 32,
-        "name": "wooden-chest",
-        "position": {
-          "x": 1.5,
-          "y": 16.5
-        }
-      },
-      {
-        "entity_number": 33,
         "name": "wooden-chest",
         "position": {
           "x": 5.5,
-          "y": 16.5
+          "y": 15.5
         }
       }
     ]

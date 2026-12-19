@@ -74,7 +74,7 @@ function MilestoneGoalTask.stages(name, milestone)
     for j, stage in ipairs(section.stages) do
       result[#result + 1] = {id=stage.id, key=stage.id or (section.milestone .. "/" .. j),
         build=stage.build or {}, research=stage.research,
-        needs=stage.needs, at=stage.at, fill=stage.fill, fill_max=stage.fill_max, optional=stage.optional, remove=stage.remove,
+        needs=stage.needs, at=stage.at, fill=stage.fill, fill_max=stage.fill_max, reserve=stage.reserve, optional=stage.optional, remove=stage.remove, expedition=stage.expedition,
         milestone=section.milestone};
     end
     if(section.milestone == milestone) then
@@ -239,16 +239,17 @@ end
 function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_from, slots)
   local powered, making = false, {};
   for i, blueprint in ipairs(blueprints(player)) do
-    powered = powered or blueprint.power == true;
+    powered = powered or (blueprint.power == true and blueprint.generates ~= false);
     for j, pack in ipairs(blueprint.packs or {}) do
       making[pack] = true;
     end
   end
+  -- seq [recipe]: a blueprint not usable yet is passed over, and its stage waits for it
   local function usable(name)
     local blueprint = BlueprintLibrary.get(name);
     -- a power blueprint's buildings wait for triggers only, which
     -- BuildBlueprintTask researches itself
-    return blueprint ~= nil and not MilestoneGoalTask.given_up(player, name) and (blueprint.power == true or can_make(player, blueprint));
+    return blueprint ~= nil and not MilestoneGoalTask.given_up(player, name) and ((blueprint.power == true and blueprint.generates ~= false) or can_make(player, blueprint));
   end
   local left = false;
   for i, name in ipairs(order) do
@@ -270,9 +271,18 @@ function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_fro
       if(not taken[i]) then looking[#looking + 1] = name; end
     end
     for i, name in ipairs(ahead or {}) do looking[#looking + 1] = name; end
+    -- only a blueprint with a machine of its own making the pack: a lab column (2026-12-17) has labs that get the
+    -- packs off a belt and makes none, and waiting for it held the first research (automation) for good
+    local function makes(blueprint, pack)
+      for j, building in ipairs(blueprint.buildings or {}) do
+        if(building.recipe == pack) then return true; end
+      end
+      return false;
+    end
     local coming = Rules.on(player, "research_after_blueprint") and MilestoneGoalTask.next(looking, none, function(name)
-      for j, pack in ipairs(usable(name) and BlueprintLibrary.get(name).packs or {}) do
-        if(takes[pack] and not making[pack]) then return true; end
+      local blueprint = usable(name) and BlueprintLibrary.get(name);
+      for j, pack in ipairs(blueprint and blueprint.packs or {}) do
+        if(takes[pack] and not making[pack] and makes(blueprint, pack)) then return true; end
       end
       return false;
     end);
@@ -328,7 +338,7 @@ local function stage_task(stages, index, state)
   local slots = {};
   for i, name in ipairs(stage.build) do slots[i] = stage.key .. "#" .. i; end
   return StageTask:new{id=stage.id, key=stage.key, build=build, slots=slots, research=stage.research,
-    fill=stage.fill, fill_max=stage.fill_max, optional_from=stage.optional and 1 or (stage.fill and #build + 1) or nil,
+    fill=stage.fill, fill_max=stage.fill_max, expedition=stage.expedition, optional_from=stage.optional and 1 or (stage.fill and #build + 1) or nil,
     conditions=stage.needs, ahead=ahead, remove=stage.remove,
     before=before};
 end
@@ -350,6 +360,8 @@ end
 -- whose start time has come, else the first set aside that has a start time
 -- (it went ahead of the others and still does), else the first not started or
 -- suspended; of any, only one whose needs hold.
+-- seq [needs], [at]: what picks the next stage of the order (the constraints: top of blueprints/orders.lua). A stage
+-- whose needs don't hold is passed, so the stages after it go ahead
 function MilestoneGoalTask.pick(player, stages, state, through)
   for i, stage in ipairs(stages) do
     if(stage.at and not state[stage.key] and game.tick >= stage.at * 3600

@@ -42,6 +42,9 @@ local log = Logger.makeLogger("StageTask");
            make. The stage is through once one of them finds no place. They are
            added to `build` one at a time (`build` is the task's own copy), at most
            `fill_max` rounds when the order says so
+   - expedition: {items = {name = count}} or nil: the stage is carried out in one trip (controllers/expedition.lua): it
+     first gathers the stock of its entries not started and `items`, and while the character is far from the base the
+     upkeep of the base waits
    - research: the technologies a research stage researches (prerequisites
      come by themselves), or nil
    - conditions: a Condition, what has to hold before the stage starts, or nil
@@ -178,6 +181,7 @@ function StageTask:achieved (args)
   if(not self:through(args)) then
     return false;
   end
+  if(self.expedition) then Expedition.set(args.player, nil); end
   if(not (self.checked or self.background or self.yielded)) then
     self.checked = true;
     self:check(args.player);
@@ -285,6 +289,7 @@ function StageTask:tick (args)
   end
   self.taken = self.taken or {};
   if(self.key) then Floorplan.set_stage(player, self.key); end
+  Expedition.set(player, self.expedition and self.key or nil);
   if(not self.started) then
     self.started = game.tick;
     local seconds = self:estimate(player);
@@ -301,6 +306,13 @@ function StageTask:tick (args)
   if(self.filled and self:through(args)) then
     return; -- achieved() takes it from here
   end
+  -- (an expedition leaves with its stock: pumpjacks, poles, pipes and plates, gathered at the base)
+  local stock = self.expedition and not self:through(args) and Expedition.stock(player, self);
+  if(stock) then
+    args.machine:pushStart({stock});
+    return;
+  end
+  -- seq [feed]: a build stage passes no research, so nothing is carried to the science machines while it runs
   local tasks = MilestoneGoalTask.work(player, self.build, self.taken, self.research or {}, self.ahead,
     self.optional_from, self.slots);
   if(not tasks) then

@@ -40,6 +40,12 @@ param(
   [switch]$Belt,
   # run tests/smelter_run.lua: the drill pair's merged belt feeding its furnace line in a real game
   [switch]$Smelter,
+  # run tests/steel_run.lua: the steel smelter on free ground (with -Save: of that save's base), ore and coal put on
+  # its heads, steel counted in its chest at the end
+  [switch]$Steel,
+  # run tests/science_run.lua: the red and green science blueprints and their way to the labs in a real game,
+  # by the stages of the build order (prints a report; a few minutes of game time, seconds of wall time)
+  [switch]$Science,
   # the scenario of tests/scenarios.lua to play: its goal and time limit
   [string]$Scenario,
   # minutes of game time to play on after the scenario's goal is reached, to
@@ -101,7 +107,7 @@ $notMod = @(".git", ".github", ".claude", ".vscode", "tools")
 Get-ChildItem -LiteralPath $repo -Force |
   Where-Object { $notMod -notcontains $_.Name -and $_.Extension -ne ".zip" } |
   ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modCopy -Recurse -Force }
-$entryPoint = if ($Unit) { "tests/unit_runner" } elseif ($Belt) { "tests/belt_run" } elseif ($Smelter) { "tests/smelter_run" } else { "tests/scenario_test" }
+$entryPoint = if ($Unit) { "tests/unit_runner" } elseif ($Belt) { "tests/belt_run" } elseif ($Smelter) { "tests/smelter_run" } elseif ($Steel) { "tests/steel_run" } elseif ($Science) { "tests/science_run" } else { "tests/scenario_test" }
 Add-Content -Path (Join-Path $modCopy "control.lua") -Value "`r`nrequire '$entryPoint'" -Encoding Ascii
 
 $cfg = Join-Path $WorkDir "config.ini"
@@ -118,7 +124,7 @@ Get-ChildItem -LiteralPath $gameData -Directory |
   ForEach-Object { $modList += @{ name = $_.Name; enabled = $false } }
 ConvertTo-Json -Depth 3 @{ mods = $modList } | Set-Content -Encoding Ascii (Join-Path $mods "mod-list.json")
 
-$testPrefix = '^\s*[\d.]+ Script @__AIMod__/tests/(scenario_test|belt_run|mall_run|smelter_run)\.lua:\d+: \[test\] '
+$testPrefix = '^\s*[\d.]+ Script @__AIMod__/tests/(scenario_test|belt_run|mall_run|smelter_run|science_run|steel_run)\.lua:\d+: \[test\] '
 $errorPattern = '^\s*[\d.]+ Error|non-recoverable|Error while running'
 $botLogPath = Join-Path (Join-Path $data "script-output") "output.log"
 $recordPath = Join-Path (Join-Path $data "script-output") "aimod-record.jsonl"
@@ -218,8 +224,10 @@ foreach ($s in $runList) {
   }
   # what held each milestone (tests/held.lua)
   $held = @($test | Where-Object { $_ -match '^held ' } | ForEach-Object { "  $_" })
+  # -Science: the whole report of tests/science_run.lua
+  if ($Science -or $Steel) { $held = @($test | Where-Object { $_ -notmatch '^COMPLETED' } | ForEach-Object { "  $_" }) }
   # the line that ended a failed run
-  $explained = @($test | Where-Object { $_ -match 'STORAGE PROBLEM|^GAVE UP|^DIED|^NO SCENARIO|^NO PLAN|^STALLED|^TIME LIMIT|^NO RULE' })
+  $explained = @($test | Where-Object { $_ -match 'STORAGE PROBLEM|^SCIENCE FAIL|^GAVE UP|^DIED|^NO SCENARIO|^NO PLAN|^STALLED|^TIME LIMIT|^NO RULE' })
 
   if ($p.ExitCode -ne 0 -or $errors.Count -gt 0 -or -not $completed) {
     $failed++

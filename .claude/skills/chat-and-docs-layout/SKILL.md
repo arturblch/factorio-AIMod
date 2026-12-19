@@ -1,6 +1,6 @@
 ---
 name: chat-and-docs-layout
-description: How to lay out replies in this project's chat and where to record what a session found (CLAUDE.md, memory). Use it whenever you write a reply that reports results, numbers, causes or a recommendation, and whenever something learnt in the session has to be written down, even if the user only says "запиши".
+description: How to lay out replies in this project's chat, how to load context without filling it, and where to record what a session found (CLAUDE.md, memory). Use it whenever you write a reply that reports results, numbers, causes or a recommendation, whenever you are about to read a log, a big file or a session transcript, and whenever something learnt in the session has to be written down, even if the user only says "запиши".
 ---
 
 # Chat and documentation layout (factorio-AIMod)
@@ -29,8 +29,20 @@ plan steps, chapter titles. Code, commit messages and `CLAUDE.md` stay in Englis
 
 ## 2. Loading context
 
-Reuse what is already in the conversation; Grep logs (`%TEMP%\aimod-headless\run-<seed>.log`, `output.log`)
-instead of reading them whole.
+Reuse what is already in the conversation. Tool output is most of what a chat carries: in the 29 chats of this
+repo (measured 2026-12-15) 61 % of the characters were tool results and 29 % tool calls, the user's own text
+0.1 %; 69 % of the calls ran above 200k tokens, 20 % above 400k, and 350 of 806 Reads were a repeat of an earlier
+Read of the same file (some of them right, after an edit).
+
+- **Logs.** Grep (`%TEMP%\aimod-headless\run-<seed>.log`, `output.log`) or read a slice; never a whole log.
+- **Big files** (`util/floorplan.lua`, `tools/planner/planner.js`, `PLAN.md` are 45-55k characters each): Grep
+  first, then Read with offset and limit. Do not Read again what is already in the conversation unless it changed.
+- **Session transcripts** (`.claude/projects/**/*.jsonl`): never Read whole; use a script or Grep.
+- **Wide digging** (many files, a long log, a comparison of runs): give it to a subagent (Sonnet, as
+  `sonnet-for-simple-tasks` in memory says) with the question and the form of the answer, so that only the
+  conclusion comes back.
+- **A settled choice.** Write it where section 3 says, say that it is settled, and put the next question to a
+  fresh session (`/clear`) rather than carry the old context along.
 
 ## 3. Recording what the session found
 
