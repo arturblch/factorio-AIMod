@@ -11,12 +11,15 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 
 ## Current blocker
 
-Endless wait for `engine-unit` with both blue blocks standing: from 122.7, for good from 125.3 the top task is
-`GatherResourceTask - engine-unit up to 14` ("No known way to get engine-unit"), only fuel upkeep interrupts it.
-Inferred, not traced: the bot is again after engines for blue packs by hand; the attempt-2 gate covers only a blueprint
-not yet built. Blue machines made 284 of the 300 packs, 237 were researched, so some 47 lie in chests, labs or machines.
-Next to look at: no hand supply of a pack whose block stands, and `carry_packs` bringing them.
-Behind it: blue machines lack red circuits 47 % of the time, those lack plastic 29 %.
+No gas in both games (seed 4): the plastic plant has `fluid_ingredient_shortage` from 115.0, the sulfur plant from
+117.5, to the end; all four blue machines then lack red circuits, whose machines lack plastic.
+Likely cause, not proven: the second pumpjack joins the first well's tank at 104.8-106, the crude network spans 401 tiles,
+over `default_pipeline_extent` 320. `pipeline_overextended` is inferred: the log has no status of refinery, pumpjacks or
+pipes. Cheapest check: print their status and crude, or join two such wells on the stand.
+Details: `.claude/runs/2026-12-23-engine-wait/verdict.md`.
+
+After the gas: the engine wait of attempt 2 is expected back; `change.patch` of that folder removes it, but needs a guard
+(skip only an input whose line is laid, or one the bot has no source for; unit test for a line never laid).
 
 ## Attempts
 
@@ -24,6 +27,7 @@ Behind it: blue machines lack red circuits 47 % of the time, those lack plastic 
 |---|---|---|---|---|
 | 1 | No hand supply for a pack whose blueprint is still to be built, also while a stage waits for its proof | `engines` resumes, `blue` is built, chemical 80.3 ± 3, `processing-unit` reached by ~140 | checker passed, but game2 stalled at minute 110 as before: `step` saw packs still to come only in `blueprint.packs` (labs), `BlueScienceLine2` leaves them in a chest (`outputs`) | no |
 | 2 | Attempt 1 plus `packs_of` (`packs` + `outputs`) | as in 1 | old stall gone (`engines` resumed 90.2, `blue` built), chemical 80.3, `processing-unit` 79 %, new endless wait at 125.3; ~140 prediction failed | yes, b536307 (judgement call) |
+| 3 | `ResearchTask.carried` no longer sends the bot to gather a machine-only item (`engine-unit`) | engine wait gone | wait gone, another took its place; chemical 80.3, `processing-unit` 79 %, stalled 142.7, 284 blue packs, same as b536307 | no |
 
 Attempt 2 was accepted on a judgement call: further on the leg to the next milestone than HEAD (0 % to 79 %) with
 nothing earlier later; read strictly ("one more milestone reached") it is a rejection, and it is not ahead of 139.3.
@@ -33,13 +37,13 @@ Seven rules: 1 (order), 6, 7 not worse (planner inputs unchanged); not checked: 
 ## Rejected
 
 - Attempt 1 (hand supply off only via stages' `ahead`): game2 stalled at minute 110, as before; cause incomplete.
+- Attempt 3 (`carried` skips machine-only inputs): game4 = game3 (80.3, 79 %, stalled 142.7, 284 packs); kept as `.claude/runs/2026-12-23-engine-wait/change.patch`.
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current blocker: 0 of 3 (new blocker; attempt 1 was at the old one, then 2 accepted).
-- Iterations in a row with neither milestone nor cause changed: 0 of 2. This one kept the milestone; the old cause is
-  fixed, but the new blocker is the same wait by another way, so a next iteration with no new milestone and this same
-  cause counts.
+- Rejected in a row at the current blocker: 0 of 3 (gas is new; attempt 3 was at the engine wait).
+- Iterations in a row with neither milestone nor cause changed: 0 of 2. Attempt 3's round kept the milestone but found
+  another cause (gas); the gas was already there in game 3.
 
 ## Questions for the user
 
