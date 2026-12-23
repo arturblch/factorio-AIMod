@@ -67,8 +67,18 @@ T.describe("Condition", function()
     T.truthy(Condition.holds(player, { stages = { "R17" } }, { R17 = true }), "stage through")
   end)
 
+  T.it("asks what has been made so far", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local statistics = game.forces.player.get_item_production_statistics(Lab.surface())
+    statistics.set_input_count("engine-unit", 0)
+    T.same(Condition.missing(player, { made = { ["engine-unit"] = 1 } }), { "made engine-unit 0/1" })
+    statistics.set_input_count("engine-unit", 1)
+    T.truthy(Condition.holds(player, { made = { ["engine-unit"] = 1 } }), "one made")
+    statistics.set_input_count("engine-unit", 0)
+  end)
+
   T.it("is known for every key the orders use", function()
-    for _, section in ipairs(MilestoneGoalTask.ORDERS.replay) do
+    for _, section in ipairs(MilestoneGoalTask.ORDERS.base) do
       for _, stage in ipairs(section.stages) do
         for key in pairs(stage.needs or {}) do
           T.truthy(Condition.knows(key), (stage.id or "own") .. ": " .. key)
@@ -139,7 +149,7 @@ T.describe("A stage that fills", function()
       stage.taken[#stage.build] = true
       return stage.build[#stage.build]
     end
-    T.eq(next_entry(), "SteamPowerRow4", "no engines stand")
+    T.eq(next_entry(), "SteamPowerRow8", "no engines stand")
     for i = 1, 4 do Lab.entity("steam-engine", { 10 * i, 20 }) end
     T.eq(next_entry(), "IronDrills")
     T.eq(next_entry(), "IronFurnaces")
@@ -176,7 +186,7 @@ T.describe("MilestoneGoalTask with stages", function()
   T.it("pushes one stage task at a time, the next once it is through", function()
     local player = Fakes.player{ surface = Lab.surface() }
     local machine = GoalMachine:new()
-    local task = MilestoneGoalTask:new{ order = "replay", milestone = "automation" }
+    local task = MilestoneGoalTask:new{ order = "base", milestone = "automation" }
     task:tick{ player = player, machine = machine }
     local first = machine.goals.current
     T.eq(getmetatable(first), StageTask, "a stage task")
@@ -187,7 +197,7 @@ T.describe("MilestoneGoalTask with stages", function()
   end)
 
   T.it("gives each stage the buildings that stand once it is done", function()
-    local stages = MilestoneGoalTask.stages("replay", "automation")
+    local stages = MilestoneGoalTask.stages("base", "automation")
     local names = {}
     for i = 1, 1 do for _, name in ipairs(stages[i].build) do names[#names + 1] = name end end
     local counts = Milestone.counts(names)
@@ -206,7 +216,7 @@ T.describe("MilestoneGoalTask with nothing to do", function()
     local calls = { work = 0, upkeep = 0 }
     MilestoneGoalTask.work = function() calls.work = calls.work + 1 end
     MilestoneGoalTask.upkeep = function() calls.upkeep = calls.upkeep + 1 end
-    MilestoneGoalTask.ORDERS.timed = { { milestone = "automation", stages = {} } }
+    MilestoneGoalTask.ORDERS.timed = { { milestone = "automation", research = {}, stages = {} } }
     local ok, err = pcall(function()
       local player = Fakes.player{ surface = Lab.surface() }
       local task = MilestoneGoalTask:new{ order = "timed", milestone = "automation" }
@@ -224,6 +234,54 @@ T.describe("MilestoneGoalTask with nothing to do", function()
   end)
 end)
 
+T.describe("A stage whose copies wait for the first to work", function()
+  local statistics
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.failed_goals = nil
+    statistics = game.forces.player.get_item_production_statistics(Lab.surface())
+    statistics.set_input_count("engine-unit", 0)
+  end)
+
+  T.it("sets itself aside after its first blueprint and goes on once that has made something", function()
+    local proof = { ["engine-unit"] = 1 }
+    MilestoneGoalTask.ORDERS.proven = { { milestone = "automation", research = {}, stages = {
+      { id = "A", build = { "BurnerToFurnace", "CoalRing4" }, proof = proof },
+      { id = "B", build = { "StoneToChest" } },
+    } } }
+    local ok, err = pcall(function()
+      local player, machine = Fakes.player{ surface = Lab.surface() }, GoalMachine:new()
+      local task = MilestoneGoalTask:new{ order = "proven", milestone = "automation" }
+      task:tick{ player = player, machine = machine }
+      local first = machine.goals.current
+      T.eq(first.id, "A")
+      T.same(first.proof, proof, "handed on by the order")
+      T.falsy(first:unproven(player), "nothing built: the first copy waits for nothing")
+      first.taken = { true }
+      first:tick{ player = player, machine = machine }
+      T.truthy(first.yielded and first:achieved{ player = player }, "off the stack")
+      machine.goals = machine.goals.next
+      task:tick{ player = player, machine = machine }
+      T.eq(machine.goals.current.id, "B", "the next stage meanwhile")
+      machine.goals = machine.goals.next -- B through
+      T.eq(MilestoneGoalTask.pick(player, MilestoneGoalTask.stages("proven"), { A = "suspended", B = "done" }, {}), nil, "still nothing made")
+      statistics.set_input_count("engine-unit", 1)
+      task:tick{ player = player, machine = machine }
+      T.eq(machine.goals.current, first, "the same task, once an engine is made")
+      T.falsy(first:unproven(player))
+    end)
+    MilestoneGoalTask.ORDERS.proven = nil
+    statistics.set_input_count("engine-unit", 0)
+    if not ok then error(err, 0) end
+  end)
+
+  T.it("has nothing to wait for with its last copy started", function()
+    local stage = StageTask:new{ id = "A", build = { "BurnerToFurnace", "CoalRing4" }, taken = { true, true }, proof = { ["engine-unit"] = 1 } }
+    T.falsy(stage:unproven(Fakes.player{ surface = Lab.surface() }))
+  end)
+end)
+
 T.describe("A stage with a start time", function()
   T.before_each(function()
     Lab.reset()
@@ -233,7 +291,7 @@ T.describe("A stage with a start time", function()
 
   -- `at` minutes of the second stage of an order of two
   local function run(at, test)
-    MilestoneGoalTask.ORDERS.timed = { { milestone = "automation", stages = {
+    MilestoneGoalTask.ORDERS.timed = { { milestone = "automation", research = {}, stages = {
       { id = "A", build = { "BurnerToFurnace", "CoalRing4" } },
       { id = "B", at = at, build = { "StoneToChest" } },
     } } }

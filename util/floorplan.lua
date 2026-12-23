@@ -111,7 +111,7 @@ local DIR4 = {[0]=0, [4]=1, [8]=2, [12]=3};
 local LINE = {[0]={0, 1}, [1]={-1, 0}, [2]={0, -1}, [3]={1, 0}};   -- the way the lines run (Orientation)
 
 -- The `after` of a cell is the item of its head in line, or ALL of them (a copy of a stack after the first). Its
--- `before` (while the plan is made): the items of its ends a taker's heads stand straight on, "a|b".
+-- `before`: the items of its ends a taker's heads stand straight on, "a|b".
 Floorplan.ALL = "*";
 local function in_line_with(after, item)
   return after ~= nil and (after == Floorplan.ALL or after == item or ("|" .. after .. "|"):find("|" .. item .. "|", 1, true) ~= nil);
@@ -865,11 +865,22 @@ local function same_port(shape, kind, a, b)
 end
 Floorplan.same_port = same_port;
 
+-- Whether a sender of shape `o_sh` sends, from its one end of `item`, every other item that rides a lane of the head
+-- of `item` of shape `t_sh` (a head two items share takes both from one sender: from two, a line would come for each
+-- and the second find its head taken; LabColumn's packs, 2026-12-20).
+local function fills_head(o_sh, t_sh, item)
+  for i, other in ipairs(t_sh.takes or EMPTY) do
+    if(other ~= item and same_port(t_sh, "in", item, other) and not same_port(o_sh, "out", item, other)) then return false; end
+  end
+  return true;
+end
+Floorplan.fills_head = fills_head;
+
 -- (want: the across position of the column a plate line should come from, to make a pair with the other plate's)
 function Plan:pick_sender(s, item, want)
   local best;
   for i, o in ipairs(self.cells) do
-    if(o ~= s and o.at and overlaps(o, s) and o.shape.ports.out[item]
+    if(o ~= s and o.at and overlaps(o, s) and o.shape.ports.out[item] and fills_head(o.shape, s.shape, item)
         and (not s.bp.fed_by or o.name == s.bp.fed_by) and (o.name == s.name or not has(o.bp.keeps, item))) then
       local free = true;
       for j, n in ipairs(self.nets) do
@@ -1732,7 +1743,7 @@ end
 -- send it to, or nil.
 function Plan:kept_waiting(s, item)
   for i, t in ipairs(self.cells) do
-    if(t.kept and t ~= s and t.at and overlaps(t, s) and t.shape.ports["in"][item]) then
+    if(t.kept and t ~= s and t.at and overlaps(t, s) and t.shape.ports["in"][item] and fills_head(s.shape, t.shape, item)) then
       local free = true;
       for j, n in ipairs(self.nets) do
         if(n.t == t and (n.item == item or same_port(t.shape, "in", n.item, item))) then free = false; end

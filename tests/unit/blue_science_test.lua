@@ -34,7 +34,7 @@ T.describe("The blue science blueprints", function()
   end
 
   T.it("are in the library without errors, powered", function()
-    for _, name in ipairs({ "EngineLine", "AdvCircuitLine", "BlueScienceLine", "BlueScienceLine2", "SulfurPlant" }) do
+    for _, name in ipairs({ "EngineLine", "AdvCircuitLine", "BlueScienceLine", "BlueScienceLine2", "BlueScienceBlock", "SulfurPlant" }) do
       local unit = BlueprintLibrary.get(name)
       T.truthy(unit, name .. " listed")
       T.same(BlueprintLibrary.checks(name).errors, {}, name .. " errors")
@@ -60,6 +60,21 @@ T.describe("The blue science blueprints", function()
     T.same(packs, { "chemical-science-pack", "chemical-science-pack" }, "the bot takes the packs from two chests")
   end)
 
+  T.it("the blue science block: iron and circuits in and on, engines handed on inside; steel and sulfur by chest", function()
+    local unit = BlueprintLibrary.get("BlueScienceBlock")
+    T.same(recipes(unit), { ["iron-gear-wheel"] = 1, pipe = 1, ["engine-unit"] = 2, ["chemical-science-pack"] = 2 }, "machines")
+    T.eq(#unit.ports, 4, "two heads, two ends")
+    for _, item in ipairs({ "iron-plate", "advanced-circuit" }) do
+      T.eq(unit.buildings[port(unit, "in", item).index].position.y, unit.buildings[port(unit, "out", item).index].position.y,
+        item .. ": one belt, straight through")
+    end
+    T.same(stocked(unit), { "iron-chest:steel-plate:chest", "iron-chest:steel-plate:chest", "iron-chest:sulfur:chest",
+      "iron-chest:sulfur:chest" }, "one item a chest")
+    local out = {}
+    for _, output in ipairs(unit.outputs) do out[#out + 1] = output.type end
+    T.same(out, { "chemical-science-pack", "chemical-science-pack" }, "the bot takes packs from two chests and nothing else")
+  end)
+
   T.it("the sulfur plant: a shore blueprint with its own pump, gas by pipe, sulfur left in a chest", function()
     local unit = BlueprintLibrary.get("SulfurPlant")
     T.truthy(unit, "listed")
@@ -75,15 +90,15 @@ T.describe("The blue science blueprints", function()
   end)
 
   -- the water goes in the plant's first box, the gas in its second (what the recipe lists them as), and with the
-  -- plant facing east the first is the north input: the pump must stand there and the gas pipe at the south one
-  T.it("the sulfur plant's pump and pipe stand on its water and gas inputs", function()
+  -- plant facing east the first is the north input: the pump's pipe must stand there and the gas pipe at the south one
+  T.it("the sulfur plant's two pipes stand on its water and gas inputs", function()
     Lab.reset()
     local unit = BlueprintLibrary.get("SulfurPlant")
-    local plant, pump, stub
+    local plant, water, stub
     for i, building in ipairs(unit.buildings) do
       if(building.type == "chemical-plant") then plant = building; end
-      if(building.type == "offshore-pump") then pump = building; end
       if(i == 3) then stub = building; end
+      if(building.type == "pipe" and i > 5) then water = building; end
     end
     T.eq(plant.direction, defines.direction.east, "the plant faces east")
     local entity = Lab.surface().create_entity{name="chemical-plant", position=plant.position, direction=plant.direction,
@@ -95,7 +110,8 @@ T.describe("The blue science blueprints", function()
     end
     T.eq(entity.get_fluid_filter(1).name, "water", "box 1")
     T.eq(entity.get_fluid_filter(2).name, "petroleum-gas", "box 2")
-    T.same(target(1), {x=pump.position.x, y=pump.position.y}, "the pump on the water input")
+    -- (a pump right against the plant gives it no water: tests/science_run.lua, phase blue, 2026-12-22)
+    T.same(target(1), {x=water.position.x, y=water.position.y}, "a pipe on the water input, between it and the pump")
     T.same(target(2), {x=stub.position.x, y=stub.position.y}, "the stub on the gas input")
     entity.destroy()
   end)
@@ -121,7 +137,7 @@ T.describe("The blue science blueprints", function()
 
   T.it("the advanced circuit line: iron and copper in and on, circuits out; plastic by chest", function()
     local unit = BlueprintLibrary.get("AdvCircuitLine")
-    T.same(recipes(unit), { ["electronic-circuit"] = 1, ["copper-cable"] = 1, ["advanced-circuit"] = 1 }, "machines")
+    T.same(recipes(unit), { ["electronic-circuit"] = 2, ["copper-cable"] = 1, ["advanced-circuit"] = 2 }, "machines")
     T.eq(#unit.ports, 5, "two heads, two ends, the circuits' end")
     for _, item in ipairs({ "iron-plate", "copper-plate" }) do
       local head, tail = port(unit, "in", item), port(unit, "out", item)
@@ -129,7 +145,7 @@ T.describe("The blue science blueprints", function()
       T.truthy(head.index ~= tail.index, item .. ": two belts")
     end
     T.truthy(port(unit, "out", "advanced-circuit"), "advanced circuit end")
-    T.same(stocked(unit), { "iron-chest:plastic-bar:chest" }, "the bot brings plastic and nothing else")
+    T.same(stocked(unit), { "iron-chest:plastic-bar:chest", "iron-chest:plastic-bar:chest" }, "the bot brings plastic and nothing else")
   end)
 
   T.it("the blue science line: engines and circuits in and on; sulfur by chest, packs left in a chest", function()
@@ -148,7 +164,7 @@ T.describe("The blue science blueprints", function()
   end)
 
   T.it("belts of each line enter and leave on the same rows, so copies stack", function()
-    for _, name in ipairs({ "EngineLine", "AdvCircuitLine", "BlueScienceLine", "BlueScienceLine2" }) do
+    for _, name in ipairs({ "EngineLine", "AdvCircuitLine", "BlueScienceLine", "BlueScienceLine2", "BlueScienceBlock" }) do
       local unit = BlueprintLibrary.get(name)
       local heads, ends = {}, {}
       for _, p in ipairs(unit.ports) do

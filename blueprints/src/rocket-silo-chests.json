@@ -1,0 +1,176 @@
+{
+ "blueprint": {
+  "label": "Rocket silo on chests: one of processing units, two of low density structures, five of rocket fuel (a stack each: ten parts)",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "rocket-silo"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "iron-chest",
+    "position": {
+     "x": 0.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 2,
+    "name": "iron-chest",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 3,
+    "name": "iron-chest",
+    "position": {
+     "x": 2.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 4,
+    "name": "iron-chest",
+    "position": {
+     "x": 3.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 5,
+    "name": "iron-chest",
+    "position": {
+     "x": 4.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 6,
+    "name": "iron-chest",
+    "position": {
+     "x": 5.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 7,
+    "name": "iron-chest",
+    "position": {
+     "x": 6.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 8,
+    "name": "iron-chest",
+    "position": {
+     "x": 7.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 9,
+    "name": "fast-inserter",
+    "position": {
+     "x": 0.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 10,
+    "name": "fast-inserter",
+    "position": {
+     "x": 1.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 11,
+    "name": "fast-inserter",
+    "position": {
+     "x": 2.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 12,
+    "name": "inserter",
+    "position": {
+     "x": 3.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 13,
+    "name": "inserter",
+    "position": {
+     "x": 4.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 14,
+    "name": "inserter",
+    "position": {
+     "x": 5.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 15,
+    "name": "inserter",
+    "position": {
+     "x": 6.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 16,
+    "name": "inserter",
+    "position": {
+     "x": 7.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 17,
+    "name": "rocket-silo",
+    "position": {
+     "x": 4.5,
+     "y": 7.5
+    }
+   },
+   {
+    "entity_number": 18,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 2.5,
+     "y": 0.5
+    }
+   },
+   {
+    "entity_number": 19,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 0.5
+    }
+   },
+   {
+    "entity_number": 20,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 8.5,
+     "y": 2.5
+    }
+   }
+  ]
+ }
+}

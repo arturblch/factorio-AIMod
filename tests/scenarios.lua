@@ -11,7 +11,7 @@
    - minutes: the time limit of the scenario
 ]]
 return {
-  stall_minutes = 20, -- a run with no technology researched or blueprint placed for this long has hung
+  stall_minutes = 20, -- a run with no blueprint placed and no twentieth of a technology researched for this long has hung
   default = "automation",
   list = {
     ["automation"] = {milestones = "automation", minutes = 25},
@@ -20,6 +20,7 @@ return {
     ["logistic-science-pack"] = {milestones = "logistic-science-pack", minutes = 90},
     ["oil-gathering"] = {milestones = "oil-gathering", minutes = 150},
     ["chemical-science-pack"] = {milestones = "chemical-science-pack", minutes = 240},
+    ["processing-unit"] = {milestones = "processing-unit", minutes = 200}, -- the blue science and its copies
     ["rocket"] = {rocket = true, minutes = 240},
     ["endless"] = {minutes = 60},
   },

@@ -85,3 +85,19 @@ jobs:
             ${{ runner.temp }}/aimod-headless/data/script-output/
           if-no-files-found: ignore
           retention-days: 14
+
+  # the lanes the library declares against the layouts (tools/check-lanes.js; Node only, no game)
+  lanes:
+    name: blueprint lanes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check lanes
+        run: |
+          node tools/planner/build-data.js
+          node tools/check-lanes.js
+      - name: Check the build order (blueprints/orders.lua is what base.lua and the library give)
+        run: |
+          node tools/make-order.js --selftest
+          node tools/make-order.js --check

@@ -20,10 +20,10 @@
 local BURNER = {power=true, labs=true};
 
 return {
-  ["automation"] = {order="replay", short=BURNER},
-  ["electric-mining-drill"] = {order="replay", short=BURNER},
-  ["steel-processing"] = {order="replay", short=BURNER},
-  ["logistic-science-pack"] = {order="replay", short=BURNER},
-  ["oil-gathering"] = {order="replay", short={power=true, labs=true, red=true, green=true}},
+  ["automation"] = {order="base", short=BURNER},
+  ["electric-mining-drill"] = {order="base", short=BURNER},
+  ["steel-processing"] = {order="base", short=BURNER},
+  ["logistic-science-pack"] = {order="base", short=BURNER},
+  ["oil-gathering"] = {order="base", short={power=true, labs=true, red=true, green=true}},
   ["rocket-silo"] = {extra={["rocket-silo"]=1, ["rocket-part"]=100}},
 };

@@ -33,6 +33,7 @@ const Blueprints = (() => {
     // (oil: the game's chemical plant and refinery are assembling machines, with a recipe, that take their fluids by pipe)
     'oil-refinery': { type: 'assembling-machine', w: 5, h: 5, speed: 1 },
     'chemical-plant': { type: 'assembling-machine', w: 3, h: 3, speed: 1 },
+    'rocket-silo': { type: 'assembling-machine', w: 9, h: 9, speed: 1, recipe: 'rocket-part' }, // (its recipe is fixed)
     'pipe': { type: 'pipe', w: 1, h: 1 },
     'pipe-to-ground': { type: 'pipe-to-ground', w: 1, h: 1 },
     'iron-chest': { type: 'container', w: 1, h: 1 },
@@ -107,7 +108,7 @@ const Blueprints = (() => {
       if (!proto) return { problem: 'unknown entity ' + e.name + ' (tools/planner/blueprints.js: ENTITY)' };
       const p = {
         name: e.name, proto, type: proto.type, pos: e.pos, d: e.d, belt_end: e.belt_end,
-        recipe: proto.type === 'assembling-machine' ? e.recipe || null : null, bar: proto.type === 'container' ? e.bar : null,
+        recipe: proto.type === 'assembling-machine' ? e.recipe || proto.recipe || null : null, bar: proto.type === 'container' ? e.bar : null,
       };
       p.tiles = footprint(proto, p.pos, p.d);
       if (p.type === 'mining-drill') p.mines = miningArea(proto, p.pos);
@@ -128,7 +129,7 @@ const Blueprints = (() => {
     });
     const buildings = parts.map(p => ({
       type: p.name, x: p.pos[0] - x0, y: p.pos[1] - y0, direction: p.d,
-      belt_end: p.belt_end || null, recipe: p.recipe, bar: p.bar,
+      belt_end: p.belt_end || null, recipe: p.proto.recipe ? null : p.recipe, bar: p.bar,
     }));
     const at = (x, y) => { const i = owner.get(key(Math.floor(x), Math.floor(y))); return i === undefined ? null : i; };
     const offset = (p, v) => { const r = rotate(v, p.d); return [p.pos[0] + r[0], p.pos[1] + r[1]]; };
@@ -217,6 +218,8 @@ const Blueprints = (() => {
         const rest = new Set([...wanted].filter(item => !byBelt.has(item)));
         if (rest.size) { wanted.clear(); rest.forEach(item => wanted.add(item)); }
       }
+      const said = (spec.stocks || {})[i + 1]; // (which chest of two holds what)
+      if (said && wanted.has(said)) { wanted.clear(); wanted.add(said); }
       const items = [...wanted].sort();
       if (items.length > 1) return { problem: p.name + ' ' + (i + 1) + ' would have to hold ' + items.join(', ') + ': one item a chest' };
       add(receives, i, items[0] || FUEL);

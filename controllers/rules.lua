@@ -22,6 +22,8 @@ require 'controllers/rules/rebuild_depleted'
 require 'controllers/rules/wire_poles'
 require 'controllers/rules/connect_belts'
 require 'controllers/rules/connect_pipes'
+require 'controllers/rules/stock_chests'
+require 'controllers/rules/carry_packs'
 require 'controllers/rules/research'
 require 'controllers/rules/research_after_blueprint'
 require 'controllers/rules/build_next'
@@ -47,6 +49,7 @@ Rules = {};
 Rules.LIST = {
   -- upkeep, first each time the order is on top
   Refuel, RefuelLittleByHand, StashSurplus, EmptyCoal, RebuildDepleted, WirePoles, ConnectBelts, ConnectPipes,
+  StockChests, CarryPacks,
   -- the step of the order, once no upkeep is due
   Research, ResearchAfterBlueprint, BuildNext, ResearchTopup, FeedAssemblers,
   -- building a blueprint

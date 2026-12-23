@@ -13,8 +13,8 @@
 
     engine-line       iron plates on one belt; gears and pipes made beside the engine machine and put straight
                       into it; steel from a chest; engines onto a belt of their own (0.075 a second)
-    adv-circuit-line  iron and copper plates on two belts; cable and circuit machines feed the advanced circuit
-                      machine below them (cable, circuits); plastic from a chest; circuits onto a belt (0.125 a second)
+    adv-circuit-line  iron and copper plates on two belts; cable and circuit machines feed the two advanced
+                      circuit machines below them (cable, circuits); plastic from a chest; circuits onto a belt (0.25 a second)
     blue-science-line engines on one belt, advanced circuits on another; sulfur from a chest; packs into a chest
                       (0.0625 a second: a machine's 24 s make 2 packs)
     blue-science-line2 the same machine on both sides of the two belts (0.125 a second): a second type for the stage
@@ -84,26 +84,35 @@ function engineLine() {
     'engine-unit', g);
 }
 
-// ---- advanced circuits: circuit and cable machines on the two plate belts, the advanced circuit machine under them
+// ---- advanced circuits: a cable machine between two circuit machines, two advanced circuit machines under them, each at the cable
+//   machine and at a circuit machine of its own (the cable machine is 83 % at work; one circuit machine would do for six of them,
+//   but reaches one). 14.5 a minute on the stand against 7.3 of one of each, on the same tiles (2026-12-23)
 //   belts y 0 (iron) and y 1 (copper); inserters y 2 (long over the copper one); machines y 3-5 and 7-9
+//   belt y 11: the product; chests y 12: plastic, stocked by the bot, under the product's belt
 function advCircuitLine() {
   const g = new Grid();
   g.belt(0, 0, 11, 0, E);                    // iron plates
   g.belt(0, 1, 11, 1, E);                    // copper plates
   g.machine(0, 3, 'electronic-circuit');
   g.machine(4, 3, 'copper-cable');
-  g.long(1, 2, N);                           // iron over the copper belt into the circuit machine
-  g.inserter(5, 2, N);                       // copper into the cable machine
-  g.inserter(3, 4, E);                       // cable into the circuit machine
+  g.machine(8, 3, 'electronic-circuit');
+  g.long(1, 2, N);                           // iron over the copper belt into the circuit machines
+  g.inserter(5, 2, N);                       // copper into the cable machine: 1.25 a second, two inserters
+  g.inserter(6, 2, N);
+  g.long(9, 2, N);
+  g.inserter(3, 4, E);                       // cable into the circuit machines
+  g.inserter(7, 4, W);
   g.machine(2, 7, 'advanced-circuit');
-  g.inserter(2, 6, N);                       // circuits down
-  g.inserter(4, 6, N);                       // cable down
-  g.chest(3, 12);                            // plastic, stocked by the bot, under the circuit belt
-  g.long(3, 10, S);                          // over the belt into the advanced circuit machine
-  g.inserter(4, 10, N);                      // advanced circuits out onto their belt
+  g.machine(6, 7, 'advanced-circuit');
+  for (const x of [2, 4, 6, 8]) g.inserter(x, 6, N);   // circuits, cable, cable, circuits down
+  for (const [chest, out] of [[3, 4], [7, 6]]) {
+    g.chest(chest, 12);                      // plastic
+    g.long(chest, 10, S);                    // over the belt into the advanced circuit machine
+    g.inserter(out, 10, N);                  // advanced circuits out onto their belt
+  }
   g.belt(0, 11, 11, 11, E);                  // the whole width: stacked copies hand theirs on along it
-  for (const [x, y] of [[3, 2], [3, 6], [5, 10], [7, 2]]) g.pole(x, y);
-  return write('adv-circuit-line', 'Advanced circuit line: cable and circuit machines on iron and copper belts that go on, plastic from a chest, advanced circuits on a belt of their own',
+  for (const [x, y] of [[3, 2], [7, 2], [3, 6], [7, 6], [5, 10]]) g.pole(x, y);
+  return write('adv-circuit-line', 'Advanced circuit line: a cable machine between two circuit machines on iron and copper belts that go on, two advanced circuit machines, plastic from chests, advanced circuits on a belt of their own',
     'advanced-circuit', g);
 }
 
@@ -158,16 +167,20 @@ function blueScienceLine2() {
 function sulfurPlant() {
   const g = new Grid();
   g.put('chemical-plant', 3, 0, 3, 3, E, { recipe: 'sulfur' });   // 1
-  g.put('offshore-pump', 6, 0, 1, 1, E);                           // 2
+  g.put('offshore-pump', 7, 0, 1, 1, E);                           // 2
   g.put('pipe', 6, 2, 1, 1);                                       // 3
   g.put('pipe', 6, 3, 1, 1);                                       // 4
   g.put('pipe', 6, 4, 1, 1);                                       // 5: fluid_in_at
   g.inserter(2, 1, E);                                             // sulfur out, west, into the chest
-  g.chest(1, 1);
+  g.put('iron-chest', 1, 1, 1, 1, 0, { bar: 2 });                   // two stacks are plenty
   g.pole(2, 0);
-  return write('sulfur-plant', 'Sulfur plant on the shore: an offshore pump into the plant, petroleum gas by a pipe from the south, sulfur into a chest',
+  g.put('pipe', 6, 0, 1, 1);                                       // pump to plant: right against it the pump gave no water
+  return write('sulfur-plant', 'Sulfur plant on the shore: an offshore pump and a pipe into the plant, petroleum gas by a pipe from the south, sulfur into a chest',
     'sulfur', g);
 }
+
+module.exports = { Grid, write, N, E, S, W };
+if (require.main !== module) return;
 
 const strings = {
   'engine-line': engineLine(),

@@ -1,0 +1,19 @@
+Железо рукой, от подачи до подачи | 36,-125,46.99,-97 | 68 | inside 192, cut 34, power and wires cut 51
+Плавильня меди, вставка 11x27 | 51,-312,61.99,-285.01 | 86.5 | inside 189, cut 4, power and wires cut 42
+Сталь, половина пары | 7,-312,17.99,-261 | 95 | inside 346, cut 27, power and wires cut 112
+Сталь, вся зеркальная пара | -24,-312,-3,-261 | 95 | inside 649, cut 3, power and wires cut 33
+Колонна, верх (вставка 11x33) | 56,-285.99,66.99,-253.01 | 118 | inside 201, cut 12, power and wires cut 70
+Колонна, низ (вставка 11x22) | 56,-253,66.99,-231 | 118 | inside 118, cut 6, power and wires cut 16
+Колонна целиком | 56,-285.99,66.99,-231 | 118 | inside 322, cut 12, power and wires cut 68
+Красная и зелёная наука вместе | 37,-173.5,49.99,-138 | 47 | inside 191, cut 9, power and wires cut 17
+Только красная наука | 37,-173.5,43.4,-138 | 47 | inside 67, cut 13, power and wires cut 22
+Первые схемы | 32,-136,40.99,-124 | 46 | inside 28, cut 12, power and wires cut 36
+Лаборатории | 21,-226,39.99,-177 | 110 | inside 419, cut 20, power and wires cut 35
+Двигатели и синяя наука | 52,-230,66.99,-175.5 | 72 | inside 400, cut 53, power and wires cut 38
+Красные схемы, два столба | 68,-230,83.99,-152 | 72 | inside 480, cut 60, power and wires cut 41
+НПЗ до воды | 86,-210.5,94.99,-160 | 53.6 | inside 148, cut 2, power and wires cut 2
+НПЗ с водой | 86,-210.5,94.99,-160 | 63.2 | inside 193, cut 20, power and wires cut 13
+Фиолетовая наука | 20,-281,33.99,-230 | 100 | inside 382, cut 8, power and wires cut 62
+Ракетная шахта | -3,-240,4.99,-234 | 118 | inside 0, cut 20, power and wires cut 10
+Электростанция | -26,-55,-10,45 | 60 | inside 339, cut 6, power and wires cut 2
+Ячейка бура 5x6 | -354.9,-253.9,-350,-248 | 79 | inside 7, cut 2, power and wires cut 4

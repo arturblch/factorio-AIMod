@@ -101,7 +101,8 @@ local function snapshot(tick, player, machine)
   log("[test]   around: " .. table.concat(around, " ") .. " | tiles N/E/S/W: " .. table.concat(tiles, " "))
   -- assembling machines (with their recipe) and chests too
   local built = player.surface.find_entities_filtered{
-    name = {"burner-mining-drill", "stone-furnace", "assembling-machine-1", "wooden-chest"}, force = player.force}
+    name = {"burner-mining-drill", "stone-furnace", "assembling-machine-1", "assembling-machine-2", "chemical-plant",
+      "wooden-chest"}, force = player.force}
   for _, e in pairs(built) do
     local crafter = e.type == "furnace" or e.type == "assembling-machine"
     local fuel = e.get_fuel_inventory()
@@ -137,7 +138,9 @@ end
 local function packs_made()
   local force = game.forces.player
   return "packs made: red " .. ResearchTriggerTask.made(force, "automation-science-pack") ..
-    ", green " .. ResearchTriggerTask.made(force, "logistic-science-pack")
+    ", green " .. ResearchTriggerTask.made(force, "logistic-science-pack") ..
+    ", blue " .. ResearchTriggerTask.made(force, "chemical-science-pack") .." (engines " .. ResearchTriggerTask.made(force, "engine-unit") ..
+    ", red circuits " .. ResearchTriggerTask.made(force, "advanced-circuit") .. ", sulfur " .. ResearchTriggerTask.made(force, "sulfur") .. ")"
 end
 
 --[[
@@ -152,7 +155,7 @@ end
 
 -- Prints what held the leg towards `tech` (tests/held.lua) and starts the next.
 local function report_held(player, t, tech, tick, reached)
-  local needs, made, made_at = Held.needs(Milestone.get(tech).research), {}, {}
+  local needs, made, made_at = Held.needs(MilestoneGoalTask.research_of(tech)), {}, {}
   for _, pack in ipairs(Held.pack_names()) do
     made_at[pack] = ResearchTriggerTask.made(player.force, pack)
     made[pack] = made_at[pack] - (t.held.made_at[pack] or 0)
@@ -169,6 +172,10 @@ local function report_held(player, t, tech, tick, reached)
   table.sort(names)
   for i, key in ipairs(names) do names[i] = key .. " x" .. counts[key] end
   if #names > 0 then log("[test] held   belt heads with no line: " .. table.concat(names, ", ")) end
+  local idle, still = Held.idle(Rule.blueprints(player)), {}
+  for name, n in pairs(idle) do still[#still + 1] = name .. " x" .. n end
+  table.sort(still)
+  if #still > 0 then log("[test] held   stands and has made nothing: " .. table.concat(still, ", ")) end
   for _, row in ipairs(ConnectBelts.budget(player)) do log("[test] held   plates " .. ConnectBelts.budget_line(row)) end
   for _, entry in ipairs(storage.not_built and storage.not_built[player.index] or {}) do
     if entry.tick >= t.held.from then
@@ -216,15 +223,18 @@ local function goal_reached(scenario)
   return game.forces.player.technologies[scenario.milestones].researched
 end
 
--- What counts as progress for the stall check: blueprints placed and
--- technologies researched.
+-- What counts as progress for the stall check: blueprints placed, technologies researched, and each twentieth of the one
+-- being researched (processing-unit takes 300 blue packs, over an hour on one block: seed 4 was called stalled at 115 min
+-- with its labs at work, 2026-12-22).
 local function progress()
   local count = 0
   for _, tech in pairs(game.forces.player.technologies) do
     if tech.researched then count = count + 1 end
   end
   local manager = storage.resource_managers and storage.resource_managers[1]
-  return count + (manager and #manager.sources or 0)
+  local force = game.forces.player
+  local part = force.current_research and math.floor(force.research_progress * 20) or 0
+  return count .. " " .. (manager and #manager.sources or 0) .. " " .. part
 end
 
 -- `--test-arg` holds a comma separated list of flags
@@ -419,6 +429,6 @@ script.on_event(defines.events.on_tick, function(event)
   elseif event.tick >= t.limit then
     conclude(player, machine, event.tick, (scenario.rocket or scenario.milestones) and "TIME LIMIT" or nil)
   elseif event.tick - (t.progress_at or 0) >= SCENARIOS.stall_minutes * 3600 then
-    conclude(player, machine, event.tick, "STALLED (no research or blueprint for " .. SCENARIOS.stall_minutes .. " minutes)")
+    conclude(player, machine, event.tick, "STALLED (no research done or blueprint placed for " .. SCENARIOS.stall_minutes .. " minutes)")
   end
 end)

@@ -1,0 +1,90 @@
+2 x 18x6 (28): pipe 7, transport-belt 6, steam-engine 4, small-electric-pole 3, chemical-plant 2, boiler 2, long-handed-inserter 2, inserter 2
+    69.1m@96.5,-171.5 69.1m@96.5,-171.5
+7 x 18x6 (29): pipe 8, transport-belt 6, steam-engine 4, small-electric-pole 3, chemical-plant 2, boiler 2, long-handed-inserter 2, inserter 2
+    69.1m@96.5,-177.5 69.1m@96.5,-177.5 69.1m@96.5,-183.5 69.2m@96.5,-189.5 69.2m@96.5,-195.5 69.2m@96.5,-201.5 69.2m@96.5,-207.5
+1 x 3x22 (20): lab 8, inserter 8, small-electric-pole 4
+    71.4m@18.5,-199.5
+1 x 15x6 (26): lab 8, inserter 8, small-electric-pole 5, long-handed-inserter 2, underground-belt 2, transport-belt 1
+    71.6m@22.5,-206.5
+2 x 3x6 (8): pipe 4, pipe-to-ground 2, chemical-plant 2
+    71.7m@80.5,-191.5 71.7m@80.5,-197.5
+1 x 9x20 (60): pipe 51, pipe-to-ground 4, small-electric-pole 4, oil-refinery 1
+    72.3m@86.5,-229.5
+1 x 11x27 (177): transport-belt 64, inserter 50, fast-transport-belt 26, steel-furnace 24, small-electric-pole 9, underground-belt 3, splitter 1
+    74.9m@62.5,-311.5
+4 x 11x27 (180): transport-belt 88, inserter 50, steel-furnace 24, small-electric-pole 14, underground-belt 3, splitter 1
+    75.2m@51.5,-311.5 75.2m@40.5,-311.5 75.2m@29.5,-311.5 87.2m@18.5,-311.5
+33 x 5x6 (9): electric-mining-drill 4, transport-belt 2, underground-belt 2, small-electric-pole 1
+    76.1m@-347.5,-253.5 76.1m@-354.5,-253.5 76.1m@-354.5,-259.5 76.1m@-361.5,-253.5 76.1m@-361.5,-247.5 76.1m@-361.5,-241.5 76.1m@-354.5,-241.5 76.1m@-354.5,-235.5 76.1m@-347.5,-235.5 76.1m@-347.5,-241.5 76.1m@-340.5,-241.5 76.1m@-347.5,-247.5 ...
+1 x 5x6 (7): transport-belt 2, underground-belt 2, electric-mining-drill 2, small-electric-pole 1
+    76.1m@-354.5,-265.5
+1 x 3x6 (6): transport-belt 2, underground-belt 2, small-electric-pole 1, electric-mining-drill 1
+    76.1m@-347.5,-265.5
+1 x 5x6 (8): electric-mining-drill 3, transport-belt 2, underground-belt 2, small-electric-pole 1
+    76.1m@-347.5,-259.5
+1 x 5x6 (8): electric-mining-drill 3, transport-belt 2, underground-belt 2, small-electric-pole 1
+    76.1m@-361.5,-259.5
+1 x 9x12 (35): fast-inserter 16, assembling-machine-2 8, small-electric-pole 7, inserter 4
+    80.1m@68.5,-281.5
+1 x 9x11 (19): fast-inserter 8, small-electric-pole 5, assembling-machine-2 4, inserter 2
+    80.1m@68.5,-274.5
+1 x 5x3 (5): fast-inserter 2, assembling-machine-2 1, inserter 1, small-electric-pole 1
+    80.2m@68.5,-263.5
+3 x 11x33 (192): transport-belt 92, fast-inserter 31, small-electric-pole 21, assembling-machine-2 13, inserter 13, underground-belt 8, long-handed-inserter 3, steel-furnace 3, splitter 2, chemical-plant 2, pipe-to-ground 2, pipe 2
+    81.4m@56.5,-285.5 81.4m@45.5,-285.5 81.4m@34.5,-285.5
+1 x 9x6 (19): long-handed-inserter 8, assembling-machine-2 4, small-electric-pole 3, fast-inserter 2, inserter 2
+    82.4m@68.5,-246.5
+1 x 9x6 (25): long-handed-inserter 8, assembling-machine-2 4, transport-belt 4, small-electric-pole 3, fast-inserter 2, underground-belt 2, inserter 2
+    82.4m@68.5,-240.5
+3 x 11x22 (103): transport-belt 22, long-handed-inserter 20, fast-inserter 14, assembling-machine-2 14, underground-belt 10, small-electric-pole 10, pipe 6, inserter 5, pipe-to-ground 2
+    83.5m@56.5,-252.5 83.5m@45.5,-252.5 83.5m@34.5,-252.5
+17 x 12x4 (12): steam-engine 4, boiler 2, pipe 2, inserter 2, small-electric-pole 2
+    84.4m@102.5,-212.5 84.4m@102.5,-218.5 84.4m@102.5,-224.5 84.4m@102.5,-230.5 84.4m@102.5,-236.5 84.4m@102.5,-242.5 84.4m@102.5,-248.5 84.4m@102.5,-254.5 84.4m@102.5,-260.5 84.4m@102.5,-266.5 84.4m@102.5,-272.5 84.4m@102.5,-278.5 ...
+1 x 11x51 (329): transport-belt 128, inserter 96, steel-furnace 48, small-electric-pole 26, fast-transport-belt 25, underground-belt 3, fast-inserter 2, splitter 1
+    87.4m@7.5,-311.5
+1 x 10x50.5 (281): inserter 96, transport-belt 80, steel-furnace 48, small-electric-pole 26, fast-transport-belt 25, underground-belt 3, fast-inserter 2, splitter 1
+    87.4m@-2.5,-311.5
+1 x 21.5x52.5 (604): transport-belt 204, inserter 192, steel-furnace 96, small-electric-pole 51, fast-transport-belt 50, underground-belt 6, fast-inserter 4, roboport 1
+    89.5m@-24,-311.5
+32 x 5x6 (9): electric-mining-drill 4, transport-belt 2, underground-belt 2, small-electric-pole 1
+    90.3m@25.5,-372.5 90.3m@25.5,-378.5 90.3m@25.5,-384.5 90.3m@25.5,-390.5 90.3m@25.5,-396.5 90.3m@32.5,-396.5 90.3m@32.5,-390.5 90.3m@32.5,-384.5 90.3m@32.5,-378.5 90.3m@32.5,-402.5 90.3m@25.5,-402.5 90.3m@18.5,-402.5 ...
+1 x 3x6 (7): transport-belt 2, underground-belt 2, electric-mining-drill 2, small-electric-pole 1
+    90.3m@13.5,-396.5
+1 x 5x6 (8): electric-mining-drill 3, transport-belt 2, underground-belt 2, small-electric-pole 1
+    90.4m@39.5,-366.5
+1 x 3x6 (7): transport-belt 2, electric-mining-drill 2, underground-belt 2, small-electric-pole 1
+    90.4m@46.5,-396.5
+1 x 5x6 (7): transport-belt 2, underground-belt 2, electric-mining-drill 2, small-electric-pole 1
+    90.4m@39.5,-402.5
+1 x 5x6 (8): electric-mining-drill 3, transport-belt 2, underground-belt 2, small-electric-pole 1
+    90.4m@18.5,-366.5
+1 x 1x5 (5): inserter 2, long-handed-inserter 2, small-electric-pole 1
+    93.4m@31.5,-236.5
+1 x 3x16 (15): lab 6, inserter 6, small-electric-pole 3
+    93.8m@22.5,-223.5
+1 x 14x7 (37): transport-belt 9, long-handed-inserter 9, fast-inserter 6, small-electric-pole 4, assembling-machine-2 4, inserter 4, storage-chest 1
+    94.3m@20.5,-244.5
+5 x 14x7 (40): transport-belt 12, long-handed-inserter 9, fast-inserter 6, small-electric-pole 4, assembling-machine-2 4, inserter 4, storage-chest 1
+    94.3m@20.5,-250.5 94.3m@20.5,-262.5 94.3m@20.5,-268.5 94.3m@20.5,-274.5 94.3m@20.5,-280.5
+1 x 14x7 (39): transport-belt 11, long-handed-inserter 9, fast-inserter 6, small-electric-pole 4, assembling-machine-2 4, inserter 4, storage-chest 1
+    94.3m@20.5,-256.5
+3 x 15x6 (11): transport-belt 6, long-handed-inserter 3, small-electric-pole 1, lab 1
+    96.9m@25.5,-182.5 96.9m@25.5,-188.5 96.9m@25.5,-194.5
+1 x 15x6 (10): transport-belt 6, long-handed-inserter 3, lab 1
+    96.9m@25.5,-200.5
+1 x 15x6 (30): transport-belt 6, fast-inserter 6, long-handed-inserter 5, lab 5, underground-belt 4, small-electric-pole 4
+    97m@25.5,-212.5
+1 x 15x6 (27): fast-inserter 6, long-handed-inserter 5, lab 5, underground-belt 4, small-electric-pole 4, transport-belt 3
+    97m@25.5,-218.5
+1 x 15x6 (28): fast-inserter 6, long-handed-inserter 5, lab 5, transport-belt 4, underground-belt 4, small-electric-pole 4
+    97m@25.5,-224.5
+7 x 8x6 (19): transport-belt 6, pipe 6, assembling-machine-2 2, long-handed-inserter 2, inserter 2, small-electric-pole 1
+    98.2m@93.5,-271.5 98.2m@93.5,-277.5 98.2m@93.5,-283.5 98.2m@93.5,-289.5 98.2m@93.5,-295.5 98.2m@93.5,-301.5 98.2m@93.5,-307.5
+3 x 5x6 (10): inserter 6, small-electric-pole 2, assembling-machine-2 2
+    100.2m@11.5,-238.5 100.2m@11.5,-244.5 100.2m@11.5,-250.5
+1 x 16x1 (6): beacon 6
+    109.1m@-10.5,-230.5
+1 x 1x16 (6): beacon 6
+    109.2m@-7.5,-248.5
+1 x 6x30 (65): pipe 30, assembling-machine-2 10, long-handed-inserter 10, inserter 10, small-electric-pole 5
+    111.7m@86.5,-295.5

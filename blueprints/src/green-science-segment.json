@@ -1,6 +1,6 @@
 {
  "blueprint": {
-  "label": "Green science segment: two green machines on a belt of inserters and transport belts that goes on, packs onto a belt that goes on beside the red pack belt passing through; copies stack",
+  "label": "Green science segment: two green machines on a belt of inserters and transport belts that goes on, packs onto the right lane of the red pack belt passing through; copies stack",
   "item": "blueprint",
   "icons": [
    {
@@ -67,150 +67,96 @@
    },
    {
     "entity_number": 7,
-    "name": "transport-belt",
-    "position": {
-     "x": 1.5,
-     "y": 0.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 8,
-    "name": "transport-belt",
-    "position": {
-     "x": 1.5,
-     "y": 1.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 9,
-    "name": "transport-belt",
-    "position": {
-     "x": 1.5,
-     "y": 2.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 10,
-    "name": "transport-belt",
-    "position": {
-     "x": 1.5,
-     "y": 3.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 11,
-    "name": "transport-belt",
-    "position": {
-     "x": 1.5,
-     "y": 4.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 12,
-    "name": "transport-belt",
-    "position": {
-     "x": 1.5,
-     "y": 5.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 13,
     "name": "assembling-machine-1",
     "position": {
      "x": 4.5,
      "y": 1.5
     },
     "recipe": "logistic-science-pack"
+   },
+   {
+    "entity_number": 8,
+    "name": "long-handed-inserter",
+    "position": {
+     "x": 2.5,
+     "y": 1.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 9,
+    "name": "inserter",
+    "position": {
+     "x": 6.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 10,
+    "name": "inserter",
+    "position": {
+     "x": 6.5,
+     "y": 1.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 11,
+    "name": "assembling-machine-1",
+    "position": {
+     "x": 4.5,
+     "y": 4.5
+    },
+    "recipe": "logistic-science-pack"
+   },
+   {
+    "entity_number": 12,
+    "name": "long-handed-inserter",
+    "position": {
+     "x": 2.5,
+     "y": 4.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 13,
+    "name": "inserter",
+    "position": {
+     "x": 6.5,
+     "y": 3.5
+    },
+    "direction": 4
    },
    {
     "entity_number": 14,
     "name": "inserter",
     "position": {
-     "x": 2.5,
-     "y": 1.5
+     "x": 6.5,
+     "y": 4.5
     },
     "direction": 4
    },
    {
     "entity_number": 15,
-    "name": "inserter",
+    "name": "transport-belt",
     "position": {
-     "x": 6.5,
+     "x": 7.5,
      "y": 0.5
     },
-    "direction": 4
+    "direction": 8
    },
    {
     "entity_number": 16,
-    "name": "inserter",
+    "name": "transport-belt",
     "position": {
-     "x": 6.5,
+     "x": 7.5,
      "y": 1.5
     },
-    "direction": 4
+    "direction": 8
    },
    {
     "entity_number": 17,
-    "name": "assembling-machine-1",
-    "position": {
-     "x": 4.5,
-     "y": 4.5
-    },
-    "recipe": "logistic-science-pack"
-   },
-   {
-    "entity_number": 18,
-    "name": "inserter",
-    "position": {
-     "x": 2.5,
-     "y": 4.5
-    },
-    "direction": 4
-   },
-   {
-    "entity_number": 19,
-    "name": "inserter",
-    "position": {
-     "x": 6.5,
-     "y": 3.5
-    },
-    "direction": 4
-   },
-   {
-    "entity_number": 20,
-    "name": "inserter",
-    "position": {
-     "x": 6.5,
-     "y": 4.5
-    },
-    "direction": 4
-   },
-   {
-    "entity_number": 21,
-    "name": "transport-belt",
-    "position": {
-     "x": 7.5,
-     "y": 0.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 22,
-    "name": "transport-belt",
-    "position": {
-     "x": 7.5,
-     "y": 1.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 23,
     "name": "transport-belt",
     "position": {
      "x": 7.5,
@@ -219,7 +165,7 @@
     "direction": 8
    },
    {
-    "entity_number": 24,
+    "entity_number": 18,
     "name": "transport-belt",
     "position": {
      "x": 7.5,
@@ -228,7 +174,7 @@
     "direction": 8
    },
    {
-    "entity_number": 25,
+    "entity_number": 19,
     "name": "transport-belt",
     "position": {
      "x": 7.5,
@@ -237,7 +183,7 @@
     "direction": 8
    },
    {
-    "entity_number": 26,
+    "entity_number": 20,
     "name": "transport-belt",
     "position": {
      "x": 7.5,
@@ -246,7 +192,7 @@
     "direction": 8
    },
    {
-    "entity_number": 27,
+    "entity_number": 21,
     "name": "small-electric-pole",
     "position": {
      "x": 2.5,
@@ -254,7 +200,7 @@
     }
    },
    {
-    "entity_number": 28,
+    "entity_number": 22,
     "name": "small-electric-pole",
     "position": {
      "x": 6.5,

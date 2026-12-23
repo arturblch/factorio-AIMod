@@ -150,7 +150,9 @@ function ResourceManager:blueprint_source(type, ready_only, player, wanted)
   local best;
   for i, source in ipairs(self.sources) do
     if(source:is_valid() and source:provides_type(type) and not out_of_reach(source)) then
-      if(not ready_only or (source:has_output(type) and not player)) then
+      -- (a line's furnaces are no source to wait at, only to take from)
+      if((not ready_only and not (source.only_stock and source:only_stock(type))) or
+          (ready_only and source:has_output(type) and not player)) then
         return source;
       end
       if(source:has_output(type)) then

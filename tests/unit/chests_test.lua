@@ -1,0 +1,126 @@
+local T = require 'tests/lib/testing'
+local Fakes = require 'tests/lib/fakes'
+local Lab = require 'tests/lib/lab'
+local Held = require 'tests/held'
+
+-- What the bot carries between chests, and into the labs (rules stock_chests, carry_packs).
+T.describe("Chests", function()
+  local player, manager
+
+  T.before_each(function()
+    Lab.reset()
+    manager = ResourceManager:new()
+    storage.resource_managers = { [1] = manager }
+    storage.chests_look, storage.packs_look = nil, nil
+    player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 } }
+  end)
+
+  local function stand(name, x, y)
+    local blueprint = BlueprintLibrary.get(name):instantiate()
+    for _, building in ipairs(blueprint.buildings) do
+      building.entity = Lab.surface().create_entity{ name = building.type, force = "player",
+        position = { x + building.position.x, y + building.position.y }, direction = building.direction }
+      T.truthy(building.entity, name .. ": " .. building.type)
+    end
+    manager:register_source(BlueprintResourceSource:new{ blueprint = blueprint })
+    return blueprint
+  end
+  local function chest_of(blueprint, list)
+    for _, entry in ipairs(blueprint[list]) do
+      local entity = blueprint.buildings[entry.building].entity
+      if entity.type == "container" then return entity end
+    end
+  end
+
+  T.it("fills the chests a line works from out of the chests of the makers, an even share each", function()
+    local one, two, plastic = stand("AdvCircuitLine", -30, -30), stand("AdvCircuitLine", -30, -10), stand("PlasticPlant", 0, -30)
+    T.eq(StockChests:run{ player = player }, nil, "nothing to carry yet")
+    chest_of(plastic, "outputs").insert{ name = "plastic-bar", count = 120 }
+    T.eq(StockChests:run{ player = player }, nil, "asked again only after a while")
+    storage.chests_look = nil
+    local tasks = StockChests:run{ player = player }
+    T.eq(#tasks, 5, "one trip for both, two chests each")
+    T.same({ tasks[1].type, tasks[1].qty }, { "plastic-bar", 120 }, "all of it fetched first")
+    local filled = {}
+    for i = 2, 5 do
+      T.eq(tasks[i].amount, 30)
+      filled[tasks[i].building.entity.unit_number] = true
+    end
+    for _, line in ipairs({ one, two }) do
+      for _, entry in ipairs(line.inputs) do
+        local entity = line.buildings[entry.building].entity
+        if entity.type == "container" then T.truthy(filled[entity.unit_number], "each chest of both lines") end
+      end
+    end
+  end)
+
+  T.it("leaves a chest that holds enough, and what the tasks below want", function()
+    local line, steel = stand("EngineLine", -30, -30), stand("SteelSmelter", 0, -30)
+    player.get_main_inventory().insert{ name = "steel-plate", count = 40 }
+    T.eq(StockChests:run{ player = player, reserved = { ["steel-plate"] = 40 } }, nil, "the 40 are for a building")
+    storage.chests_look = nil
+    T.eq(StockChests:run{ player = player, reserved = { ["steel-plate"] = 10 } }[2].amount, 30)
+    storage.chests_look = nil
+    chest_of(line, "inputs").insert{ name = "steel-plate", count = 25 }
+    T.eq(StockChests:run{ player = player }, nil, "a quarter of a stack is enough")
+  end)
+
+  T.it("carries the blue packs into the labs that hold the red and green ones", function()
+    local blue = stand("BlueScienceLine2", -30, -30)
+    T.truthy(CarryPacks.when(player))
+    T.same(CarryPacks.packs(player), { "chemical-science-pack" }, "so its research is queued (queue_research)")
+    local bare = Lab.surface().create_entity{ name = "lab", force = "player", position = { 10.5, 0.5 } }
+    local fed = Lab.surface().create_entity{ name = "lab", force = "player", position = { 20.5, 0.5 } }
+    fed.insert{ name = "automation-science-pack", count = 3 }
+    chest_of(blue, "outputs").insert{ name = "chemical-science-pack", count = 19 }
+    T.eq(CarryPacks:run{ player = player }, nil, "too few to go for")
+    chest_of(blue, "outputs").insert{ name = "chemical-science-pack", count = 5 }
+    storage.packs_look = nil
+    local tasks = CarryPacks:run{ player = player }
+    T.eq(#tasks, 3)
+    T.same({ tasks[1].type, tasks[1].qty, tasks[2].amount }, { "chemical-science-pack", 24, 12 })
+    T.eq(CarryPacks.choose({ bare, fed }, "chemical-science-pack", 1)[1], fed)
+  end)
+
+  -- what no belt brings the bot has to: a blueprint of the order whose input no rule serves stands still for good
+  local function unserved_by(blueprint)
+    local unserved = {}
+    for _, input in ipairs(blueprint.inputs or {}) do
+      local recipe = blueprint.buildings[input.building].recipe
+      local served = input.slot == "fuel" or input.line or StockChests.serves(input) or
+        input.slot == "input" and (FeedAssemblers.worth(blueprint) or recipe and recipe:find("science%-pack") ~= nil)
+      if not served then unserved[#unserved + 1] = blueprint.name .. " " .. input.type end
+    end
+    return unserved
+  end
+
+  T.it("finds a blueprint nobody feeds: the cable machine, which stood without plates all game", function()
+    T.same(unserved_by(BlueprintLibrary.get("CableAssembler")), { "CableAssembler copper-plate" })
+  end)
+
+  T.it("sees a blueprint that stands and has made nothing", function()
+    local blueprint = stand("CableAssembler", 0, 20)
+    T.same(Held.idle({ blueprint }), { CableAssembler = 1 })
+    for _, building in ipairs(blueprint.buildings) do
+      if building.recipe then building.entity.products_finished = 1 end
+    end
+    T.same(Held.idle({ blueprint }), {})
+  end)
+
+  T.it("every input of every blueprint of the order has a rule that brings it", function()
+    local seen, unserved = {}, {}
+    for _, phase in ipairs(MilestoneGoalTask.ORDERS.base) do
+      for _, stage in ipairs(phase.stages) do
+        for _, list in ipairs({ stage.build or {}, stage.fill or {} }) do
+          for _, name in ipairs(list) do
+            if not seen[name] then
+              for _, input in ipairs(unserved_by(BlueprintLibrary.get(name))) do unserved[#unserved + 1] = input end
+            end
+            seen[name] = true
+          end
+        end
+      end
+    end
+    T.same(unserved, {}, "inputs nobody brings")
+  end)
+end)

@@ -156,6 +156,7 @@ local function make(entry, layout, orientation)
     fed_by=entry.fed_by,
     keeps=entry.keeps,
     lanes=entry.lanes,
+    stocks=entry.stocks,
     shared=entry.shared,
     tail=entry.tail,
     carried=entry.carried,

@@ -66,15 +66,16 @@ MilestoneGoalTask.RESEARCH = {"automation", "electric-mining-drill", "logistic-s
 -- order: those of the sections of its chain up to that one, or all of them for a
 -- milestone past its end (the plan goes on, the mod's blueprints do not). Each
 -- is {id=, key=, build={blueprint names}, research={technologies} or nil, needs=,
--- milestone=}; `key` names it in MilestoneGoalTask.state: its id, or for one
--- of the mod's own "<milestone>/<place in the section>".
+-- milestone=}; `key` names it in MilestoneGoalTask.state, in the plan of the base
+-- and in the `needs` of other stages: its id, or for one of the mod's own the key
+-- blueprints/base.lua gives it.
 function MilestoneGoalTask.stages(name, milestone)
   local result = {};
   for i, section in ipairs(MilestoneGoalTask.ORDERS[name]) do
     for j, stage in ipairs(section.stages) do
-      result[#result + 1] = {id=stage.id, key=stage.id or (section.milestone .. "/" .. j),
+      result[#result + 1] = {id=stage.id, key=stage.id or stage.key or (section.milestone .. "/" .. j),
         build=stage.build or {}, research=stage.research,
-        needs=stage.needs, at=stage.at, fill=stage.fill, fill_max=stage.fill_max, reserve=stage.reserve, optional=stage.optional, remove=stage.remove, expedition=stage.expedition,
+        needs=stage.needs, at=stage.at, fill=stage.fill, fill_max=stage.fill_max, reserve=stage.reserve, optional=stage.optional, remove=stage.remove, expedition=stage.expedition, proof=stage.proof,
         milestone=section.milestone};
     end
     if(section.milestone == milestone) then
@@ -94,16 +95,28 @@ function MilestoneGoalTask.queue(name, milestone)
   return result;
 end
 
--- The technologies to research to reach the replay's milestone `name`: those
--- of every milestone up to it, in the plan's sequence (optional ones with
--- them); prerequisites come by themselves (MilestoneGoalTask.roadmap).
-function MilestoneGoalTask.research_until(name)
-  local result = {};
-  for i, milestone in ipairs(Milestone.list()) do
-    for j, tech in ipairs(milestone.research) do result[#result + 1] = tech; end
-    if(milestone.tech == name) then
+-- The technologies to research to reach the replay's milestone `name` by plan
+-- `order` (default AIMod.DEFAULT_ORDER): first what the phases up to it need, in
+-- the plan's sequence, then the replay's that nothing of ours needs (`spare`),
+-- for labs with nothing else to do.
+-- Prerequisites come by themselves (MilestoneGoalTask.roadmap).
+function MilestoneGoalTask.research_until(name, order)
+  local result, spare = {}, {};
+  for i, section in ipairs(MilestoneGoalTask.ORDERS[order or AIMod.DEFAULT_ORDER]) do
+    for j, tech in ipairs(section.research) do result[#result + 1] = tech; end
+    for j, tech in ipairs(section.spare or {}) do spare[#spare + 1] = tech; end
+    if(section.milestone == name) then
+      for j, tech in ipairs(spare) do result[#result + 1] = tech; end
       return result;
     end
+  end
+  error("no milestone " .. tostring(name));
+end
+
+-- The technologies the phase of milestone `name` needs, by plan `order` (as research_until).
+function MilestoneGoalTask.research_of(name, order)
+  for i, section in ipairs(MilestoneGoalTask.ORDERS[order or AIMod.DEFAULT_ORDER]) do
+    if(section.milestone == name) then return section.research; end
   end
   error("no milestone " .. tostring(name));
 end
@@ -339,7 +352,7 @@ local function stage_task(stages, index, state)
   for i, name in ipairs(stage.build) do slots[i] = stage.key .. "#" .. i; end
   return StageTask:new{id=stage.id, key=stage.key, build=build, slots=slots, research=stage.research,
     fill=stage.fill, fill_max=stage.fill_max, expedition=stage.expedition, optional_from=stage.optional and 1 or (stage.fill and #build + 1) or nil,
-    conditions=stage.needs, ahead=ahead, remove=stage.remove,
+    conditions=stage.needs, proof=stage.proof, ahead=ahead, remove=stage.remove,
     before=before};
 end
 
@@ -360,7 +373,7 @@ end
 -- whose start time has come, else the first set aside that has a start time
 -- (it went ahead of the others and still does), else the first not started or
 -- suspended; of any, only one whose needs hold.
--- seq [needs], [at]: what picks the next stage of the order (the constraints: top of blueprints/orders.lua). A stage
+-- seq [needs], [at]: what picks the next stage of the order (the constraints: docs/build-order.md). A stage
 -- whose needs don't hold is passed, so the stages after it go ahead
 function MilestoneGoalTask.pick(player, stages, state, through)
   for i, stage in ipairs(stages) do
@@ -375,7 +388,9 @@ function MilestoneGoalTask.pick(player, stages, state, through)
     end
   end
   for i, stage in ipairs(stages) do
-    if((not state[stage.key] or state[stage.key] == "suspended") and Condition.holds(player, stage.needs, through)) then
+    -- (one set aside for its first copy to give its product goes on once it has: StageTask.proof)
+    local proven = state[stage.key] ~= "suspended" or not stage.proof or Condition.holds(player, {made=stage.proof});
+    if((not state[stage.key] or state[stage.key] == "suspended") and proven and Condition.holds(player, stage.needs, through)) then
       return i;
     end
   end
@@ -388,7 +403,7 @@ function MilestoneGoalTask:start(args, stages, index, through)
   local task = self.state[stage.key] == "suspended" and self.tasks[stage.key];
   if(task) then
     task.finished, task.yielded = nil, nil;
-    log("Stage " .. (stage.id or "own") .. " resumed at " .. string.format("%.1f", game.tick / 3600) .. " min", "INFO");
+    log("Stage " .. (stage.id or stage.key or "own") .. " resumed at " .. string.format("%.1f", game.tick / 3600) .. " min", "INFO");
   else
     task = stage_task(stages, index, self.state);
   end
@@ -458,7 +473,7 @@ function MilestoneGoalTask:tick (args)
   -- the first stage not through whose needs hold, in the plan's order
   local through, waiting = {}, nil;
   for i, stage in ipairs(stages) do
-    if(state[stage.key] == "done" and stage.id) then through[stage.id] = true; end
+    if(state[stage.key] == "done") then through[stage.key] = true; end
   end
   local index = MilestoneGoalTask.pick(player, stages, state, through);
   if(index) then
@@ -498,7 +513,7 @@ function MilestoneGoalTask:meanwhile(player, milestone)
   if(game.tick < (self.supply_at or 0)) then
     return MilestoneGoalTask.upkeep(player);
   end
-  local tasks = MilestoneGoalTask.work(player, {}, {}, MilestoneGoalTask.research_until(milestone));
+  local tasks = MilestoneGoalTask.work(player, {}, {}, MilestoneGoalTask.research_until(milestone, self.order));
   self.looked_at = game.tick;
   if(not (tasks and #tasks > 0)) then
     self.supply_at = game.tick + MilestoneGoalTask.SUPPLY_REST;

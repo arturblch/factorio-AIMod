@@ -205,6 +205,29 @@ T.describe("Floorplan", function()
     task.in_line = heads
     T.truthy(task:canBuildAtPosition(player, { x = 0.5, y = 11.5 }), "in line with both ends")
   end)
+
+  T.it("the game takes a block right before one that stands already, its end straight on that one's head", function()
+    local engines, circuits = BlueprintLibrary.get("EngineLine"):instantiate(), BlueprintLibrary.get("AdvCircuitLine")
+    for _, b in ipairs(engines.buildings) do
+      b.entity = Lab.surface().create_entity{ name = b.type, position = { b.position.x, b.position.y }, direction = b.direction, force = "player" }
+    end
+    storage.resource_managers = { [1] = ResourceManager:new() }
+    storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = engines })
+    local function port(bp, kind)
+      for _, p in ipairs(bp.ports) do
+        if p.kind == kind and p.item == "iron-plate" then return bp.buildings[p.index].position end
+      end
+    end
+    local head, tail = port(engines, "in"), port(circuits, "out")
+    local corner = { x = math.floor(head.x) - 1 - math.floor(tail.x), y = math.floor(head.y) - math.floor(tail.y) }
+    local player = Fakes.player{ surface = Lab.surface() }
+    local task = BuildBlueprintTask:new{ blueprint = circuits }
+    task.in_plan = true
+    local at = { x = corner.x + 0.5, y = corner.y + 0.5 }
+    T.falsy(task:canBuildAtPosition(player, at), "the tile behind the head is kept for its line")
+    task.in_line = Floorplan.in_line_of(circuits, corner, nil, "iron-plate")
+    T.truthy(task:canBuildAtPosition(player, at), "but for the block whose end the plan puts there")
+  end)
 end)
 
 -- A power line by a lake, the landing to one side of it: the rows' coal belt faces the landing.

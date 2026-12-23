@@ -201,6 +201,14 @@ local function blueprint_rates(blueprint)
   return rates;
 end
 
+-- The engines the phase of `milestone` has to have, kW: what the order says (twice what the goal's rate draws,
+-- tools/make-order.js), nil when it has no rate.
+local function power_needed(name, milestone)
+  for i, section in ipairs(MilestoneGoalTask.ORDERS[name]) do
+    if(section.milestone == milestone) then return section.power; end
+  end
+end
+
 -- What the buildings of the build order `name` can do for `report`.
 local function capacities(report, name, milestone)
   local labs, lab_speed, supply, usage = 0, 0, 0, 0;
@@ -234,7 +242,7 @@ local function capacities(report, name, milestone)
   report.rates = rates;
   report.labs = labs;
   report.lab_minutes = lab_speed > 0 and report.lab_seconds / lab_speed / 60 or nil;
-  report.power = {supply=supply / 1000, usage=usage / 1000};
+  report.power = {supply=supply / 1000, usage=usage / 1000, needed=power_needed(name, milestone) or usage / 1000};
   -- minutes the order's machines and blueprints, all standing, take for the stage
   for i, item in ipairs(sorted_keys(report.items)) do
     local entry = report.items[item];
@@ -251,8 +259,8 @@ end
     technologies={names}, packs={pack = count},
     items={item = {count=, source=, minutes= (with an order)}},
     hand_seconds=, lab_seconds=, missing={texts}, ready=, and with an order
-    labs=, lab_minutes=, power={supply=, usage=} (kW, all machines working)}
-  Ready: nothing missing and, with an order, power enough for it.
+    labs=, lab_minutes=, power={supply=, usage= (all machines working), needed=} (kW)}
+  Ready: nothing missing and, with an order, the power needed for it.
 ]]
 function StageCheck.run(stages)
   local seen, unlocked, result = {}, {}, {};
@@ -300,7 +308,7 @@ function StageCheck.run(stages)
     if(stage.order) then
       report.has = StageCheck.counts(stage.order, stage.name);
       capacities(report, stage.order, stage.name);
-      if(report.power.usage > report.power.supply) then
+      if(report.power.needed > report.power.supply) then
         report.missing[#report.missing + 1] = "power";
       end
     end
@@ -364,7 +372,7 @@ function StageCheck.lines(report)
   end
   add("  hand-crafting: " .. number(report.hand_seconds / 60) .. " min" ..
     (report.lab_minutes and (", labs: " .. report.labs .. " for " .. number(report.lab_minutes) .. " min") or "") ..
-    (report.power and (", power: " .. number(report.power.usage) .. " of " .. number(report.power.supply) .. " kW") or ""));
+    (report.power and (", power: " .. number(report.power.needed) .. " needed, " .. number(report.power.usage) .. " at full work, of " .. number(report.power.supply) .. " kW") or ""));
   if(#report.missing > 0) then add("  missing: " .. table.concat(report.missing, ", ")); end
   return lines;
 end

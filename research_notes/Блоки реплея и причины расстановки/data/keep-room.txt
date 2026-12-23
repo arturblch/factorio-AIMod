@@ -1,0 +1,40 @@
+4 base  | stands | belts 818, walk 2821 | kept 0 of 0 | quarter [-20,31,23,84], 8 from the furnaces, 5 from the labs
+4 labs  | stands | belts 818, walk 2821 | kept 13 of 13 | quarter [-20,31,23,84], 8 from the furnaces, 5 from the labs
+    LabColumn@28,114 LabColumn@28,120 LabColumn@28,126 LabColumn@28,132 LabColumn@28,138 LabColumn@28,144 LabColumn@28,150 LabColumn@28,156 LabColumn@28,162 LabColumn@28,168 LabColumn@28,174 LabColumn@28,180 LabColumn@28,186
+4 power | does not stand {"heads":1} | belts 800, walk 2819 | kept 3 of 3 | quarter [-20,31,23,84], 8 from the furnaces, 5 from the labs
+    SteamPowerRow4@62,31 SteamPowerRow4@62,43 SteamPowerRow4@62,55
+4 iron  | stands | belts 842, walk 2721 | kept 0 of 2 | quarter [-52,15,-9,68], 5 from the furnaces, 30 from the labs
+    IronDrillPair@- IronFurnaceLine@-
+4 all   | does not stand {"heads":1} | belts 818, walk 2723 | kept 16 of 18 | quarter [-52,15,-9,68], 5 from the furnaces, 30 from the labs
+    LabColumn@21,114 LabColumn@21,120 LabColumn@21,126 LabColumn@21,132 LabColumn@21,138 LabColumn@21,144 LabColumn@21,150 LabColumn@21,156 LabColumn@21,162 LabColumn@21,168 LabColumn@21,174 LabColumn@21,180 LabColumn@21,186 SteamPowerRow4@62,31 SteamPowerRow4@62,43 SteamPowerRow4@62,55 IronDrillPair@- IronFurnaceLine@-
+
+950356627 base  | stands | belts 1153, walk 4325 | kept 0 of 0 | quarter [25,57,68,110], 51 from the furnaces, 4 from the labs
+950356627 labs  | stands | belts 1153, walk 4325 | kept 13 of 13 | quarter [25,57,68,110], 51 from the furnaces, 4 from the labs
+    LabColumn@13,105 LabColumn@13,111 LabColumn@13,117 LabColumn@13,123 LabColumn@13,129 LabColumn@13,135 LabColumn@13,141 LabColumn@13,147 LabColumn@13,153 LabColumn@13,159 LabColumn@13,165 LabColumn@13,171 LabColumn@13,177
+950356627 power | does not stand {"heads":1} | belts 1153, walk 4325 | kept 3 of 3 | quarter [25,57,68,110], 51 from the furnaces, 4 from the labs
+    SteamPowerRow4@-47,91 SteamPowerRow4@-47,103 SteamPowerRow4@-47,115
+950356627 iron  | does not stand {"heads":1} | belts 1241, walk 4263 | kept 2 of 2 | quarter [57,4,100,57], 26 from the furnaces, 23 from the labs
+    IronDrillPair@-59,-20 IronFurnaceLine@35,-12
+950356627 all   | does not stand {"heads":2} | belts 1233, walk 4263 | kept 18 of 18 | quarter [57,4,100,57], 26 from the furnaces, 23 from the labs
+    LabColumn@26,111 LabColumn@26,117 LabColumn@26,123 LabColumn@26,129 LabColumn@26,135 LabColumn@26,141 LabColumn@26,147 LabColumn@26,153 LabColumn@26,159 LabColumn@26,165 LabColumn@26,171 LabColumn@26,177 LabColumn@26,183 SteamPowerRow4@-47,91 SteamPowerRow4@-47,103 SteamPowerRow4@-47,115 IronDrillPair@-59,-20 IronFurnaceLine@37,-12
+
+1 base  | stands | belts 1164, walk 4273 | kept 0 of 0 | quarter [-18,-48,25,5], 17 from the furnaces, 3 from the labs
+1 labs  | stands | belts 1138, walk 4283 | kept 13 of 13 | quarter [-24,-49,19,4], 11 from the furnaces, 1 from the labs
+    LabColumn@-44,61 LabColumn@-44,67 LabColumn@-44,73 LabColumn@-44,79 LabColumn@-44,85 LabColumn@-44,91 LabColumn@-44,97 LabColumn@-44,103 LabColumn@-44,109 LabColumn@-44,115 LabColumn@-44,121 LabColumn@-44,127 LabColumn@-44,133
+1 power | does not stand {"heads":1} | belts 1164, walk 4273 | kept 3 of 3 | quarter [-18,-48,25,5], 17 from the furnaces, 3 from the labs
+    SteamPowerRow4@73,-45 SteamPowerRow4@73,-57 SteamPowerRow4@73,-69
+1 iron  | stands | belts 1470, walk 4132 | kept 2 of 2 | quarter [-18,-28,25,25], 18 from the furnaces, 5 from the labs
+    IronDrillPair@-80,-10 IronFurnaceLine@-54,-58
+1 all   | does not stand {"heads":2} | belts 1395, walk 4041 | kept 18 of 18 | quarter [-124,-51,-81,2], 1 from the furnaces, 37 from the labs
+    LabColumn@-44,57 LabColumn@-44,63 LabColumn@-44,69 LabColumn@-44,75 LabColumn@-44,81 LabColumn@-44,87 LabColumn@-44,93 LabColumn@-44,99 LabColumn@-44,105 LabColumn@-44,111 LabColumn@-44,117 LabColumn@-44,123 LabColumn@-44,129 SteamPowerRow4@73,-45 SteamPowerRow4@73,-57 SteamPowerRow4@73,-69 IronDrillPair@-80,-10 IronFurnaceLine@-54,-58
+
+42 base  | does not stand {"placed":1,"heads":1} | belts 1459, walk 3577 | kept 0 of 0 | quarter [-131,-69,-88,-16], 15 from the furnaces, 29 from the labs
+42 labs  | does not stand {"placed":1} | belts 1467, walk 3668 | kept 13 of 13 | quarter [-131,-69,-88,-16], 15 from the furnaces, 23 from the labs
+    LabColumn@-65,83 LabColumn@-65,89 LabColumn@-65,95 LabColumn@-65,101 LabColumn@-65,107 LabColumn@-65,113 LabColumn@-65,119 LabColumn@-65,125 LabColumn@-65,131 LabColumn@-65,137 LabColumn@-65,143 LabColumn@-65,149 LabColumn@-65,155
+42 power | does not stand {"placed":1,"heads":2} | belts 1459, walk 3577 | kept 3 of 3 | quarter [-131,-69,-88,-16], 15 from the furnaces, 29 from the labs
+    SteamPowerRow4@73,-45 SteamPowerRow4@73,-57 SteamPowerRow4@73,-69
+42 iron  | does not stand {"placed":1,"belts":1,"heads":1} | belts 1725, walk 3535 | kept 2 of 2 | quarter [-131,-76,-88,-23], 36 from the furnaces, 9 from the labs
+    IronDrillPair@-245,36 IronFurnaceLine@-13,-80
+42 all   | does not stand {"placed":1,"heads":1} | belts 1801, walk 3610 | kept 18 of 18 | quarter [-131,-76,-88,-23], 36 from the furnaces, 9 from the labs
+    LabColumn@-79,84 LabColumn@-79,90 LabColumn@-79,96 LabColumn@-79,102 LabColumn@-79,108 LabColumn@-79,114 LabColumn@-79,120 LabColumn@-79,126 LabColumn@-79,132 LabColumn@-79,138 LabColumn@-79,144 LabColumn@-79,150 LabColumn@-79,156 SteamPowerRow4@73,-45 SteamPowerRow4@73,-57 SteamPowerRow4@73,-69 IronDrillPair@-245,36 IronFurnaceLine@-13,-80
+

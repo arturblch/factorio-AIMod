@@ -15,11 +15,17 @@ require 'controllers/tasks/gatherResourcesTask'
    - outputs: {building=i, type="iron-plate", slot="output"|"fuel", keep=n}
        slot "output" (default) is the building's result inventory (a chest's
        own inventory); slot "fuel" takes surplus fuel, leaving `keep` behind
+   - stock: like outputs, or nil: the furnaces of a line, whose inserters take
+       the plates. What piles up in one (STOCK_LEAST or more) the bot may take;
+       it never waits for more there (BlueprintResourceSource)
 ]]
 Blueprint = {}
 
 local LOW_FUEL = 2; -- refuel when fewer items than this are left
 local FUEL_AMOUNT = 5;
+-- a furnace of a working line holds a plate or two: from this many on its
+-- inserter is behind (the belt is full)
+Blueprint.STOCK_LEAST = 10;
 function Blueprint:new(o)
   o = o or {};
   setmetatable(o, self);
@@ -84,20 +90,43 @@ local function output_inventory(entity, output)
   return entity.get_output_inventory();
 end
 
--- {entity=, inventory=, available=} for every output that gives `product`
-function Blueprint:outputsForProduct(product)
-  local result = {};
-  for i, output in ipairs(self.outputs) do
+-- Adds to `result` what `list` (outputs or stock) gives of `product`; less than
+-- `least` in one place counts as nothing.
+local function add_outputs(self, result, list, product, least)
+  for i, output in ipairs(list) do
     local entity = self:entity(output.building);
     if(output.type == product and entity) then
       local inventory = output_inventory(entity, output);
       if(inventory) then
         local available = inventory.get_item_count(product) - (output.keep or 0);
-        result[#result + 1] = {entity=entity, inventory=inventory, available=math.max(available, 0)};
+        result[#result + 1] = {entity=entity, inventory=inventory, available=available >= least and available or 0};
       end
     end
   end
+end
+
+-- {entity=, inventory=, available=} for every output and stock that gives `product`
+function Blueprint:outputsForProduct(product)
+  local result = {};
+  add_outputs(self, result, self.outputs, product, 0);
+  add_outputs(self, result, self.stock or {}, product, Blueprint.STOCK_LEAST);
   return result;
+end
+
+-- Whether `product` is only to be had from what piles up in a line's furnaces:
+-- nothing to wait for.
+function Blueprint:onlyStock(product)
+  for i, output in ipairs(self.outputs) do
+    if(output.type == product) then
+      return false;
+    end
+  end
+  for i, output in ipairs(self.stock or {}) do
+    if(output.type == product) then
+      return true;
+    end
+  end
+  return false;
 end
 
 function Blueprint:outputCount(product)
@@ -275,7 +304,7 @@ end
 
 -- Crafts per second of each assembling machine at full work, by building index: its own capacity, and no
 -- more than the other machines of the blueprint take of what it makes (a gear machine works only as fast as the
--- red science machine takes its gears).
+-- red science machine takes its gears). Machines that make the same share what is taken, by their capacity.
 function Blueprint:crafting()
   local cap, recipes = {}, {};
   for i, building in ipairs(self.buildings) do
@@ -291,8 +320,11 @@ function Blueprint:crafting()
     local crafts = cap[i];
     for _, product in pairs(recipes[i].products) do
       if(product.type == "item") then
-        local taken, consumed = 0, false;
+        local taken, consumed, makers = 0, false, 0;
         for j, recipe in pairs(recipes) do
+          for _, other in pairs(recipe.products) do
+            if(other.name == product.name) then makers = makers + cap[j] * (other.amount or 1); end
+          end
           if(j ~= i) then
             for _, ingredient in pairs(recipe.ingredients) do
               if(ingredient.name == product.name) then
@@ -302,7 +334,7 @@ function Blueprint:crafting()
             end
           end
         end
-        if(consumed) then crafts = math.min(crafts, taken / (product.amount or 1)); end
+        if(consumed) then crafts = math.min(crafts, taken * cap[i] / makers); end
       end
     end
     seen[i] = nil;

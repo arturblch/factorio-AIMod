@@ -9,7 +9,8 @@ local log = Logger.makeLogger("Floorplan");
   of it while it builds. storage.floorplan[player.index]:
    - cells: {[slot] = {x=, y= (the corner), name=, from=, till= (stage
      indices, till nil: for good), after= (the item of a head straight at a
-     sender's end, Floorplan.ALL: every head, a copy of a stack)}}; a slot is "<stage key>#<n>" or, a fill pair's,
+     sender's end, Floorplan.ALL: every head, a copy of a stack), before= (the items of its ends straight on a
+     taker's head, "a|b")}}; a slot is "<stage key>#<n>" or, a fill pair's,
      "<stage key>#f<pair>.<n>" (StageTask:slot_of);
    - nets: {{o=, t= (slots), item=, w=, from=, till=, tiles={{x, y, dir 0..3,
      kind "b"|"i"|"o"}} or nil (no way), and on the coal bus: tap={x=, y=, d=
@@ -80,7 +81,7 @@ local function net_id(n) return n.o .. ">" .. n.t .. "|" .. n.item; end
 Floorplan.net_id = net_id;
 
 local function store_cell(fp, c)
-  fp.cells[c.id] = {x=c.at.x, y=c.at.y, after=c.at.after, name=c.name, from=c.from, till=finite(c.till),
+  fp.cells[c.id] = {x=c.at.x, y=c.at.y, after=c.at.after, before=c.at.before, name=c.name, from=c.from, till=finite(c.till),
     over=c.over and true or nil, -- (burner drills go for it)
     tail=c.tail and true or nil, -- (its blueprint's tail, carrying on a row)
     orient=c.orient, -- (turned otherwise than the base: a power row)
@@ -366,10 +367,19 @@ function Floorplan.net_at(player, slot, item, kind)
 end
 
 -- The head of `blueprint` taking `item` (Floorplan.ALL: every head) at corner: {["x,y"] = building index}
--- (BuildBlueprintTask.in_line).
-local function in_line_of(blueprint, corner, item)
+-- (BuildBlueprintTask.in_line). With `before` ("a|b") the ends sending those too: what they lead straight onto may stand
+-- already, and the tile behind its head is this end's. Without it the second circuit line gave way to the engine line
+-- built before it and stood apart, the products of the first with no way on (seed 4, 2026-12-22).
+function Floorplan.in_line_of(blueprint, corner, item, before)
   local heads;
-  for i, port in ipairs(blueprint.ports or {}) do
+  for i, port in ipairs(before and blueprint.ports or {}) do
+    if(port.kind == "out" and ("|" .. before .. "|"):find("|" .. port.item .. "|", 1, true)) then
+      local b = blueprint.buildings[port.index];
+      heads = heads or {};
+      heads[floor(corner.x + b.position.x) .. "," .. floor(corner.y + b.position.y)] = port.index;
+    end
+  end
+  for i, port in ipairs(item and blueprint.ports or {}) do
     if(port.kind == "in" and (port.item == item or item == Floorplan.ALL)) then
       local b = blueprint.buildings[port.index];
       heads = heads or {};
@@ -411,14 +421,14 @@ function Floorplan.carry_tiles(blueprint, corner, tiles)
   return tiles;
 end
 
--- Whether the spot (x, y corner, after) fits `task` in the game; sets task.skip
+-- Whether the spot (x, y corner, after, before) fits `task` in the game; sets task.skip
 -- of a drill column. The planned ground is the task's own (task.slot). With
 -- `burners` (BuildBlueprintTask:burners) those under it may go (task.take_down).
-local function fits(player, task, x, y, after, burners)
+local function fits(player, task, x, y, after, before, burners)
   local position = {x=x + 0.5, y=y + 0.5};
   if(task:isBadSpot(position)) then return nil; end
   task.in_plan = true;
-  task.in_line = after and in_line_of(task.blueprint, {x=x, y=y}, after) or nil;
+  task.in_line = Floorplan.in_line_of(task.blueprint, {x=x, y=y}, after, before);
   local ok;
   if(task.blueprint.partial) then
     task.over = burners and burners.entities or nil;
@@ -454,9 +464,9 @@ function Floorplan.spot(player, task)
   -- so the whole row goes elsewhere)
   if(cell.tail) then return Floorplan.replan(player, task); end
   local burners = cell.over and Rules.on(player, "replace_burners") and task:burners(player) or nil;
-  local position = fits(player, task, cell.x, cell.y, cell.after, burners);
+  local position = fits(player, task, cell.x, cell.y, cell.after, cell.before, burners);
   if(position) then return position; end
-  task.in_plan, task.in_line = true, cell.after and in_line_of(task.blueprint, {x=cell.x, y=cell.y}, cell.after) or nil;
+  task.in_plan, task.in_line = true, Floorplan.in_line_of(task.blueprint, {x=cell.x, y=cell.y}, cell.after, cell.before);
   local why = Floorplan.why(player, task, {x=cell.x + 0.5, y=cell.y + 0.5});
   task.in_plan, task.in_line = nil, nil;
   log("The planned spot of " .. task.slot .. " " .. cell.name .. " at " .. cell.x .. ", " .. cell.y .. " no longer fits (" ..
@@ -482,7 +492,7 @@ function Floorplan.replan(player, task, why)
   for id, stored in pairs(fp.cells) do
     local c = P.cell[id];
     if(c and id ~= slot) then
-      c.at, c.till = {x=stored.x, y=stored.y, after=stored.after}, stored.till or INF;
+      c.at, c.till = {x=stored.x, y=stored.y, after=stored.after, before=stored.before}, stored.till or INF;
       if(stored.orient) then P:turn(c, stored.orient); end
       if(stored.tail) then P:to_tail(c, stored.orient); end
     end
@@ -523,7 +533,7 @@ function Floorplan.replan(player, task, why)
   local room, blocked = 0, nil; -- (the spots with room, the first belt that had no way from one)
   for i = 1, math.min(#cands, Floorplan.C.TOP * 2) do
     local c = cands[i];
-    if(fits(player, task, c.x, c.y, c.after)) then
+    if(fits(player, task, c.x, c.y, c.after, c.before)) then
       room = room + 1;
       local v, lost = 0, {};
       if(#mine > 0) then v, lost = P:try_at(s, c, mine); end
@@ -547,7 +557,7 @@ function Floorplan.replan(player, task, why)
   store_cell(fp, s);
   for i, n in ipairs(mine) do store_net(fp, n); end
   log("Placed " .. slot .. " anew at " .. best.x .. ", " .. best.y, "INFO");
-  return fits(player, task, best.x, best.y, best.after);
+  return fits(player, task, best.x, best.y, best.after, best.before);
 end
 
 return Floorplan;

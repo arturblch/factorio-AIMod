@@ -349,6 +349,9 @@ const Chip = (() => {
     const p = shape.ports[kind][a], q = shape.ports[kind][b];
     return !!p && !!q && p.x === q.x && p.y === q.y && p.d === q.d;
   };
+  // (floorplan.lua: fills_head) whether a sender sends, from its one end of `item`, every other item riding a lane of
+  // that head: a head two items share takes both from one sender
+  const fillsHead = (o, t, item) => (t.takes || []).every(other => other === item || !samePort(t, 'in', item, other) || samePort(o, 'out', item, other));
   const kindOf = bp => bp.shared ? null : bp.power ? 'power' : bp.resource && bp.partial ? 'column' : bp.resource ? 'burner'
     : bp.lab && C.LAB ? 'lab' : bp.takes.length || bp.sends.length ? 'net' : null;   // (labs: where the bot would put them, when they are built)
   const byDistance = (list, ox, oy, ax, ay) => list.map(t => [t[0] - ax, t[1] - ay, (t[0] - ox) ** 2 + (t[1] - oy) ** 2]);
@@ -753,7 +756,7 @@ const Chip = (() => {
     pickSender(s, item, want) {
       let best = null;
       for (const o of this.cells) {
-        if (!(o !== s && o.at && overlaps(o, s) && o.shape.ports.out[item] && (!s.bp.fed_by || o.name === s.bp.fed_by))) continue;
+        if (!(o !== s && o.at && overlaps(o, s) && o.shape.ports.out[item] && fillsHead(o.shape, s.shape, item) && (!s.bp.fed_by || o.name === s.bp.fed_by))) continue;
         // (the ends a blueprint keeps feed only copies of it)
         if (o.name !== s.name && has(o.bp.keeps, item)) continue;
         let free = true;
@@ -1324,7 +1327,7 @@ const Chip = (() => {
     // A placed cell of ground kept for later (a stage's `reserve`) with a head of `item` no line comes to yet, or null.
     keptWaiting(s, item) {
       for (const t of this.cells) {
-        if (!(t.kept && t !== s && t.at && overlaps(t, s) && t.shape.ports.in[item])) continue;
+        if (!(t.kept && t !== s && t.at && overlaps(t, s) && t.shape.ports.in[item] && fillsHead(s.shape, t.shape, item))) continue;
         if (!this.nets.some(n => n.t === t && (n.item === item || samePort(t.shape, 'in', n.item, item)))) return t;
       }
       return null;

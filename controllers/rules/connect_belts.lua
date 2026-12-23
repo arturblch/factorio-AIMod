@@ -32,7 +32,7 @@ local log = Logger.makeLogger("ConnectBelts");
 ConnectBelts = Rule:new{name="connect_belts", kind="upkeep", field=true,
   does="lays a belt from a drill column to a furnace block, or from a furnace block to an assembler, that no belt joins"};
 
--- seq [belt]: not enforced by the order: a taker is built whether its sender stands or not, and is joined here
+-- seq [belt]: the order builds a sender before its taker (docs/build-order.md); they are joined here once both stand
 ConnectBelts.RECHECK = 60;
 local MAX_TRIES = 3;
 -- (two ends the plan of the base does not join are joined only this near, as

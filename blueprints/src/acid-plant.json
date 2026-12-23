@@ -1,0 +1,101 @@
+{
+ "blueprint": {
+  "label": "Sulfuric acid on the shore: an offshore pump and a pipe into a chemical plant, sulfur and iron from a chest each, the acid into a tank",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "sulfuric-acid"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "chemical-plant",
+    "position": {
+     "x": 5.5,
+     "y": 1.5
+    },
+    "direction": 4,
+    "recipe": "sulfuric-acid"
+   },
+   {
+    "entity_number": 2,
+    "name": "offshore-pump",
+    "position": {
+     "x": 8.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 3,
+    "name": "pipe",
+    "position": {
+     "x": 7.5,
+     "y": 0.5
+    }
+   },
+   {
+    "entity_number": 4,
+    "name": "pipe",
+    "position": {
+     "x": 3.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 5,
+    "name": "storage-tank",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 6,
+    "name": "inserter",
+    "position": {
+     "x": 4.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 7,
+    "name": "iron-chest",
+    "position": {
+     "x": 4.5,
+     "y": 4.5
+    }
+   },
+   {
+    "entity_number": 8,
+    "name": "inserter",
+    "position": {
+     "x": 6.5,
+     "y": 3.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 9,
+    "name": "iron-chest",
+    "position": {
+     "x": 6.5,
+     "y": 4.5
+    }
+   },
+   {
+    "entity_number": 10,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 5.5,
+     "y": 3.5
+    }
+   }
+  ]
+ }
+}

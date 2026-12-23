@@ -59,7 +59,7 @@ T.describe("CraftWait: the upkeep while the character waits for crafting", funct
     local player = Fakes.player{ surface = Lab.surface(), crafting_queue = packs(10), items = { coal = 100 } }
     drill_and_furnace(Refuel.levels.low + 1)
     local machine = GoalMachine:new()
-    machine:pushSingle(MilestoneGoalTask:new{ order = "replay", milestone = "automation" })
+    machine:pushSingle(MilestoneGoalTask:new{ order = "base", milestone = "automation" })
     machine:pushSingle(StageTask:new{ id = "R10", build = {} })
     local craft = CraftRecipeTask:new{ recipe = "automation-science-pack", qty = 10 }
     craft.started = true

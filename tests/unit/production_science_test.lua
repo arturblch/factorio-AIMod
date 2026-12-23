@@ -1,0 +1,86 @@
+local T = require 'tests/lib/testing'
+
+-- Production science and its modules (blueprints/src, made by tools/make-production-science.js).
+T.describe("The production science blueprints", function()
+  local function recipes(blueprint)
+    local made = {}
+    for _, building in ipairs(blueprint.buildings) do
+      if building.recipe then made[building.recipe] = (made[building.recipe] or 0) + 1 end
+    end
+    return made
+  end
+  local function types(list)
+    local out = {}
+    for _, entry in ipairs(list) do out[#out + 1] = entry.type end
+    return out
+  end
+
+  -- what the bot stocks into chests (`inputs` has the belts' items too: by hand until their line comes)
+  local function stocked(blueprint)
+    local chests = {}
+    for _, input in ipairs(blueprint.inputs) do
+      if input.slot == "chest" then chests[#chests + 1] = input end
+    end
+    return types(chests)
+  end
+
+  T.it("are in the library without errors, powered", function()
+    for _, name in ipairs({ "ProductionScienceLine", "ModuleLine", "StoneDrills", "BrickSmelter" }) do
+      local unit = BlueprintLibrary.get(name)
+      T.truthy(unit, name .. " listed")
+      T.same(BlueprintLibrary.checks(name).errors, {}, name .. " errors")
+      -- (the top of the drills' belt carries nothing: the first drill drops on its second tile)
+      T.same(BlueprintLibrary.checks(name).warnings, name == "StoneDrills" and { "transport-belt 1 carries nothing" } or {}, name .. " warnings")
+      T.truthy(unit.powered, name .. " runs on our power")
+    end
+  end)
+
+  T.it("two pack machines, the rails and furnaces made beside them; the bot brings the modules and takes the packs", function()
+    local unit = BlueprintLibrary.get("ProductionScienceLine")
+    T.same(recipes(unit), { ["production-science-pack"] = 2, rail = 1, ["iron-stick"] = 1, ["electric-furnace"] = 2 })
+    T.same(stocked(unit), { "productivity-module", "productivity-module" }, "a chest each, and nothing else")
+    T.same(types(unit.outputs), { "production-science-pack", "production-science-pack" })
+    -- a second, two machines at 0.75 of 21 s a craft
+    local rates = { ["steel-plate"] = 1.786, stone = 1.071, ["stone-brick"] = 0.714, ["iron-plate"] = 0.536, ["advanced-circuit"] = 0.357 }
+    for item, rate in pairs(rates) do T.near(unit:portRate("in", item), rate, 0.01, item) end
+  end)
+
+  T.it("stone and bricks ride one belt, a lane each", function()
+    local lanes, belts = {}, {}
+    for _, port in ipairs(BlueprintLibrary.get("ProductionScienceLine").ports) do
+      if port.kind == "in" and (port.item == "stone" or port.item == "stone-brick") then
+        lanes[port.item], belts[port.item] = port.lane, port.index
+      end
+    end
+    T.same(lanes, { stone = "left", ["stone-brick"] = "right" })
+    T.eq(belts.stone, belts["stone-brick"])
+  end)
+
+  T.it("the module line: plates and advanced circuits by belt, the modules into chests", function()
+    local unit = BlueprintLibrary.get("ModuleLine")
+    T.same(recipes(unit), { ["productivity-module"] = 2, ["electronic-circuit"] = 1, ["copper-cable"] = 1 })
+    T.same(stocked(unit), {}, "no chest to stock")
+    T.same(types(unit.outputs), { "productivity-module", "productivity-module" })
+  end)
+
+  T.it("the brick smelter: stone and coal at a head each, bricks and the stone left over out at one end, a lane each", function()
+    local unit, at = BlueprintLibrary.get("BrickSmelter"), {}
+    for _, port in ipairs(unit.ports) do at[port.kind .. " " .. port.item] = port end
+    T.truthy(at["in stone"].index ~= at["in coal"].index, "two heads")
+    T.eq(at["out stone"].index, at["out stone-brick"].index, "one end")
+    T.eq(at["out stone"].lane, "left")
+    T.eq(at["out stone-brick"].lane, "right")
+    T.near(unit:portRate("out", "stone-brick"), 1.25, 1e-6, "four furnaces")
+    T.eq(unit.fed_by, "StoneDrills")
+  end)
+
+  T.it("every belt that comes in goes on along its row, so copies stack", function()
+    for _, name in ipairs({ "ProductionScienceLine", "ModuleLine" }) do
+      local unit, heads, ends = BlueprintLibrary.get(name), {}, {}
+      for _, port in ipairs(unit.ports) do
+        (port.kind == "in" and heads or ends)[port.item] = unit.buildings[port.index].position.y
+      end
+      T.same(heads, ends, name)
+    end
+  end)
+end)

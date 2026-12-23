@@ -65,7 +65,7 @@ T.describe("Stage check", function()
 
   -- the plan's burner part, which the mod has block for block
   T.it("counts the burner drills and furnaces of the replay order as the plan's", function()
-    local has = StageCheck.counts("replay", "electric-mining-drill")
+    local has = StageCheck.counts("base", "electric-mining-drill")
     T.same({ has.iron, has.copper, has.coal, has.stone, has.furnaces, has.red },
       { 16, 8, 24, 4, 24, 3 })
   end)
@@ -105,7 +105,26 @@ T.describe("Stage check", function()
     T.eq(oil.items["inserter"].source, "machine", "the inserter block makes them on a belt")
     T.eq(oil.items["inserter"].count, 685)
     T.truthy(oil.hand_seconds >= 0, "hand work counted")
-    T.eq(oil.labs, 29, "the two steam plants a lab each, the lab row three, the lab columns four each (one with the red column, five with the green)")
+    T.eq(oil.labs, 21, "the steam plant's lab, the lab columns four each (one with the red column, four with the green)")
+  end)
+
+  T.it("asks for the engines the order says its goal's rate needs, by full work where it has no rate", function()
+    local oil, steel = report("oil-gathering"), report("steel-processing")
+    local section
+    for _, s in ipairs(MilestoneGoalTask.ORDERS.base) do
+      if s.milestone == "oil-gathering" then section = s end
+    end
+    T.truthy(section.power, "oil-gathering has a rate")
+    T.eq(oil.power.needed, section.power)
+    T.truthy(oil.power.needed <= oil.power.supply and oil.power.supply < oil.power.usage, "enough for the rate, not for full work")
+    T.eq(steel.power.needed, steel.power.usage, "the start has no rate")
+    local was, short = section.power, nil
+    section.power = oil.power.supply + 1
+    for _, r in ipairs(StageCheck.run()) do
+      if r.name == "oil-gathering" then short = r.missing end
+    end
+    section.power = was
+    T.same(short, { "power" }, "too few engines are told")
   end)
 
   T.it("finds what chemical packs still lack", function()

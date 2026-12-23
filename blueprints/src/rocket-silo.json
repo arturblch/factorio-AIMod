@@ -1,0 +1,118 @@
+{
+ "blueprint": {
+  "label": "Rocket silo: processing units, low density structures and rocket fuel by a belt each",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "rocket-silo"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 2,
+    "name": "transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 3,
+    "name": "fast-inserter",
+    "position": {
+     "x": 1.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 4,
+    "name": "transport-belt",
+    "position": {
+     "x": 4.5,
+     "y": 0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 5,
+    "name": "transport-belt",
+    "position": {
+     "x": 4.5,
+     "y": 1.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 6,
+    "name": "fast-inserter",
+    "position": {
+     "x": 4.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 7,
+    "name": "transport-belt",
+    "position": {
+     "x": 7.5,
+     "y": 0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 8,
+    "name": "transport-belt",
+    "position": {
+     "x": 7.5,
+     "y": 1.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 9,
+    "name": "fast-inserter",
+    "position": {
+     "x": 7.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 10,
+    "name": "rocket-silo",
+    "position": {
+     "x": 4.5,
+     "y": 7.5
+    }
+   },
+   {
+    "entity_number": 11,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 3.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 12,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 6.5,
+     "y": 2.5
+    }
+   }
+  ]
+ }
+}

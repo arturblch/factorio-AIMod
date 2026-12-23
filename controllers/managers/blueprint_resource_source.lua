@@ -11,12 +11,20 @@ require 'controllers/tasks/collect_blueprint_output_task'
 BlueprintResourceSource = ResourceSource:new();
 
 function BlueprintResourceSource:compute_types()
-  --for each output of self.blueprint, add the type
+  --for each output (and stock) of self.blueprint, add the type
   local products = {};
   for i, output in ipairs(self.blueprint.outputs) do
     products[#products + 1] = {type=output.type}
   end
+  for i, output in ipairs(self.blueprint.stock or {}) do
+    products[#products + 1] = {type=output.type}
+  end
   self.types = products;
+end
+
+-- Whether all it has of `type` is what piles up in its furnaces (Blueprint.stock).
+function BlueprintResourceSource:only_stock(type)
+  return self.blueprint:onlyStock(type);
 end
 
 function BlueprintResourceSource:is_valid()
@@ -46,11 +54,12 @@ end
 -- 4.11: plates left in the furnaces). With none anywhere else it waits as
 -- before, doing the work of the tasks below meanwhile (WaitForOutputTask).
 -- `ready_only`: take what is here and never wait, the rest is hand-crafted
--- (the take_automated rule).
+-- (the take_automated rule). A line's furnaces (only_stock) are never waited
+-- on: their plates go on down the belt once it moves.
 function BlueprintResourceSource:gather(opts)
   local wanted = opts.qty - Inventories.total_craftable_count(opts.player, opts.type);
   local tasks;
-  if(opts.ready_only or (self.blueprint:outputCount(opts.type) > 0 and ready_elsewhere(self, opts.player, opts.type))) then
+  if(opts.ready_only or self:only_stock(opts.type) or (self.blueprint:outputCount(opts.type) > 0 and ready_elsewhere(self, opts.player, opts.type))) then
     tasks = self.blueprint:fuelTasks();
   else
     tasks = self.blueprint:generateTasksForOutput(opts.type, wanted, opts.qty);

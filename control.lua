@@ -84,7 +84,7 @@ AIMod = { classes = persistent_classes }
 
 -- The plan whose build order (blueprints/orders.lua) a new bot follows, and the
 -- milestone it researches up to.
-AIMod.DEFAULT_ORDER = "replay";
+AIMod.DEFAULT_ORDER = "base";
 AIMod.DEFAULT_MILESTONE = "oil-gathering";
 
 -- The way the base is laid out: every blueprint is built turned that way and the lines run along it
@@ -144,6 +144,13 @@ function AIMod.tick_bot(player, machine)
   end
 end
 
+-- Whether the bot can walk, mine and craft: not while the player is dead, in a cutscene, in the editor or looks at
+-- the map. With the map open the player still has a character but no inventory (controller "remote"), and a task
+-- crashed on it (2026-12-22). The bot waits till it is closed.
+function AIMod.can_act(player)
+  return player.character ~= nil and player.controller_type == defines.controllers.character;
+end
+
 script.on_init(AIMod.init_storage)
 script.on_configuration_changed(AIMod.init_storage)
 
@@ -179,9 +186,7 @@ script.on_event(defines.events.on_tick, function(event)
   for i, machine in pairs(storage.goal_machines) do
     local player = game.get_player(i);
 
-    -- No character means the player is dead, in a cutscene or in map/editor
-    -- mode: walking, mining and crafting are all impossible, so just wait.
-    if(player and player.valid and player.character) then
+    if(player and player.valid and AIMod.can_act(player)) then
       AIMod.tick_bot(player, machine)
     end
   end

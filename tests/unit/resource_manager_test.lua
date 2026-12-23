@@ -153,3 +153,59 @@ T.describe("ResourceManager", function()
     T.eq(manager:best_resource_source(player, "iron-plate"), blueprint_source, "source")
   end)
 end)
+
+-- The furnaces of a line: an inserter takes their plates, so the bot only takes
+-- what piles up there (2026-12-20: it hand-smelted 870 plates with 5000 of them
+-- in full line furnaces).
+T.describe("A line's furnaces as a source", function()
+  local manager, player, furnaces
+  local function line(x, counts)
+    local buildings, stock = {}, {}
+    for i, count in ipairs(counts) do
+      local entity = Lab.entity("stone-furnace", { x, 2 * i })
+      if(count > 0) then entity.get_output_inventory().insert{ name = "iron-plate", count = count } end
+      furnaces[#furnaces + 1] = entity
+      buildings[i] = { type = "stone-furnace", position = { x = 0, y = 2 * i }, entity = entity }
+      stock[i] = { building = i, type = "iron-plate", slot = "output" }
+    end
+    local blueprint = Blueprint:new{ name = "Line", buildings = buildings, inputs = {}, outputs = {}, stock = stock }
+    local source = BlueprintResourceSource:new{ blueprint = blueprint }
+    manager:register_source(source)
+    return source, blueprint
+  end
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    manager, furnaces = storage.resource_managers[1], {}
+    player = Fakes.player{ surface = Lab.surface(), position = { x = 0.5, y = 0.5 } }
+  end)
+
+  T.it("the parser keeps them apart from the outputs", function()
+    local line_blueprint = BlueprintLibrary.get("IronFurnaceLine")
+    T.eq(#line_blueprint.stock, 24, "every furnace of the line")
+    for _, output in ipairs(line_blueprint.outputs) do
+      T.truthy(output.type ~= "iron-plate", "no plates among the outputs")
+    end
+  end)
+
+  T.it("gives what piled up, not the plates a working line holds", function()
+    local source, blueprint = line(4, { 100, 40, Blueprint.STOCK_LEAST - 1, 0 })
+    T.eq(blueprint:outputCount("iron-plate"), 140, "the two that are backed up")
+    T.eq(manager:best_resource_source(player, "iron-plate", false, 500), source, "picked")
+  end)
+
+  T.it("is taken from and never waited on", function()
+    local source = line(4, { 100 })
+    local pushed
+    local machine = { pushStart = function(self, tasks) pushed = tasks end }
+    source:gather{ type = "iron-plate", qty = 870, player = player, machine = machine }
+    T.eq(#pushed, 1, "one task")
+    T.eq(getmetatable(pushed[1]), CollectBlueprintOutputTask, "a collect, no wait")
+  end)
+
+  T.it("with nothing piled up is no source at all", function()
+    line(4, { 1, 1 })
+    T.eq(manager:blueprint_source("iron-plate", true, player, 10), nil, "nothing to take")
+    T.eq(manager:blueprint_source("iron-plate", false), nil, "nothing to wait for")
+  end)
+end)

@@ -4,8 +4,9 @@
     node tools/prototype-numbers.js <data-raw-dump.json> <out.json>
   <data-raw-dump.json> is what `factorio --dump-data` writes (to script-output/ of its write-data folder; no mod
   runs, so no AIMod): `factorio --config <ini> --mod-directory <mods with only base> --dump-data`.
-  Writes recipes (energy, ingredients, results, category), the crafting machines (speed, size, power) and drills
-  (mining speed), resources (mining time, product) and the plain belt speeds.
+  Writes recipes (energy, ingredients, results, categories), the crafting machines (speed, size, power) and drills
+  (mining speed), resources (mining time, product), the plain belt speeds, the electric inserters (power) and the technologies (prerequisites, recipes
+  unlocked, packs, seconds of one lab, trigger; `locked`: the recipes that need one).
 */
 'use strict';
 const fs = require('fs');
@@ -41,7 +42,7 @@ for (const [name, r] of Object.entries(raw.recipe)) {
   const results = r.results || (r.result ? [{ name: r.result, amount: r.result_count || 1 }] : []);
   recipes[name] = {
     energy: r.energy_required === undefined ? 0.5 : r.energy_required,
-    category: r.category || 'crafting',
+    categories: r.categories || [r.category || 'crafting'],
     ingredients: amounts(ingredients), results: amounts(results),
     fluid_in: fluids(ingredients), fluid_out: fluids(results),
   };
@@ -71,8 +72,25 @@ const belts = {};
 for (const type of ['transport-belt', 'underground-belt', 'splitter']) {
   for (const [name, b] of Object.entries(raw[type] || {})) belts[name] = { type, speed: b.speed, items_per_second: b.speed * 60 * 8 /* 2 lanes x 4 items per tile at speed tiles/tick */ };
 }
+// (an inserter's draw while it swings: LuaEntityPrototype.get_max_energy_usage gives the same)
+const joules = s => power(String(s || '0J').replace(/J$/, 'W')), inserters = {};
+for (const [name, i] of Object.entries(raw.inserter || {})) if (i.energy_source && i.energy_source.type === 'electric')
+  inserters[name] = { power: 60 * (joules(i.energy_per_movement) * i.extension_speed + joules(i.energy_per_rotation) * i.rotation_speed) };
 const boilers = {}, engines = {};
 for (const [name, b] of Object.entries(raw.boiler || {})) boilers[name] = { power: power(b.energy_consumption) };
 for (const [name, g] of Object.entries(raw.generator || {})) engines[name] = { fluid_usage: g.fluid_usage_per_tick * 60, power: g.max_power_output ? power(g.max_power_output) : null };
-fs.writeFileSync(outPath, JSON.stringify({ recipes, machines, drills, resources, belts, boilers, engines }));
+// what each technology waits for, what it unlocks and what it takes (tools/make-order.js)
+const technologies = {};
+for (const [name, t] of Object.entries(raw.technology || {})) {
+  if (t.enabled === false || t.hidden) continue;
+  technologies[name] = {
+    prerequisites: [...(t.prerequisites || [])].sort(),
+    unlocks: (Array.isArray(t.effects) ? t.effects : []).filter(e => e.type === 'unlock-recipe').map(e => e.recipe),
+    ...(t.unit ? { packs: Object.fromEntries(t.unit.ingredients.map(i => [i[0], i[1] * (t.unit.count || 0)])),
+      lab_seconds: (t.unit.count || 0) * t.unit.time } : {}),
+    ...(t.research_trigger ? { trigger: t.research_trigger.type } : {}),
+  };
+}
+const locked = Object.entries(raw.recipe).filter(([, r]) => r.enabled === false).map(([name]) => name);
+fs.writeFileSync(outPath, JSON.stringify({ recipes, machines, drills, resources, belts, inserters, boilers, engines, technologies, locked }));
 console.log(`${Object.keys(recipes).length} recipes, ${Object.keys(machines).length} machines, ${Object.keys(drills).length} drills`);

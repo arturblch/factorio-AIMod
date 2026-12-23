@@ -118,9 +118,9 @@ T.describe("A power row carried on", function()
     player = Fakes.player{ surface = Lab.surface(), position = { x = 20, y = 0 } }
   end)
 
-  -- The next SteamPowerRow4 of the order: a spot found, built and known to the bot.
-  local function build()
-    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPowerRow4") }
+  -- The next SteamPowerRow4 (or `name`) of the order: a spot found, built and known to the bot.
+  local function build(name)
+    local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get(name or "SteamPowerRow4") }
     local location = task:findLocation(player)
     T.truthy(location, "a spot")
     local blueprint = task.blueprint:instantiate()
@@ -155,6 +155,28 @@ T.describe("A power row carried on", function()
         T.truthy(fed, "water from the boiler beside it")
       elseif building.type == "steam-engine" then
         T.eq(entity.electric_network_id, pole.electric_network_id, "on the network of the row")
+      end
+    end
+  end)
+
+  T.it("two engines a boiler: every engine on steam and wires, and either kind of row carried on by either", function()
+    for _, pair in ipairs({ { "SteamPowerRow8", "SteamPowerRow8" }, { "SteamPowerRow", "SteamPowerRow8" }, { "SteamPowerRow4", "SteamPowerRow8" }, { "SteamPowerRow8", "SteamPowerRow4" } }) do
+      Lab.reset()
+      storage.resource_managers[1] = ResourceManager:new()
+      local tiles = {}
+      for x = 30, 38 do for y = -12, 12 do tiles[#tiles + 1] = { name = "water", position = { x, y } } end end
+      Lab.surface().set_tiles(tiles)
+      local what = pair[1] .. " then " .. pair[2]
+      build(pair[1])
+      local second = build(pair[2])
+      T.eq(second, BlueprintLibrary.get(pair[2]).tail, what)
+      local id
+      for _, engine in ipairs(Lab.surface().find_entities_filtered{ name = "steam-engine" }) do
+        id = id or engine.electric_network_id
+        T.truthy(id, what .. ": an engine on a network")
+        T.eq(engine.electric_network_id, id, what .. ": one network")
+        local names = neighbour_names(engine)
+        T.truthy(names["boiler"] or names["pipe"], what .. ": steam from a boiler or the engine before it")
       end
     end
   end)

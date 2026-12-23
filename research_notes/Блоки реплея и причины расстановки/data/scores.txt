@@ -1,0 +1,10 @@
+Колонна железа рукой | все 179 об.: needed 52%, packed 33%, swappable 0%, chosen 15% | без лент 86 об.: needed 14%, packed 55%, swappable 0%, chosen 31%
+Плавильня меди вставкой | все 181 об.: needed 36%, packed 50%, swappable 0%, chosen 14% | без лент 89 об.: needed 16%, packed 57%, swappable 0%, chosen 27%
+Сталь, пара | все 609 об.: needed 47%, packed 38%, swappable 0%, chosen 15% | без лент 344 об.: needed 17%, packed 57%, swappable 0%, chosen 26%
+Первые схемы | все 35 об.: needed 31%, packed 37%, swappable 20%, chosen 11% | без лент 35 об.: needed 31%, packed 37%, swappable 20%, chosen 11%
+Красная и зелёная наука | все 189 об.: needed 61%, packed 34%, swappable 1%, chosen 4% | без лент 83 об.: needed 29%, packed 61%, swappable 1%, chosen 8%
+Лаборатории | все 354 об.: needed 36%, packed 46%, swappable 10%, chosen 8% | без лент 208 об.: needed 24%, packed 46%, swappable 16%, chosen 14%
+НПЗ | все 167 об.: needed 93%, packed 0%, swappable 0%, chosen 7% | без лент 167 об.: needed 93%, packed 0%, swappable 0%, chosen 7%
+Двигатели и синяя наука | все 378 об.: needed 25%, packed 61%, swappable 5%, chosen 9% | без лент 153 об.: needed 0%, packed 65%, swappable 12%, chosen 23%
+Колонна меди и схем | все 300 об.: needed 50%, packed 39%, swappable 4%, chosen 6% | без лент 161 об.: needed 29%, packed 52%, swappable 8%, chosen 11%
+Фиолетовая наука | все 358 об.: needed 46%, packed 52%, swappable 1%, chosen 2% | без лент 226 об.: needed 46%, packed 50%, swappable 2%, chosen 2%

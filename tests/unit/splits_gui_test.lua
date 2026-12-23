@@ -1,5 +1,16 @@
 local T = require 'tests/lib/testing'
 
+T.describe("The bot", function()
+  T.it("waits while the map is open, as the player has no inventory then", function()
+    local player = game.get_player(1)
+    local before = AIMod.can_act(player)
+    player.set_controller{ type = defines.controllers.remote, position = { 50, 50 }, surface = player.surface }
+    local map_open = { AIMod.can_act(player), player.character ~= nil, player.get_main_inventory() == nil }
+    player.exit_remote_view()
+    T.same({ before, map_open, AIMod.can_act(player) }, { true, { false, true, true }, true })
+  end)
+end)
+
 T.describe("SplitsGui", function()
   T.it("tells ticks as m:ss, from an hour on as h:mm:ss", function()
     T.same({ SplitsGui.clock(0), SplitsGui.clock(59), SplitsGui.clock(8.4 * 3600), SplitsGui.clock(3600 * 61 + 60 * 5) },

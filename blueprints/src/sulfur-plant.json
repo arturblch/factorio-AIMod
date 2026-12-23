@@ -1,6 +1,6 @@
 {
  "blueprint": {
-  "label": "Sulfur plant on the shore: an offshore pump into the plant, petroleum gas by a pipe from the south, sulfur into a chest",
+  "label": "Sulfur plant on the shore: an offshore pump and a pipe into the plant, petroleum gas by a pipe from the south, sulfur into a chest",
   "item": "blueprint",
   "icons": [
    {
@@ -25,7 +25,7 @@
     "entity_number": 2,
     "name": "offshore-pump",
     "position": {
-     "x": 6.5,
+     "x": 7.5,
      "y": 0.5
     },
     "direction": 4
@@ -69,13 +69,22 @@
     "position": {
      "x": 1.5,
      "y": 1.5
-    }
+    },
+    "bar": 2
    },
    {
     "entity_number": 8,
     "name": "small-electric-pole",
     "position": {
      "x": 2.5,
+     "y": 0.5
+    }
+   },
+   {
+    "entity_number": 9,
+    "name": "pipe",
+    "position": {
+     "x": 6.5,
      "y": 0.5
     }
    }

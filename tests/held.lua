@@ -154,6 +154,22 @@ local function sorted_keys(t)
   return names
 end
 
+-- Blueprints that stand and whose machines (furnaces too) have made nothing since they were built: {name = count}.
+function Held.idle(blueprints)
+  local idle = {}
+  for i, blueprint in ipairs(blueprints) do
+    local machines, made = 0, 0
+    for j, building in ipairs(blueprint.buildings) do
+      local entity = building.entity
+      if entity and entity.valid and (entity.type == "assembling-machine" or entity.type == "furnace") then
+        machines, made = machines + 1, made + entity.products_finished
+      end
+    end
+    if machines > 0 and made == 0 then idle[blueprint.name] = (idle[blueprint.name] or 0) + 1 end
+  end
+  return idle
+end
+
 -- The report of the leg towards `tech`, as lines starting "held ". `needs`
 -- from Held.needs; `made` {pack = count made during the leg}.
 function Held.lines(state, tech, tick, reached, needs, made)

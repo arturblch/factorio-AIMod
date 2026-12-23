@@ -450,19 +450,64 @@ T.describe("SteelSmelter", function()
     T.eq(smelter.buildings[output.building].type, "wooden-chest", "indices follow the buildings")
   end)
 
-  T.it("is built at R51 with its own drills; the second iron line is a plain one with no ground kept", function()
+  T.it("is built with its own drills; the second iron line is a plain one with no ground kept", function()
     local stage = {}
-    for _, section in ipairs(MilestoneGoalTask.ORDERS.replay) do
+    for _, section in ipairs(MilestoneGoalTask.ORDERS.base) do
       for _, s in ipairs(section.stages) do
-        for _, name in ipairs(s.build or {}) do stage[name] = s.id or true end
-        for _, name in ipairs(s.fill or {}) do stage[name] = s.id or true end
+        for _, name in ipairs(s.build or {}) do stage[name] = s.key end
+        for _, name in ipairs(s.fill or {}) do stage[name] = s.key end
       end
     end
-    T.eq(stage.SteelSmelter, "R51")
-    T.eq(stage.SteelDrills, "R51")
+    T.eq(stage.SteelSmelter, "steel-1")
+    T.eq(stage.SteelDrills, "steel-1")
     T.eq(stage.SteelBay, nil, "no steel off the line's plate belt")
     T.eq(stage.IronFurnaceLineBay, nil)
     T.eq(stage.SteelFurnaces, nil, "not the ones on a belt of their own")
+  end)
+end)
+
+T.describe("Steel and plastic that leave on belts", function()
+  local function position_of(blueprint, kind, item)
+    for _, port in ipairs(blueprint.ports) do
+      local at = blueprint.buildings[port.index].position
+      if port.kind == kind and port.item == item then return at.x .. "," .. at.y end
+    end
+  end
+  local function chest_of(blueprint)
+    T.eq(#blueprint.outputs, 1, "one chest for the bot, no machine")
+    return blueprint.buildings[blueprint.outputs[1].building], blueprint.outputs[1].type
+  end
+
+  T.it("SteelSmelter24: 24 iron and 24 steel furnaces, ore and coal in, steel and coal out", function()
+    local smelter = BlueprintLibrary.get("SteelSmelter24")
+    local checks = BlueprintLibrary.checks("SteelSmelter24")
+    T.same(checks.errors, {}, "errors")
+    T.same(checks.warnings, {}, "warnings")
+    T.eq(ports_of(smelter), "in coal, in iron-ore, out coal, out steel-plate")
+    T.eq(position_of(smelter, "in", "iron-ore"), "10.5,0.5")
+    T.eq(position_of(smelter, "in", "coal"), "2.5,0.5")
+    T.eq(position_of(smelter, "out", "coal"), "18.5,0.5")
+    T.eq(position_of(smelter, "out", "steel-plate"), "10.5,27.5")
+    T.eq(count(smelter, "stone-furnace"), 48)
+    local chest, item = chest_of(smelter)
+    T.eq(chest.type .. " " .. item .. " " .. chest.bar, "wooden-chest steel-plate 4")
+  end)
+
+  T.it("PlasticLine, PlasticLine2: coal in, coal and plastic out, the gas at the end of the pipe row", function()
+    for name, plants in pairs({ PlasticLine = 1, PlasticLine2 = 2 }) do
+      local line = BlueprintLibrary.get(name)
+      local checks = BlueprintLibrary.checks(name)
+      T.same(checks.errors, {}, name .. " errors")
+      -- (the first tiles of the plastic's belt are for what a line's plastic before it brings)
+      for _, warning in ipairs(checks.warnings) do T.truthy(warning:find("carries nothing", 1, true), warning) end
+      T.eq(ports_of(line), "in coal, out coal, out plastic-bar")
+      T.eq(position_of(line, "in", "coal"), "0.5,0.5")
+      T.eq(position_of(line, "out", "plastic-bar"), (4 * plants - 0.5) .. ",1.5")
+      T.eq(count(line, "chemical-plant"), plants)
+      T.eq(line.buildings[line.fluid_in_at].type, "pipe")
+      local chest, item = chest_of(line)
+      T.eq(chest.type .. " " .. item .. " " .. chest.bar, "wooden-chest plastic-bar 2")
+    end
   end)
 end)
 

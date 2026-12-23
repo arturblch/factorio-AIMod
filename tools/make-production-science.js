@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+/*
+  The blueprints for production (purple) science, made from a tile grid like those of blue science (Node, no dependencies):
+
+    node tools/make-production-science.js          writes blueprints/src/*.json, prints the strings
+    node tools/make-production-science.js --lua    prints only `["name"] = "string",` lines for blueprints/library.lua
+
+  Three packs take 30 rails, one electric furnace and one productivity module, 21 s. A machine (assembling machine 2) makes
+  0.107 packs a second of 1.07 rails and 0.036 furnaces and modules a second: the rails are far too many for the bot or a
+  belt shared with anything, the modules (2 a minute) few enough for a chest. So the rails and the furnaces are made beside
+  the pack machines and put straight into them, and the modules are a blueprint of their own.
+
+    production-science-line  two pack machines (0.214 a second, 12.9 a minute) under one rail machine, which stands between two
+                             furnace machines: each pack machine reaches under both. Steel, stone with bricks (a lane
+                             each, as in the replay), iron plates (for the sticks) and advanced circuits on belts that go
+                             on past it; modules from a chest the bot stocks, packs into a chest. A second it takes 1.79
+                             steel, 1.07 stone, 0.71 bricks, 0.54 iron plates, 0.36 advanced circuits
+    module-line              two module machines (0.1 a second; the line above takes 0.071) under one circuit machine, a cable
+                             machine beside it; iron and copper plates and advanced circuits on belts that go on, modules
+                             into a chest each
+    brick-smelter            four stone furnaces (1.25 bricks a second) between a belt of stone and one of coal: the bricks and
+                             the stone the furnaces leave go out on one belt, a lane each, as the science line takes them.
+                             Behind one column of nine electric drills (4.5 stone a second) it feeds 1.75 science lines
+
+  Direction of an inserter = the side it takes from.
+*/
+'use strict';
+const { Grid, write, N, E, S, W } = require('./make-blue-science.js');
+
+// ---- rows: belts y 0 (steel) and 1 (stone, bricks); inserters 2; furnace, rail, furnace machine 3-5; inserters 6; the
+//   pack machines 7-9, with the sticks' belt between them and one of advanced circuits on either side; inserters 10;
+//   chests and the stick machine 11-13; inserters 14; belts y 15 (iron plates) and 16 (advanced circuits)
+function productionScienceLine() {
+  const g = new Grid(), right = 10;
+  g.belt(0, 0, right, 0, E);                 // steel
+  g.belt(0, 1, right, 1, E);                 // stone and bricks
+  g.belt(0, 15, right, 15, E);               // iron plates
+  g.belt(0, 16, right, 16, E);               // advanced circuits
+  g.machine(4, 3, 'rail');
+  g.long(4, 2, N);                           // steel over the stone belt: 1.07 a second, two of them to spare
+  g.long(6, 2, N);
+  g.inserter(5, 2, N, 'fast-inserter');      // stone, 1.07 a second
+  g.machine(4, 11, 'iron-stick');
+  g.inserter(5, 14, S);                      // iron plates into the stick machine
+  g.inserter(5, 10, S, 'fast-inserter');     // sticks onto their belt, up between the pack machines: 1.07 a second
+  g.belt(5, 9, 5, 7, N);
+  g.inserter(5, 6, S, 'fast-inserter');      // and into the rail machine
+  // one side, and the other mirrored: `x` of a tile, `m` of the west tile of a machine
+  for (const [x, m] of [[a => a, a => a], [a => right - a, a => right - 2 - a]]) {
+    g.machine(m(0), 3, 'electric-furnace');
+    g.long(x(1), 2, N);                      // steel into the furnace machine
+    g.inserter(x(2), 2, N);                  // bricks into it
+    g.long(x(1), 14, S);                     // advanced circuits over the iron belt onto a belt up to it
+    g.belt(x(1), 12, x(1), 7, N);
+    g.inserter(x(1), 6, S);
+    g.machine(m(2), 7, 'production-science-pack');
+    g.inserter(x(2), 6, N);                  // electric furnaces down
+    g.inserter(x(4), 6, N, 'fast-inserter'); // rails down, 1.07 a second
+    g.chest(x(2), 11);                       // modules, stocked by the bot
+    g.inserter(x(2), 10, S);
+    g.inserter(x(3), 10, N);                 // packs out into a chest the bot empties
+    g.chest(x(3), 11);
+    for (const [px, py] of [[3, 2], [3, 6], [4, 10], [3, 14]]) g.pole(x(px), py);
+  }
+  return write('production-science-line', 'Production science: two pack machines under a rail machine and two electric furnace machines; steel, stone and bricks, iron plates, advanced circuits on belts that go on, modules from a chest, packs into chests',
+    'production-science-pack', g);
+}
+
+// ---- belts y 0 (iron) and 1 (copper), inserters 2, circuit and cable machine 3-5, inserters 6, module machines 7-9,
+//   inserters 10, advanced circuits on belt y 11, the modules over it into chests at y 12
+function moduleLine() {
+  const g = new Grid();
+  g.belt(0, 0, 8, 0, E);                     // iron plates
+  g.belt(0, 1, 8, 1, E);                     // copper plates
+  g.belt(0, 11, 8, 11, E);                   // advanced circuits
+  g.machine(2, 3, 'electronic-circuit');
+  g.machine(6, 3, 'copper-cable');
+  g.long(3, 2, N);                           // iron over the copper belt into the circuit machine
+  g.inserter(7, 2, N);                       // copper into the cable machine
+  g.inserter(5, 4, E, 'fast-inserter');      // cable into the circuit machine: 1.5 a second at full work
+  for (const [m, down, into, out] of [[0, 2, 1, 2], [4, 4, 4, 5]]) {
+    g.machine(m, 7, 'productivity-module');
+    g.inserter(down, 6, N);                  // circuits down
+    g.inserter(into, 10, S);                 // advanced circuits off their belt
+    g.long(out, 10, N);                      // modules over it into a chest the bot empties
+    g.chest(out, 12);
+  }
+  for (const [x, y] of [[5, 2], [3, 6], [3, 10]]) g.pole(x, y);
+  return write('module-line', 'Productivity modules: a cable and a circuit machine on iron and copper belts, two module machines under them on a belt of advanced circuits; all belts go on, modules into chests',
+    'productivity-module', g);
+}
+
+// ---- columns, west to east, all belts south: x 0 bricks, 1 stone, 2 inserters, 3-4 furnaces, 5 inserters, 6 coal. The bricks
+//   go over the stone belt onto the west lane of theirs (an inserter drops on the far lane), which is the right one going
+//   south; the stone belt runs into its side from the east below the last furnace, so the stone lies on the left lane.
+//   It joins only there: a belt the furnaces drop on is no head for the parser (line_wants). The stone belt comes
+//   first in the list: a head takes the first item it can, and the furnaces want both
+function brickSmelter() {
+  const g = new Grid(), rows = [1, 4, 6, 9];
+  g.belt(1, 0, 1, 10, S);                    // stone
+  g.belt(1, 11, 1, 11, W);                   // what the furnaces leave of it, into the side of the bricks' belt
+  g.belt(0, 2, 0, 12, S);                    // bricks, then both
+  g.belt(6, 0, 6, 12, S);                    // coal, on past it
+  for (const y of rows) {
+    g.put('stone-furnace', 3, y, 2, 2);
+    g.inserter(2, y, W);                     // stone in
+    g.long(2, y + 1, E);                     // bricks out, over the stone belt
+    g.inserter(5, y, E);                     // coal in
+  }
+  for (const y of [3, 8]) g.pole(3, y);
+  return write('brick-smelter', 'Brick smelter: four stone furnaces between a belt of stone and one of coal that goes on; bricks (right lane) and the stone left over (left lane) out on one belt',
+    'stone-brick', g);
+}
+
+const strings = { 'production-science-line': productionScienceLine(), 'module-line': moduleLine(), 'brick-smelter': brickSmelter() };
+for (const [key, text] of Object.entries(strings)) console.log(process.argv.includes('--lua') ? `  ["${key}"] = "${text}",` : key + '\n' + text + '\n');

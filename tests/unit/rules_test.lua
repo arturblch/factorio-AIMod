@@ -38,6 +38,37 @@ T.describe("Rules", function()
     T.same(added, { "c" }) -- a is queued, b takes green, d waits for b, e is given up on
   end)
 
+  T.it("keep the queue in the plan's order, whatever could be queued first", function()
+    local function tech(pack) return { researched = false, research_unit_ingredients = { { name = pack } }, prerequisites = {} } end
+    local force = { technologies = { a = tech("red"), b = tech("green"), x = tech("red"), y = tech("red") } }
+    local list = {}
+    -- (as the game's: names are written, technologies are read)
+    setmetatable(force, {
+      __index = function(_, key)
+        if key ~= "research_queue" then return nil end
+        local read = {}
+        for i, name in ipairs(list) do read[i] = { name = name } end
+        return read
+      end,
+      __newindex = function(_, _, names) list = names end,
+    })
+    rawset(force, "add_research", function(name) list[#list + 1] = name; return true end)
+    local goals, never = { "a", "b", "x", "y" }, function() return false end
+    QueueResearch.fill(force, goals, { red = true }, never)
+    T.same(list, { "a", "x", "y" }, "no green pack yet: the labs go on with the spare ones")
+    list = { "x", "y" }
+    force.technologies.a.researched = true
+    QueueResearch.fill(force, goals, { red = true, green = true }, never)
+    T.same(list, { "b", "x", "y" }, "wanted first, and possible now: ahead of them")
+    list = { "x", "b" }
+    QueueResearch.fill(force, goals, { red = true, green = true }, never)
+    T.same(list, { "b", "x", "y" }, "queued behind a later one: put before it")
+    force.technologies.z = tech("red")
+    list = { "z", "b" }
+    QueueResearch.fill(force, goals, { red = true, green = true }, never)
+    T.same(list, { "z", "b", "x", "y" }, "one the plan does not know stays where it is")
+  end)
+
   T.it("are on, unless a condition or switching off says otherwise", function()
     local player = Fakes.player{}
     local before = { Rules.on(player, "research"), Rules.on(player, "pickup") }

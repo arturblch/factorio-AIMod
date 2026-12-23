@@ -46,6 +46,8 @@ param(
   # run tests/science_run.lua: the red and green science blueprints and their way to the labs in a real game,
   # by the stages of the build order (prints a report; a few minutes of game time, seconds of wall time)
   [switch]$Science,
+  # with -Science: only this phase of it (red, green, blue, purple)
+  [string]$Phase,
   # the scenario of tests/scenarios.lua to play: its goal and time limit
   [string]$Scenario,
   # minutes of game time to play on after the scenario's goal is reached, to
@@ -108,7 +110,8 @@ Get-ChildItem -LiteralPath $repo -Force |
   Where-Object { $notMod -notcontains $_.Name -and $_.Extension -ne ".zip" } |
   ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modCopy -Recurse -Force }
 $entryPoint = if ($Unit) { "tests/unit_runner" } elseif ($Belt) { "tests/belt_run" } elseif ($Smelter) { "tests/smelter_run" } elseif ($Steel) { "tests/steel_run" } elseif ($Science) { "tests/science_run" } else { "tests/scenario_test" }
-Add-Content -Path (Join-Path $modCopy "control.lua") -Value "`r`nrequire '$entryPoint'" -Encoding Ascii
+$only = if ($Phase) { "AIMOD_SCIENCE_PHASE = '$Phase'`r`n" } else { "" }
+Add-Content -Path (Join-Path $modCopy "control.lua") -Value "`r`n${only}require '$entryPoint'" -Encoding Ascii
 
 $cfg = Join-Path $WorkDir "config.ini"
 @"

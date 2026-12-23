@@ -261,9 +261,9 @@ T.describe("Oil processing", function()
     local function segment_at(x, y)
       return Lab.surface().find_entities_filtered{ position = { x, y }, type = "pipe" }[1].get_fluid_segment_id(1)
     end
-    -- every refinery of the column: crude into it, its petroleum into the tank
+    -- the refinery: crude into it, its petroleum into the tank
     local refineries = Lab.surface().find_entities_filtered{ name = "oil-refinery" }
-    T.eq(#refineries, 3)
+    T.eq(#refineries, 1)
     for _, each in ipairs(refineries) do
       for box, segment in pairs({ crude, gas }) do
         local into = each.get_fluid_box_pipe_connections(box)[1]
@@ -273,6 +273,19 @@ T.describe("Oil processing", function()
     end
     T.eq(segment_at(-3.5, -13.5), crude, "the refinery's crude pipe")
     T.eq(segment_at(18.5, 8.5), gas, "the plant's gas pipe")
+  end)
+
+  it("pipes the refinery's tank to a plastic line, whose pipe row holds every plant", function()
+    local refinery = stand("Refinery", -10, -15)
+    local line = stand("PlasticLine2", 12, 8)
+    T.eq(run(Fakes.player{ surface = Lab.surface() }), 1, "the gas line")
+    local gas = refinery["storage-tank"].get_fluid_segment_id(1)
+    for _, plant in ipairs(Lab.surface().find_entities_filtered{ name = "chemical-plant" }) do
+      local into = plant.get_fluid_box_pipe_connections(1)[1]
+      T.truthy(into.target, "joined")
+      T.eq(into.target.get_fluid_segment_id(into.target_fluidbox_index), gas)
+    end
+    T.truthy(line["wooden-chest"])
   end)
 
   it("leads a pipe round another fluid's, and puts no block against one", function()

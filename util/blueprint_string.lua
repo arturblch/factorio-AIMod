@@ -250,8 +250,10 @@ end
      belts no inserter takes from, in the order of the string's entities
    - carries: items; (optional) what a head brings with no line to lay (a
      tail's belt goes on from the row it carries on): not a port
+   - stocks: {[n]=item}; (optional) what the chest that is the n-th building is stocked with, for a machine that takes
+     two items from chests
    - keeps: items; (optional) the ends of these feed only copies of the same
-     blueprint (the copper and gears at the end of a science column), kept as
+     blueprint (the gears at the end of a science column), kept as
      data.keeps: no other block takes from them
    - fed_by: string; (optional) the name of the one blueprint whose end its
      head is joined to (a furnace line by its drills), kept as data.fed_by;
@@ -325,6 +327,10 @@ function BlueprintString.parse(spec)
                   direction=entity.direction or defines.direction.north, belt_end=entity.type,
                   recipe=prototype.type == "assembling-machine" and entity.recipe or nil,
                   bar=prototype.type == "container" and entity.bar or nil};
+    if(part.kind == "rocket-silo") then
+      -- a machine whose recipe is fixed (set by nobody); what it makes, the rocket's parts, stays in it
+      part.kind, part.silo = "assembling-machine", true;
+    end
     part.tiles = BlueprintString.footprint(prototype, part.position, part.direction);
     if(part.kind == "mining-drill") then
       part.mines = mining_area(prototype, part.position);
@@ -387,6 +393,9 @@ function BlueprintString.parse(spec)
     end
     if(part.recipe) then
       building.recipe = part.recipe; -- an assembling machine's, set when it is placed
+    end
+    if(part.silo) then
+      part.recipe = part.prototype.fixed_recipe.name;
     end
     if(part.bar) then
       building.bar = part.bar; -- a chest's open slots (the rest behind its bar), set when it is placed
@@ -547,6 +556,9 @@ function BlueprintString.parse(spec)
         end
         if(next(rest)) then wanted = rest; end
       end
+      -- (two chests at one machine, sulfur and iron at an acid plant: which holds what, the blueprint says)
+      local said = (spec.stocks or {})[i];
+      if(said and wanted[said]) then wanted = {[said]=true}; end
       local items = {};
       for item in pairs(wanted) do items[#items + 1] = item; end
       table.sort(items);
@@ -760,8 +772,10 @@ function BlueprintString.parse(spec)
     if(port.kind == "in") then port_in = port_in or port.index; else port_out = port_out or port.index; end
   end
 
-  -- outputs: where the bot takes the product; packs: what the labs get
-  local outputs, fed, packs = {}, {}, {};
+  -- outputs: where the bot takes the product; packs: what the labs get; stock:
+  -- the furnaces an inserter empties, taken from only while their plates pile
+  -- up (Blueprint.STOCK_LEAST), never waited on
+  local outputs, fed, packs, stock = {}, {}, {}, {};
   for i, part in ipairs(parts) do
     local items = receives[i] or {};
     if(part.kind == "furnace") then
@@ -772,16 +786,17 @@ function BlueprintString.parse(spec)
       end
       if(not next(made)) then
         warnings[#warnings + 1] = label(i) .. " gets nothing to smelt";
-      elseif(not taken_from[i]) then
+      else
+        local list = taken_from[i] and stock or outputs;
         for product in pairs(made) do
-          outputs[#outputs + 1] = {building=i, type=product, slot="output"};
+          list[#list + 1] = {building=i, type=product, slot="output"};
         end
       end
     elseif(part.kind == "container" and not stocked[i]) then
       for item in pairs(items) do
         outputs[#outputs + 1] = {building=i, type=item, slot="output"};
       end
-    elseif(part.kind == "assembling-machine" and not taken_from[i]) then
+    elseif(part.kind == "assembling-machine" and not taken_from[i] and not part.silo) then
       for product in pairs(recipe_items(part.recipe) or {}) do
         outputs[#outputs + 1] = {building=i, type=product, slot="output"};
       end
@@ -938,7 +953,8 @@ function BlueprintString.parse(spec)
     end
   end
   -- a lab with no machine making its packs is fed them by hand (the bot carries them)
-  if(not power and not fluid and not spec.port_of and not spec.fluid_out and not spec.sends and #outputs == 0 and #pack_list == 0 and not kinds["lab"]) then
+  for i, part in ipairs(parts) do kinds["rocket-silo"] = kinds["rocket-silo"] or part.silo; end -- (its rocket flies off)
+  if(not power and not kinds["rocket-silo"] and not fluid and not spec.port_of and not spec.fluid_out and not spec.sends and #outputs == 0 and #pack_list == 0 and not kinds["lab"]) then
     errors[#errors + 1] = "nothing ends where the bot can take it (a furnace's result, a chest) or in a lab";
   end
   if(spec.product) then
@@ -952,7 +968,7 @@ function BlueprintString.parse(spec)
   end
   return {name=spec.name, far=spec.far, port_of=spec.port_of, fluid_in=spec.fluid_in,
     fluid_in_at=spec.fluid_in_at,
-    fluid_out=spec.fluid_out, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs,
+    fluid_out=spec.fluid_out, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs, stock=#stock > 0 and stock or nil,
           partial=spec.partial, tail=spec.tail, carried=spec.carried, lab=spec.lab,
           sends=spec.sends, takes=spec.takes, fed_by=spec.fed_by, keeps=spec.keeps, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,
           power=power or nil, generates=generates, powered=powered or nil, packs=#pack_list > 0 and pack_list or nil,

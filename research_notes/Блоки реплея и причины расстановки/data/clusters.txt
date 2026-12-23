@@ -1,0 +1,139 @@
+0.4-34.4 iron-ore x99 [29,-85,57,-53] hand 99: electric-mining-drill 83, burner-mining-drill 16
+0.4-2.7 iron-plate x16 [27,-74,33,-60] hand 16: stone-furnace 16
+3.7-59.1 coal x79 [-80,-95,-59,-71] hand 79: electric-mining-drill 54, burner-mining-drill 25
+5.2-27.5 copper-ore x60 [-12,-81,9,-57] hand 60: electric-mining-drill 52, burner-mining-drill 8
+5.2-5.3 copper-plate x8 [2,-75,2,-61] hand 8: stone-furnace 8
+5.8-35.8 stone x24 [-9,-105,3,-94] hand 24: electric-mining-drill 20, burner-mining-drill 4
+6.3-56.5 boiler x35 [-28,-50,-23,43] hand 35: boiler 35
+6.3-37.7 steam-engine x72 [-19,-50,-12,43] hand 72: steam-engine 72
+6.7-9.1 lab x4 [16,-63,24,-57] hand 4: lab 4
+8.5-8.5 iron-gear-wheel x2 [24,-63,24,-60] hand 2: assembling-machine-1 2
+8.5-8.5 copper-cable x1 [24,-66,24,-66] hand 1: assembling-machine-1 1
+8.5-13.6 pipe x2 [24,-72,24,-69] hand 2: assembling-machine-1 2
+8.7-8.7 automation-science-pack x3 [20,-63,22,-56] hand 3: assembling-machine-1 3
+11.2-67.1 iron-plate x192 [34,-123,69,-101] hand 192: stone-furnace 96, steel-furnace 96
+12.0-12.0 iron-gear-wheel x1 [45,-125,45,-125] hand 1: assembling-machine-1 1
+12.0-12.0 transport-belt x1 [45,-129,45,-129] hand 1: assembling-machine-1 1
+12.3-12.3 iron-gear-wheel x2 [29,-128,29,-125] hand 2: assembling-machine-1 2
+13.1-29.9 copper-plate x24 [24,-123,29,-101] hand 24: stone-furnace 24
+13.8-45.2 copper-cable x8 [35,-134,35,-125] hand 8: assembling-machine-1 4, assembling-machine-2 4
+13.9-66.8 electronic-circuit x8 [39,-134,39,-125] hand 8: assembling-machine-1 4, assembling-machine-2 4
+17.0-45.0 iron-gear-wheel x8 [55,-135,55,-126] hand 8: assembling-machine-1 4, assembling-machine-2 4
+17.1-45.0 inserter x4 [55,-141,55,-138] hand 4: assembling-machine-1 2, assembling-machine-2 2
+17.3-45.0 transport-belt x2 [55,-144,55,-144] hand 2: assembling-machine-1 1, assembling-machine-2 1
+22.9-22.9 stone-furnace x2 [63,-119,63,-117] hand 2: stone-furnace 2
+23.7-23.7 assembling-machine-1 x1 [63,-154,63,-154] hand 1: assembling-machine-1 1
+23.8-45.3 iron-gear-wheel x4 [63,-156,63,-153] hand 4: assembling-machine-1 2, assembling-machine-2 2
+23.8-45.3 pipe x6 [63,-165,63,-159] hand 6: assembling-machine-1 3, assembling-machine-2 3
+27.3-27.3 steel-plate x4 [10,-81,11,-75] hand 4: stone-furnace 4
+28.3-29.0 copper-plate x48 [74,-123,89,-101] hand 48: stone-furnace 48
+28.6-28.6 stone-furnace x1 [80,-117,80,-117] hand 1: stone-furnace 1
+30.2-46.3 automation-science-pack x20 [41,-171,41,-144] hand 20: assembling-machine-1 10, assembling-machine-2 10
+30.4-30.4 assembling-machine-1 x1 [41,-174,41,-174] hand 1: assembling-machine-1 1
+30.5-46.3 logistic-science-pack x24 [47,-171,47,-138] hand 24: assembling-machine-1 12, assembling-machine-2 12
+31.3-97.3 lab x61 [23,-223,35,-178] hand 32: lab 61
+32.4-52.8 copper-cable x21 [67,-149,74,-127] hand 21: assembling-machine-2 13, assembling-machine-1 8
+32.5-66.8 electronic-circuit x16 [63,-148,63,-127] hand 16: assembling-machine-1 8, assembling-machine-2 8
+33.1-33.1 grenade x6 [67,-93,67,-78] hand 6: assembling-machine-1 6
+34.8-42.0 iron-plate x48 [18,-147,18,-101] hand 48: stone-furnace 24, steel-furnace 24
+35.0-42.0 steel-plate x48 [13,-147,13,-101] hand 48: stone-furnace 24, steel-furnace 24
+36.0-36.1 stone-brick x12 [8,-129,8,-107] hand 12: stone-furnace 12
+36.3-36.3 steel-furnace x1 [14,-149,14,-149] hand 1: assembling-machine-2 1
+38.0-38.0 steam-engine x4 [-37,-50,-31,-47] hand 4: steam-engine 4
+39.7-118.4 iron-ore x84 [-59,-245,-31,-212] hand 81: electric-mining-drill 84
+43.9-43.9 fast-transport-belt x4 [55,-162,55,-153] hand 4: assembling-machine-1 4
+43.9-43.9 electric-mining-drill x1 [55,-165,55,-165] hand 1: assembling-machine-1 1
+43.9-43.9 assembling-machine-1 x1 [55,-168,55,-168] hand 1: assembling-machine-1 1
+44.3-44.3 assembling-machine-2 x1 [57,-173,57,-173] hand 1: assembling-machine-1 1
+45.5-45.5 engine-unit x5 [24,-143,36,-143] hand 5: assembling-machine-2 5
+47.6-47.6 crude-oil x4 [226,-120,232,-110] hand 4: pumpjack 4
+47.6-47.7 crude-oil x2 [241,-119,247,-116] hand 2: pumpjack 2
+47.6-47.6 crude-oil x1 [234,-132,234,-132] hand 1: pumpjack 1
+48.3-48.3 crude-oil x1 [393,215,393,215] hand 1: pumpjack 1
+48.4-48.4 crude-oil x6 [397,223,416,233] hand 6: pumpjack 6
+48.4-48.4 crude-oil x2 [403,209,409,213] hand 2: pumpjack 2
+51.8-73.0 advanced-oil-processing x14 [90,-227,90,-162] hand 10: oil-refinery 14
+52.4-52.4 sulfur x1 [89,-126,89,-126] hand 1: chemical-plant 1
+52.4-52.4 plastic-bar x4 [89,-138,89,-129] hand 4: chemical-plant 4
+53.1-53.6 advanced-circuit x22 [71,-216,71,-153] hand 22: assembling-machine-2 22
+53.6-53.7 productivity-module x4 [71,-228,71,-219] hand 4: assembling-machine-2 4
+53.8-53.8 advanced-circuit x8 [80,-228,80,-207] hand 8: assembling-machine-2 8
+54.8-55.1 engine-unit x18 [58,-228,58,-177] hand 18: assembling-machine-2 18
+54.8-55.1 chemical-science-pack x18 [62,-228,62,-177] hand 18: assembling-machine-2 18
+55.0-55.0 assembling-machine-2 x2 [57,-204,57,-201] hand 2: assembling-machine-2 2
+58.0-58.0 military-science-pack x2 [32,-172,35,-172] hand 2: assembling-machine-2 2
+58.0-58.0 assembling-machine-2 x1 [34,-168,34,-168] hand 1: assembling-machine-2 1
+58.1-58.1 copper-cable x1 [33,-168,33,-168] hand 1: assembling-machine-2 1
+58.1-58.1 small-electric-pole x1 [33,-164,33,-164] hand 1: assembling-machine-2 1
+60.6-60.6 battery x3 [80,-136,80,-130] hand 3: chemical-plant 3
+60.7-60.7 sulfuric-acid x1 [80,-127,80,-127] hand 1: chemical-plant 1
+61.2-61.2 steel-plate x6 [81,-150,81,-140] hand 6: steel-furnace 6
+62.2-70.0 solid-fuel-from-light-oil x16 [97,-206,97,-161] hand 2: chemical-plant 16
+62.2-62.2 chemical-plant x1 [98,-164,98,-164] hand 1: chemical-plant 1
+62.5-86.1 boiler x54 [104,-308,104,-149] hand 6: boiler 54
+62.5-91.5 steam-engine x108 [108,-308,114,-149] hand 12: steam-engine 108
+63.0-63.0 lubricant x1 [79,-177,79,-177] hand 1: chemical-plant 1
+63.1-63.1 light-oil-cracking x2 [85,-184,85,-181] hand 2: chemical-plant 2
+63.5-63.5 assembling-machine-2 x3 [48,-182,48,-176] hand 3: assembling-machine-2 3
+63.5-63.5 engine-unit x5 [49,-188,49,-176] hand 5: assembling-machine-2 5
+63.5-63.5 electric-engine-unit x5 [43,-188,43,-176] hand 5: assembling-machine-2 5
+63.8-64.0 flying-robot-frame x11 [48,-222,48,-192] hand 11: assembling-machine-2 11
+64.3-64.3 chemical-plant x1 [49,-225,49,-225] hand 1: assembling-machine-2 1
+64.5-64.5 speed-module x1 [44,-225,44,-225] hand 1: assembling-machine-2 1
+65.7-65.7 construction-robot x1 [41,-221,41,-221] hand 1: assembling-machine-2 1
+65.9-65.9 steam-engine x1 [63,-168,63,-168] hand 1: assembling-machine-2 1
+66.2-66.2 explosives x2 [89,-144,89,-141] hand 2: chemical-plant 2
+66.4-66.4 land-mine x4 [89,-156,89,-147] hand 4: assembling-machine-2 4
+71.9-71.9 heavy-oil-cracking x4 [81,-196,81,-187] hand 0: chemical-plant 4
+75.5-79.2 copper-plate x96 [32,-308,70,-286] hand 0: steel-furnace 96
+75.7-78.6 copper-ore x131 [-375,-261,-336,-219] hand 4: electric-mining-drill 131
+80.4-80.5 copper-cable x7 [71,-280,71,-262] hand 0: assembling-machine-2 7
+80.4-80.4 electronic-circuit x6 [75,-280,75,-265] hand 0: assembling-machine-2 6
+80.9-80.9 steel-plate x3 [70,-260,70,-256] hand 0: steel-furnace 3
+80.9-81.0 plastic-bar x2 [77,-261,77,-256] hand 0: chemical-plant 2
+81.7-81.7 plastic-bar x2 [66,-261,66,-256] hand 0: chemical-plant 2
+81.7-81.8 plastic-bar x2 [55,-261,55,-256] hand 0: chemical-plant 2
+81.7-81.8 plastic-bar x2 [44,-261,44,-256] hand 0: chemical-plant 2
+81.9-82.0 copper-cable x7 [60,-280,60,-262] hand 0: assembling-machine-2 7
+81.9-82.0 electronic-circuit x6 [64,-280,64,-265] hand 0: assembling-machine-2 6
+81.9-82.5 copper-cable x7 [49,-280,49,-262] hand 0: assembling-machine-2 7
+82.0-82.5 copper-cable x7 [38,-280,38,-262] hand 0: assembling-machine-2 7
+82.0-83.0 electronic-circuit x6 [53,-280,53,-265] hand 0: assembling-machine-2 6
+82.1-82.1 steel-plate x3 [59,-260,59,-256] hand 0: steel-furnace 3
+82.2-82.8 electronic-circuit x6 [42,-280,42,-265] hand 0: assembling-machine-2 6
+82.5-84.8 processing-unit x16 [37,-236,76,-232] hand 4: assembling-machine-2 16
+82.6-83.3 advanced-circuit x5 [77,-251,77,-239] hand 0: assembling-machine-2 5
+82.6-82.8 low-density-structure x5 [69,-251,69,-239] hand 0: assembling-machine-2 5
+83.0-83.9 steel-plate x3 [37,-260,37,-256] hand 0: steel-furnace 3
+83.5-83.9 steel-plate x3 [48,-260,48,-256] hand 0: steel-furnace 3
+83.7-83.9 low-density-structure x5 [58,-251,58,-239] hand 0: assembling-machine-2 5
+83.7-83.9 advanced-circuit x5 [66,-251,66,-239] hand 0: assembling-machine-2 5
+83.9-84.5 advanced-circuit x5 [55,-251,55,-239] hand 0: assembling-machine-2 5
+84.0-84.2 low-density-structure x5 [36,-251,36,-239] hand 0: assembling-machine-2 5
+84.0-84.7 advanced-circuit x5 [44,-251,44,-239] hand 0: assembling-machine-2 5
+84.0-84.2 low-density-structure x5 [47,-251,47,-239] hand 0: assembling-machine-2 5
+87.7-93.2 iron-plate x48 [15,-308,26,-262] hand 0: steel-furnace 48
+87.9-93.4 steel-plate x48 [5,-308,10,-262] hand 0: steel-furnace 48
+88.0-93.4 iron-plate x48 [-6,-308,0,-262] hand 0: steel-furnace 48
+89.9-117.8 iron-ore x148 [12,-401,51,-362] hand 4: electric-mining-drill 148
+90.6-94.1 steel-plate x48 [-16,-308,-11,-262] hand 0: steel-furnace 48
+90.8-92.9 iron-plate x24 [-21,-308,-21,-262] hand 0: steel-furnace 24
+93.3-94.9 production-science-pack x16 [30,-278,30,-233] hand 2: assembling-machine-2 16
+93.3-94.9 electric-furnace x9 [26,-279,26,-231] hand 2: assembling-machine-2 9
+93.3-94.9 rail x8 [26,-276,26,-234] hand 1: assembling-machine-2 8
+94.0-94.1 iron-stick x3 [16,-223,16,-217] hand 0: assembling-machine-2 3
+98.3-98.8 rocket-fuel x16 [99,-306,99,-261] hand 0: assembling-machine-2 16
+100.3-100.3 wooden-chest x1 [14,-228,14,-228] hand 0: assembling-machine-2 1
+100.3-100.5 productivity-module-3 x4 [14,-240,14,-231] hand 0: assembling-machine-2 4
+100.5-100.8 wooden-chest x2 [14,-246,14,-243] hand 0: assembling-machine-2 2
+100.5-100.5 utility-science-pack x1 [14,-249,14,-249] hand 0: assembling-machine-2 1
+101.6-115.0 beacon x25 [-7,-248,9,-230] hand 15: beacon 25
+103.1-103.6 beacon x7 [28,-218,28,-182] hand 7: beacon 7
+103.8-103.8 beacon x1 [19,-188,19,-188] hand 1: beacon 1
+104.2-104.2 beacon x1 [19,-201,19,-201] hand 1: beacon 1
+104.5-104.5 beacon x1 [19,-213,19,-213] hand 1: beacon 1
+104.9-105.3 beacon x3 [17,-245,17,-233] hand 3: beacon 3
+106.3-106.5 concrete x10 [104,-145,108,-124] hand 0: assembling-machine-2 10
+109.3-109.3 rocket-silo x1 [-2,-235,-2,-235] hand 1: assembling-machine-2 1
+112.0-112.1 rocket-fuel x10 [89,-294,89,-267] hand 0: assembling-machine-2 10
+114.8-114.8 rocket-part x1 [1,-238,1,-238] hand 1: rocket-silo 1

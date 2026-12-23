@@ -42,13 +42,16 @@ local log = Logger.makeLogger("StageTask");
            make. The stage is through once one of them finds no place. They are
            added to `build` one at a time (`build` is the task's own copy), at most
            `fill_max` rounds when the order says so
-   - expedition: {items = {name = count}} or nil: the stage is carried out in one trip (controllers/expedition.lua): it
-     first gathers the stock of its entries not started and `items`, and while the character is far from the base the
-     upkeep of the base waits
+   - expedition: {items = {name = count}, needed = fluid or nil} or nil: the stage is carried out in one trip
+     (controllers/expedition.lua): it first gathers the stock of its entries not started and `items`, and while the
+     character is far from the base the upkeep of the base waits. With `needed` only as many of its wells are built
+     as what stands takes of that fluid
    - research: the technologies a research stage researches (prerequisites
      come by themselves), or nil
    - conditions: a Condition, what has to hold before the stage starts, or nil
                  (not `needs`: that is the Task method)
+   - proof: {item = count} or nil: with its first blueprint built the stage sets itself aside (`yielded`) until so much
+     is made (Condition's `made`): the next copy waits for the first to work, other stages go meanwhile
    - optional_from: the index of `build` from which on finding no place is no
      failure: those `fill` adds, or all of an `optional` stage; or nil
    - expected_end: the game tick the stage should be through by, worked out
@@ -62,18 +65,18 @@ local log = Logger.makeLogger("StageTask");
    - yields_to: stages after it with a start time, {{id=, at= (game minute),
      needs=}}: once one is due it sets itself aside (`yielded`) between two of
      its steps, and MilestoneGoalTask pushes it again later
-   - through_stages: {stage id = true} the stages done, for those `needs`
+   - through_stages: {stage key = true} the stages done, for those `needs`
 ]]
 StageTask = Task:new();
 -- asks the upkeep rules itself each time it is on top (Preempt, JamTimeout)
 StageTask.decides_upkeep = true;
 
 function StageTask:toString()
-  return "StageTask - " .. (self.id or "own");
+  return "StageTask - " .. (self.id or self.key or "own");
 end
 
 -- The power row built before a round of `fill` the engines can't carry.
-StageTask.POWER_ROW = "SteamPowerRow4";
+StageTask.POWER_ROW = "SteamPowerRow8";
 
 -- Whether the entry `name` of a `fill` found no place (BuildBlueprintTask,
 -- an optional one).
@@ -236,7 +239,7 @@ end
 function StageTask:check(player)
   local lacking = Condition.missing(player, self:expected(player));
   local minutes = function(tick) return string.format("%.1f", tick / 3600); end
-  log("Stage " .. (self.id or "own") .. " through at " .. minutes(game.tick) .. " min" ..
+  log("Stage " .. (self.id or self.key or "own") .. " through at " .. minutes(game.tick) .. " min" ..
     (self.expected_end and (", expected " .. minutes(self.expected_end)) or "") .. ": " .. self:describe(player) ..
     (#lacking > 0 and (" - short: " .. table.concat(lacking, ", ")) or ""), #lacking > 0 and "WARN" or "INFO");
   for _, row in ipairs(ConnectBelts.budget(player)) do
@@ -248,7 +251,7 @@ function StageTask:check(player)
   return lacking;
 end
 
--- Whether the stage can start: its needs hold. `through` is {stage id = true}.
+-- Whether the stage can start: its needs hold. `through` is {stage key = true}.
 function StageTask:ready(player, through)
   return Condition.holds(player, self.conditions, through);
 end
@@ -269,6 +272,17 @@ function StageTask:estimate(player)
   return seconds;
 end
 
+-- Whether the stage has copies left to build and the first has not given its product yet (`proof`).
+function StageTask:unproven(player)
+  if(not self.proof) then return false; end
+  local started, left = false, false;
+  for i, name in ipairs(self.build) do
+    if((self.taken or {})[i]) then started = true;
+    elseif(not MilestoneGoalTask.given_up(player, name)) then left = true; end
+  end
+  return started and left and not Condition.holds(player, {made=self.proof});
+end
+
 -- The first stage of `yields_to` due now, or nil.
 function StageTask:due(player)
   for i, stage in ipairs(self.yields_to or {}) do
@@ -283,11 +297,16 @@ function StageTask:tick (args)
   local player = args.player;
   local due = self:due(player);
   if(due) then
-    log("Stage " .. (self.id or "own") .. " set aside at " .. string.format("%.1f", game.tick / 3600) .. " min for " .. (due.id or "own"), "INFO");
+    log("Stage " .. (self.id or self.key or "own") .. " set aside at " .. string.format("%.1f", game.tick / 3600) .. " min for " .. (due.id or due.key or "own"), "INFO");
     self.finished, self.yielded = true, true; -- achieved() takes it off the stack
     return;
   end
   self.taken = self.taken or {};
+  if(self:unproven(player)) then
+    log("Stage " .. (self.id or self.key or "own") .. " set aside at " .. string.format("%.1f", game.tick / 3600) .. " min until its first copy has given its product", "INFO");
+    self.finished, self.yielded = true, true;
+    return;
+  end
   if(self.key) then Floorplan.set_stage(player, self.key); end
   Expedition.set(player, self.expedition and self.key or nil);
   if(not self.started) then
@@ -305,6 +324,16 @@ function StageTask:tick (args)
   self:extend(player);
   if(self.filled and self:through(args)) then
     return; -- achieved() takes it from here
+  end
+  if(self.expedition and self.expedition.needed and not self:through(args)) then
+    local supply = Expedition.supply(player, self);
+    if(supply == "enough") then return; end -- achieved() takes it from here
+    if(supply == "wait") then
+      -- (no further well while the lines of those standing are laid: connect_pipes, an upkeep rule)
+      local tasks = MilestoneGoalTask.upkeep(player);
+      if(tasks) then args.machine:pushStart(tasks); end
+      return;
+    end
   end
   -- (an expedition leaves with its stock: pumpjacks, poles, pipes and plates, gathered at the base)
   local stock = self.expedition and not self:through(args) and Expedition.stock(player, self);
@@ -328,7 +357,7 @@ function StageTask:tick (args)
   if(#tasks > 0) then
     if(not self.announced) then
       self.announced = true;
-      log("Stage " .. (self.id or "own") .. " from " .. string.format("%.1f", self.started / 3600) .. " min" .. (self.expected_end and (", expected " .. string.format("%.1f", self.expected_end / 3600) .. " min") or "") .. ": " ..
+      log("Stage " .. (self.id or self.key or "own") .. " from " .. string.format("%.1f", self.started / 3600) .. " min" .. (self.expected_end and (", expected " .. string.format("%.1f", self.expected_end / 3600) .. " min") or "") .. ": " ..
         table.concat(self.build, ", ") ..
         (self.research and ("research " .. table.concat(self.research, ", ")) or ""), "INFO");
     end

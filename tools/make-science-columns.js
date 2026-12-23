@@ -17,9 +17,11 @@
     inserter-block        what twelve green machines use: two cable machines into one circuit machine, two gear
                           machines, an inserter machine and a belt machine, on the iron and copper belts, which go
                           on; inserters and transport belts onto a belt each (1.0 a second each at full work)
-    green-science-segment two green machines on a transport belt belt and an inserter belt, packs onto a belt
-                          (0.167 a second)
-    lab-column            four labs, two either side of a red pack belt and a green pack belt
+    green-science-segment two green machines on a transport belt belt and an inserter belt, packs onto the right lane
+                          of the red pack belt passing through (0.167 a second)
+    lab-column-red        four labs, two either side of one pack belt: the red stage's (red packs) and, as LabColumn
+                          of the library, the green stage's (red packs on the left lane, green on the right; 2026-12-20,
+                          in place of lab-column: two belts, a long inserter a lab for the far one)
 
   Rates (assembling machine 1, speed 0.5): gear 1/s, cable 2/s, circuit 1/s, inserter 1/s, transport belt 2/s,
   red pack 0.1/s, green pack 1/12 s. An inserter moves about 0.83 items a second, a fast one 2.3, a long one 1.2:
@@ -138,22 +140,25 @@ function redScienceSegment() {
 }
 
 // ---- two green machines beside the red pack belt, which passes through (it comes from the lab column of the red
-//   stage above and goes on to the lab columns below): x0 red packs, x1 green packs, x2 inserters out, x3-5 machines,
-//   x6 inserters in, x7 the inserter block's belt: inserters on one lane, transport belts on the other
+//   stage above and goes on to the lab columns below): x0 the pack belt, red packs on its left lane (the red machines
+//   stand west of their pack belt: an inserter drops on the far lane), x1 free, x2 long inserters out, which drop the
+//   green packs on its right lane (2026-12-20: one pack belt, the lab column takes both off it), x3-5 machines,
+//   x6 inserters in, x7 the inserter block's belt: inserters on one lane, transport belts on the other.
+//   (8 wide, the ends where they were: 7, the pack belt beside regular inserters, moved the plan of seed 4 so that
+//   the inserter block's line found no way to the column, tools/planner/verdict.js)
 function greenScienceSegment() {
   const g = new Grid();
-  g.belt(0, 0, 0, 5, S);                     // red packs, through (the first belt: the library's `passes` takes the first free head)
-  g.belt(1, 0, 1, 5, S);                     // green packs
+  g.belt(0, 0, 0, 5, S);                     // red packs through (the first belt: the library's `passes` takes the first free head), green packs on
   for (const y of [0, 3]) {
     g.machine(3, y, 'logistic-science-pack');
-    g.inserter(2, y + 1, E);                 // packs out
+    g.long(2, y + 1, E);                     // packs out, over x1 onto the far lane of the pack belt: the right
     g.inserter(6, y, E);                     // inserters and transport belts (a machine takes what it lacks)
     g.inserter(6, y + 1, E);
   }
   g.belt(7, 0, 7, 5, S);                     // inserters and transport belts, a lane each
   g.pole(2, 2);
   g.pole(6, 2);
-  return write('green-science-segment', 'Green science segment: two green machines on a belt of inserters and transport belts that goes on, packs onto a belt that goes on beside the red pack belt passing through; copies stack',
+  return write('green-science-segment', 'Green science segment: two green machines on a belt of inserters and transport belts that goes on, packs onto the right lane of the red pack belt passing through; copies stack',
     'logistic-science-pack', g);
 }
 
@@ -202,28 +207,9 @@ function inserterBlock() {
     'inserter', g);
 }
 
-// ---- four labs, two either side of the pack belts: x0-2 labs, x3 inserters, x4 red packs, x5 green packs,
-//   x6 inserters, x7-9 labs; 6 rows, so copies stack
-function labColumn() {
-  const g = new Grid();
-  g.belt(4, 0, 4, 5, S);                     // red packs
-  g.belt(5, 0, 5, 5, S);                     // green packs
-  for (const y of [0, 3]) {
-    g.lab(0, y);
-    g.inserter(3, y, E);                     // red, the near belt
-    g.long(3, y + 1, E);                     // green, the far one
-    g.lab(7, y);
-    g.inserter(6, y, W);                     // green, near
-    g.long(6, y + 1, W);                     // red, far
-  }
-  g.pole(3, 2);
-  g.pole(6, 2);
-  return write('lab-column', 'Lab column: four labs either side of a red and a green pack belt that go on; copies stack',
-    'lab', g);
-}
-
 // ---- four labs either side of the red pack belt alone, for the red column before there are green packs (a head of
-//   green packs on a lab column built then would be planned before anything sends them, and get no belt): x0-2 labs,
+//   green packs on a lab column built then would be planned before anything sends them, and get no belt; LabColumn of
+//   the library is this layout taking both packs, a lane each): x0-2 labs,
 //   x3 inserters, x4 red packs (go on to the lab column of the green stage), x5 inserters, x6-8 labs
 function labColumnRed() {
   const g = new Grid();
@@ -245,7 +231,6 @@ const strings = {
   'red-science-segment': redScienceSegment(),
   'green-science-segment': greenScienceSegment(),
   'inserter-block': inserterBlock(),
-  'lab-column': labColumn(),
   'lab-column-red': labColumnRed(),
 };
 if (process.argv.includes('--lua')) {

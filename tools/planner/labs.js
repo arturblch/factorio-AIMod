@@ -5,7 +5,7 @@
     node tools/planner/labs.js [--seed <seed>] [--reserve N] [--at <stage id>] [--set K=V] [--json]
 
   Lines run south. Everything is placed at once (placeAllIn, as verdict.js does). --reserve N puts N more `LabRow`
-  (3 labs each, never built) into stage --at (default: the stage that builds the first LabRow), as the `reserve` field
+  (3 labs each, never built) into stage --at (default: the stage that builds the first labs), as the `reserve` field
   of an order's stage would. Per map: the plan's verdict, belts, walk, and for the labs:
     labs      labs standing at the last stage in blueprints that hold them (PackStation, RedScienceAtColumn, SteamPower,
               LabRow) and in the reserve
@@ -54,7 +54,7 @@ function measure(seed) {
   for (const kv of sets) { const [k, v] = kv.split('='); vm.runInContext(`Chip.C.${k} = ${Number(v)}`, ctx); }
   if (reserve) {
     vm.runInContext(`(() => {
-      const st = ${at ? `STAGE[${JSON.stringify(at)}]` : `STAGES.find(s => s.build.includes('LabRow'))`};
+      const st = ${at ? `STAGE[${JSON.stringify(at)}]` : `STAGES.find(s => s.build.some(b => /^Lab/.test(b)))`};
       st.reserve = Array(${reserve}).fill('LabRow');
     })()`, ctx);
   }

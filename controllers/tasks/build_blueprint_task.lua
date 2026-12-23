@@ -1311,7 +1311,7 @@ function BuildBlueprintTask:findLocation(player)
     local position = self:findAtTail(player);
     if(position) then return position; end
   end
-  -- seq [on]: see blueprints/orders.lua
+  -- seq [on]: see docs/build-order.md
   -- one fed by a blueprint of its own (fed_by) waits for one to stand with its end free
   if(self.blueprint.fed_by and #ConnectBelts.waiting_for(player, self.blueprint) == 0) then
     log(self.blueprint.name .. ": no " .. self.blueprint.fed_by .. " of ours waits for it", "WARN");
