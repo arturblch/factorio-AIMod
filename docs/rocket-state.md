@@ -7,14 +7,17 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 - Last milestone reached: `rocket-fuel`, minute 211.8; `utility-science-pack` 186.9, `processing-unit` 132.2 (seed 4,
   one game, `-Scenario rocket`, accepted code b304417, `.claude/runs/2026-12-23-shut-in/`, `verdict.md`).
   Chemical 80.7. The run ended on the 240 min limit, 28 min into the `rocket-silo` leg, no stall.
-- Best run: the same (before it 204.9 / 238.3, 6d24b31). No run in progress.
+- Best run: the same (before it 204.9 / 238.3, 6d24b31).
+- No run in progress.
 
 ## Current blockers
 
 1. `rocket-silo` has no order (`stages = {}`): nothing makes production (1600 needed) or utility packs (1000).
-   - First: the endless `engine-unit up to 16` wait of `processing-unit`. It is the bot's top task in 41 % of the samples
-     from 132 to 240 min and by the code would stop any new stage (inferred): `.claude/runs/2026-12-23-engine-wait/change.patch`
-     with a guard (skip only an input whose line is laid, or one the bot has no source for; unit test for a line never laid).
+   - First: the endless `engine-unit` wait of `processing-unit`. Attempt 8 closed two of its doors (rejected: no
+     milestone moved), `.claude/runs/2026-12-23-silo-order/change.patch` still applies. The third: the gather
+     `CarryPacks` makes for its load crafts missing packs by hand (engines, 220.5-230.4 min); it may take only
+     packs that exist (inventory and chests), unit test: a chest holding fewer than counted. Alone this again moves no
+     milestone: put it in one round with the first part of the order, unless the user allows enabling fixes.
    - Then the order for production science: needs steel by belt and red circuits (`docs/production-science.md`,
      `docs/blueprint-requirements.md`).
 2. Smaller, time only: blue machines still lack engines 20 % of the time (12.0 blue packs a minute since b304417).
@@ -30,6 +33,7 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 | 5 | A research step that does not end starves the upkeep, `carry_packs` with it: ask all upkeep after 2 min with none, with the gas patch of 4 (`.claude/runs/2026-12-23-carry/`) | `processing-unit` about 131 (126-137); chemical 80.3 ± 3; blue packs into labs by 119 | `processing-unit` reached at 130.4, chemical 80.3, 316 blue packs; blue rounds into labs from 118.0 | yes, 6d24b31 |
 | 6 | A block fed by a pass-through is moved to the makers after placing (`Plan:reseat`): `engines-3` gets a belt to `blue-2` | blue packs 9 -> ~12 a minute; chemical 80.7 ± 3, `processing-unit` ~129, utility ~185 (180-191), rocket fuel ~210; refuted: utility after 195 | `utility-science-pack` 187.4 (204.9), 11.5 packs a minute; `rocket-fuel` not reached, stalled 231.9 at 95 % (bot shut in); chemical 80.7, `processing-unit` 132.3 | no |
 | 7 | `squeeze_out` ends only where the open ground goes on (`SQUEEZE_ON` = 4), with the engine belt patch of 6 (`.claude/runs/2026-12-23-shut-in/`) | chemical 80.7 ± 3, `processing-unit` 132 ± 3, utility 187 (183-192), rocket fuel 213 (209-219); refuted: utility after 195, rocket fuel not reached or after 235 | chemical 80.7, `processing-unit` 132.2, `utility-science-pack` 186.9, `rocket-fuel` 211.8; squeezed out of the pocket of 6, no stall; 12.0 blue packs a minute | yes, b304417 |
+| 8 | No engine gather that stops a new stage: `ResearchTask` skips inputs whose line is laid or that have no source; no hand supply of packs a feed cannot find (`.claude/runs/2026-12-23-silo-order/`) | chemical 80.7, `processing-unit` 132, utility 187, rocket fuel 212 (all ± 3); refuted: an engine gather over a minute, a wait of ~10 min after 135 | `ResearchTask` wait gone, but `CarryPacks` crafts packs by hand: engine wait 220.5-230.4; 80.7 / 130.7 / 185.7 / 211.5 (noise), `rocket-silo` not reached | no |
 
 Attempt 2 was accepted on a judgement call: further on the leg to the next milestone than HEAD (0 % to 79 %) with
 nothing earlier later; read strictly ("one more milestone reached") it is a rejection, and it is not ahead of 139.3.
@@ -44,19 +48,25 @@ Attempt 7, seven rules: 1 passes without a game, 7 not worse; 6: the excess shar
 +1.3 / +1.1 / -0.1 / +1.1 % (seeds 1 / 4 / 42 / 950356627, on seed 4 the added line; judged not worse), walk shorter; not
 checked: 1 by machines, 2, 3, 4, 5 (need a save).
 
+Attempt 8, seven rules: 1 passes without a game, 7 not worse (equal; its known failure stays); 6 plan belts unchanged,
+excess share not checked; not checked: 1 by machines, 2, 3, 4, 5, 6 excess (need a save).
+
 ## Rejected
 
 - Attempt 1 (hand supply off only via stages' `ahead`): game2 stalled at minute 110, as before; cause incomplete.
 - Attempt 3 (`carried` skips machine-only inputs): game4 = game3 (80.3, 79 %, stalled 142.7, 284 packs); kept as `.claude/runs/2026-12-23-engine-wait/change.patch`.
 - Attempt 4 (no well past the pipeline extent): 80.3, 47 % against 79 %, stalled 134.8, 322 packs; the gas is fixed, `change.patch` kept for re-use.
 - Attempt 6 (`Plan:reseat`, engine belt): utility 187.4 against 204.9, but `rocket-fuel` not reached (stalled 231.9, 95 %; 238.3 before), bot shut in; `.claude/runs/2026-12-23-engine-belt/change.patch` kept, to be re-used with the next fix.
+- Attempt 8 (engine wait): 80.7 / 130.7 / 185.7 / 211.5 against 80.7 / 132.2 / 186.9 / 211.8, all noise; engine wait still 220.5-230.4 via `CarryPacks`; code reverted.
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current blocker: 0 of 3 (the blocker is new: `rocket-silo` has no order).
-- Iterations in a row with neither milestone nor cause changed: 0 of 2 (attempt 7: both milestones sooner, cause changed).
+- Rejected in a row at the current blocker (`rocket-silo` has no order): 1 of 3 (attempt 8).
+- Iterations in a row with neither milestone nor cause changed: 1 of 2 (attempt 8).
 
 ## Questions for the user
 
-- The `rocket` scenario's 240 min limit will need raising to see `rocket-silo` (28 min are left after `rocket-fuel`). Not
-  decided. The earlier note here that the limit is no threshold was a clerk's judgment, not the user's.
+- May an enabling fix (removes a proven stop, milestones equal within noise, no rule worse) be accepted? By the rule now it
+  is rejected.
+- The `rocket` scenario's 240 min limit will need raising to see `rocket-silo` (28 min are left after `rocket-fuel`; blue
+  packs alone take about 175 min). May it be raised, and to what? Not decided.
