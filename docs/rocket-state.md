@@ -11,7 +11,7 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
   `.claude/runs/2026-12-23-shut-in/`); before it 204.9 / 238.3 (6d24b31).
 - The stall at 300.3: the last research done ended at 280.3, then `productivity-module-3` stood at 0 % for 20 min
   (`stall_minutes`): it needs production packs and no machine makes them.
-- No run in progress.
+- No run in progress. Round open: `.claude/runs/2026-12-23-production-science/` (analyst next).
 
 ## Current blockers
 
@@ -19,6 +19,8 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
    - The order for production science: steel by belt, red circuits, stone and brick, modules,
      `ProductionScienceLine` (`docs/production-science.md`, `docs/blueprint-requirements.md`). Several blocks, so
      likely more than one round without a milestone.
+   - To be built now (user, 2026-12-23): production science first, then utility, checkpoint by checkpoint.
+     No checkpoints yet: the first round's planner writes them in its `plan.md`.
    - The known endless `engine-unit` waits are closed (attempts 8 and 9).
 2. Smaller, time only: blue machines still lack engines at times (12.0 blue packs a minute in the silo leg).
 
@@ -65,14 +67,17 @@ not checked: 1 by machines, 2, 3 "без дела", 4, 5, 6 excess (need a save)
 ## Stop-and-ask count
 
 - Rejected in a row at the current blocker (`rocket-silo` has no order): 0 of 3.
-- Iterations in a row with neither milestone nor cause changed: **2 of 2** (attempts 8 and 9): stop and ask.
+- Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2 (reset by the
+  user's answer of 2026-12-23; attempts 8 and 9 had reached 2).
 
 ## Questions for the user
 
-- Open (asked 2026-12-23): go on with the order for production science (blocker 1)? It is likely several rounds with
-  no milestone: does the "two iterations with nothing changed" stop apply to them?
+None open.
 
 Answered 2026-12-23:
+- Go on with the order for production science? Yes: the missing sciences are to be built, production first, then
+  utility. The stop on "two iterations with nothing changed" follows the revised `docs/rocket-loop.md` (b687c17):
+  a change of checkpoint counts.
 - May a fix that removes a proven stall and worsens no rule, but moves no milestone, be accepted? Yes; step 6 of
   `docs/rocket-loop.md` says so now, and attempt 8 is accepted.
 - The `rocket` scenario's limit: raised from 240 to 480 min.
