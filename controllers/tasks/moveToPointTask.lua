@@ -25,6 +25,11 @@ local ESCAPE_TICKS = 60;
 local SQUEEZE_STEP = 0.1;
 local SQUEEZE_RADIUS = 8;
 local SQUEEZE_OPEN = 0.5;
+-- The open ground there has to go on this far (in x or y): the middle of the
+-- gap itself may be open (2026-12-23, seed 4: a strip 3 tiles long between
+-- the machines of an AdvCircuitLine; every way out ended in it, no route
+-- from there, and the bot stood in the gap from minute 211 on).
+local SQUEEZE_ON = 4;
 local SQUEEZE_NEAR = 0.12; -- a turn of the way is reached this near (a step is 0.15)
 local SQUEEZE_STALL = 60;  -- ticks without moving: the way out is given up
 -- Wedged (at the water's edge, say) with no spot around that the game calls
@@ -303,7 +308,10 @@ end
 --[[
   The way out of a gap the pathfinder can't route from: a list of turns
   ({x=, y=}, the last one the spot reached), or nil when `from` is open
-  already or no open spot is reachable within SQUEEZE_RADIUS. Cells are
+  already or no open spot is reachable within SQUEEZE_RADIUS. Open cells
+  count only where their area (joined to 4 neighbours) spans SQUEEZE_ON or
+  gets to the edge of the search; where no such cell is reachable, any open
+  one does, and `from` being open is enough. Cells are
   SQUEEZE_STEP apart on lines through `from`, joined to their 4 neighbours;
   a cell is passable where the character's box hits no tile and no entity it
   collides with (`character` itself left out), open where that box grown by
@@ -356,12 +364,46 @@ function MoveToPointTask.squeeze_out(surface, character, from, toward)
     end
     return true;
   end
-  if(free(from.x, from.y, SQUEEZE_OPEN)) then return nil; end
   local N = math.floor(SQUEEZE_RADIUS / SQUEEZE_STEP);
   local function key(i, j) return (i + N) * (2 * N + 1) + (j + N); end
+  local opens, on = {}, {}; -- by cell: open; its open area goes on
+  local function open(a, b)
+    local k = key(a, b);
+    if(opens[k] == nil) then
+      opens[k] = free(from.x + a * SQUEEZE_STEP, from.y + b * SQUEEZE_STEP, SQUEEZE_OPEN);
+    end
+    return opens[k];
+  end
+  local function goes_on(a, b)
+    if(on[key(a, b)] ~= nil) then return on[key(a, b)]; end
+    local span = math.floor(SQUEEZE_ON / SQUEEZE_STEP + 0.5);
+    local stack, area, seen, result = {{a, b}}, {key(a, b)}, {[key(a, b)] = true}, false;
+    local a0, a1, b0, b1 = a, a, b, b;
+    while(#stack > 0) do
+      local c = table.remove(stack);
+      a0, a1, b0, b1 = math.min(a0, c[1]), math.max(a1, c[1]), math.min(b0, c[2]), math.max(b1, c[2]);
+      if(a1 - a0 >= span or b1 - b0 >= span or math.abs(c[1]) == N or math.abs(c[2]) == N) then
+        result = true;
+        break;
+      end
+      for i, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
+        local k = key(c[1] + d[1], c[2] + d[2]);
+        if(not seen[k] and open(c[1] + d[1], c[2] + d[2])) then
+          seen[k] = true;
+          area[#area + 1] = k;
+          stack[#stack + 1] = {c[1] + d[1], c[2] + d[2]};
+        end
+      end
+    end
+    for i, k in ipairs(area) do on[k] = result; end
+    return result;
+  end
+  local from_open = open(0, 0);
+  if(from_open and goes_on(0, 0)) then return nil; end
   -- (breadth first: of the open cells fewest steps away, the one nearest `toward`)
   local parent, queue, head = {[key(0, 0)] = false}, {{0, 0, 0}}, 1;
   local goal, goal_far;
+  local any, any_far; -- the same among all the open cells
   while(queue[head] and not (goal and queue[head][3] >= goal[3])) do
     local c = queue[head];
     head = head + 1;
@@ -373,10 +415,14 @@ function MoveToPointTask.squeeze_out(surface, character, from, toward)
         if(free(x, y, 0)) then
           parent[k] = c;
           queue[#queue + 1] = {a, b, c[3] + 1};
-          if(free(x, y, SQUEEZE_OPEN)) then
+          if(open(a, b)) then
+            local cell = queue[#queue];
             local far = toward and util.distance({x=x, y=y}, toward) or 0;
-            if(not goal or far < goal_far) then
-              goal, goal_far = queue[#queue], far;
+            if(not any or (cell[3] == any[3] and far < any_far)) then
+              any, any_far = cell, far;
+            end
+            if((not goal or far < goal_far) and goes_on(a, b)) then
+              goal, goal_far = cell, far;
             end
           end
         else
@@ -385,6 +431,7 @@ function MoveToPointTask.squeeze_out(surface, character, from, toward)
       end
     end
   end
+  if(not goal and not from_open) then goal = any; end
   if(not goal) then return nil; end
   local cells = {};
   local c = goal;

@@ -290,3 +290,76 @@ T.describe("Floorplan plan score", function()
     T.truthy(total({ laid(15, 20), { w = 1 } }) < total({ laid(15, 21), { w = 1 } }), "the shorter belts")
   end)
 end)
+
+-- Plan:pick_sender while Plan:reseat runs: of two free ends of an item the maker's goes first, not that of a block that
+-- only passes the item on (the second blue block hung on the first one's ends while its own engine and circuit lines stood full, 2026-12-23)
+T.describe("Floorplan.Plan pick_sender", function()
+  -- A cell standing from stage `from` on, with the shape of the blueprint.
+  local function cell(id, name, from)
+    local bp = BlueprintLibrary.get(name)
+    return { id = id, name = name, bp = bp, shape = Floorplan.shape(bp), from = from, till = math.huge, at = { x = 0, y = from * 30 } }
+  end
+
+  for _, case in ipairs{ { "engine-unit", "EngineLine" }, { "advanced-circuit", "AdvCircuitLine" } } do
+    local item, line = case[1], case[2]
+    T.it("gives a block the " .. item .. " of the line that makes it, not of a fed block that passes it on", function()
+      local first, blue = cell("first", line, 1), cell("blue", "BlueScienceLine2", 2)
+      local second, blue2 = cell("second", line, 3), cell("blue2", "BlueScienceLine2", 4)
+      local plan = setmetatable({ cells = { first, blue, second, blue2 }, nets = { { o = first, t = blue, item = item, w = 1 } } }, Floorplan.Plan)
+      T.eq(plan:sends(blue, item), plan:sends(second, item), "the flow does not tell them apart")
+      T.eq(plan:pick_sender(blue2, item).o.id, "blue", "while placing: the older")
+      plan.reseating = true
+      T.eq(plan:pick_sender(blue2, item).o.id, "second", "the later line, free")
+      second.at = nil
+      T.eq(plan:pick_sender(blue2, item).o.id, "blue", "with no such line the block that passes it on")
+    end)
+  end
+
+  local STAGES = {
+    { key = "A", build = { "EngineLine" } }, { key = "B", build = { "BlueScienceLine2" } },
+    { key = "C", build = { "EngineLine" } }, { key = "D", build = { "BlueScienceLine2" } },
+  }
+  local function plan()
+    Lab.reset()
+    local P = Floorplan.new{ map = SiteMap.scan(Lab.surface(), game.forces.player, { x0 = -40, y0 = -40, x1 = 39, y1 = 39 }),
+      stages = STAGES, library = BlueprintLibrary.get, variants = BlueprintLibrary.variants, seed = 1, landing = { 0, 0 } }
+    P:place_all()
+    return P
+  end
+  -- "sender>taker|item" of each belt, with its tiles, and where each cell stands
+  local function picture(P)
+    local out = {}
+    for _, n in ipairs(P.nets) do
+      out[#out + 1] = n.id
+      for _, t in ipairs(n.path and n.path.tiles or {}) do out[#out + 1] = t[1] .. "," .. t[2] end
+    end
+    for _, c in ipairs(P.cells) do out[#out + 1] = c.id .. " " .. (c.at and c.at.x .. "," .. c.at.y or "-") end
+    return table.concat(out, " ")
+  end
+  local function feeder(P, id, item)
+    for _, n in ipairs(P.nets) do if n.t.id == id and n.item == item then return n.o.id, n.path end end
+  end
+
+  T.it("reseat puts the second blue block by the line that makes its engines, with a way", function()
+    local P = plan()
+    T.eq(feeder(P, "B#1", "engine-unit"), "A#1", "the first keeps its line")
+    local from, path = feeder(P, "D#1", "engine-unit")
+    T.eq(from, "C#1", "the second has its own")
+    T.truthy(path, "and the belt a way")
+  end)
+
+  T.it("reseat leaves the plan as it was where a line would have no way", function()
+    local reseat, before = Floorplan.Plan.reseat, nil
+    Floorplan.Plan.reseat = function(self)
+      before = picture(self)
+      self.try_at = function(p, s, c, nets) return 0, { nets[1] } end
+      reseat(self)
+      self.try_at = nil
+      T.eq(picture(self), before, "nothing moved")
+    end
+    local ok, err = pcall(plan)
+    Floorplan.Plan.reseat = reseat
+    if not ok then error(err, 0) end
+    T.truthy(before and before:find("B#1>D#1|engine-unit", 1, true), "it was fed by the block that passes the engines on")
+  end)
+end)

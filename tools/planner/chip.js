@@ -768,11 +768,13 @@ const Chip = (() => {
         if (!free) continue;
         const f = this.sends(o, item);
         if (isOre(item) && f < C.CHAIN_MIN) continue;
+        // (Plan:reseat only: the maker before one that passes the item on, both may show no flow, sends counts no assembler's product)
+        const made = this.reseating && !has(o.shape.takes, item) ? 1 : 0;
         const late = o.from > s.from ? 1 : 0;
         let off = 0;
         if (want !== undefined && want !== null) { const r = this.rootAcross(o, item); off = r !== null && Math.abs(r - want) <= C.PAIR_TOL ? 0 : 1; }
-        if (!best || late < best.late || (late === best.late && (off < best.off || (off === best.off && (f > best.f || (f === best.f && o.from < best.o.from))))))
-          best = { o, f, late, off };
+        if (!best || late < best.late || (late === best.late && (off < best.off || (off === best.off && (f > best.f || (f === best.f && (made > best.made || (made === best.made && o.from < best.o.from))))))))
+          best = { o, f, late, off, made };
       }
       return best;
     }
@@ -1650,6 +1652,48 @@ const Chip = (() => {
       return { moves, bestAt, bestCost };
     }
 
+    // The blocks fed by one that only passes an item on, while a block that makes it has its end free (pickSender with `made`):
+    // each is put anew by its makers, last of all and alone, and only where every line of it has a way; else it stays.
+    reseat() {
+      for (const s of this.cells) {
+        if (!s.at || s.kind !== 'net' || s.over) continue;
+        const mine = this.nets.filter(n => n.o === s || n.t === s);
+        if (mine.some(n => n.join || n.tap)) continue;
+        // (its heads free while the senders are picked)
+        const others = this.nets, next = [];
+        this.nets = others.filter(n => n.t !== s);
+        this.reseating = true;
+        for (const n of mine) {
+          const p = n.t === s && has(n.o.shape.takes, n.item) ? this.pickSender(s, n.item) : null;
+          const better = p && p.made && !p.late && p.f >= this.sends(n.o, n.item);
+          next.push(better ? this.net(p.o, s, n.item, n.w) : n);
+        }
+        this.reseating = false;
+        this.nets = others;
+        if (next.every((n, i) => n === mine[i])) continue;
+        const here = { x: s.at.x, y: s.at.y, after: s.at.after, before: s.at.before }, paths = mine.map(n => n.path);
+        for (const n of mine) take(this.map, n);
+        this.take(s);
+        s.at = null;
+        let best = null, bc = Infinity;
+        // (past the first C.TOP spots the first one that does)
+        for (const [i, c] of this.candidates(s, next).entries()) {
+          if (i >= C.TOP && best) break;
+          const v = this.tryAt(s, c, next);
+          if (!this.lost.length && v < bc) { bc = v; best = c; }
+        }
+        if (best) {
+          this.settle(s, best, next);
+          this.nets = others.map(n => mine.includes(n) ? next[mine.indexOf(n)] : n);
+        } else {
+          // (back as it was, its belts on the very tiles they had)
+          s.at = here;
+          this.put(s);
+          mine.forEach((n, i) => { n.path = paths[i]; put(this.map, n); });
+        }
+      }
+    }
+
     // Each cell's head in line (and its `before`) as the plan stands now.
     inLineNow() {
       for (const c of this.cells) {
@@ -1910,6 +1954,7 @@ const Chip = (() => {
         this.relay();
       }
       if (C.BUS) this.layBus();
+      this.reseat();
       this.unstack();
       this.inLineNow();
       return {

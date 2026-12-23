@@ -895,6 +895,9 @@ function Plan:pick_sender(s, item, want)
       if(free) then
         local f = self:sends(o, item);
         if(not (is_ore(item) and f < C.CHAIN_MIN)) then
+          -- (Plan:reseat only: the maker before one that passes the item on, both may show no flow, sends counts no
+          -- assembler's product)
+          local made = self.reseating and not has(o.shape.takes, item) and 1 or 0;
           local late = o.from > s.from and 1 or 0;
           local off = 0;
           if(want ~= nil) then
@@ -902,8 +905,9 @@ function Plan:pick_sender(s, item, want)
             off = (r ~= nil and abs(r - want) <= C.PAIR_TOL) and 0 or 1;
           end
           if(not best or late < best.late or (late == best.late and (off < best.off
-              or (off == best.off and (f > best.f or (f == best.f and o.from < best.o.from)))))) then
-            best = {o=o, f=f, late=late, off=off};
+              or (off == best.off and (f > best.f or (f == best.f and (made > best.made
+              or (made == best.made and o.from < best.o.from)))))))) then
+            best = {o=o, f=f, late=late, off=off, made=made};
           end
         end
       end
@@ -2185,6 +2189,55 @@ function Plan:improve()
   return {moves=moves, best_at=best_at, best_cost=best_cost};
 end
 
+-- The blocks fed by one that only passes an item on, while a block that makes it has its end free (pick_sender with
+-- `made`): each is put anew by its makers, last of all and alone, and only where every line of it has a way; else it
+-- stays. So nothing else of the plan moves, and no line loses its way by it.
+function Plan:reseat()
+  for i, s in ipairs(self.cells) do
+    local mine, able = {}, s.at ~= nil and s.kind == "net" and not s.over;
+    for j, n in ipairs(able and self.nets or {}) do
+      if(n.o == s or n.t == s) then mine[#mine + 1] = n; able = able and not n.join and not n.tap; end
+    end
+    local swap, next_nets = {}, {};
+    if(able) then
+      -- (its heads free while the senders are picked)
+      local all, others = self.nets, {};
+      for j, n in ipairs(all) do if(n.t ~= s) then others[#others + 1] = n; end end
+      self.nets, self.reseating = others, true;
+      for j, n in ipairs(mine) do
+        local p = n.t == s and has(n.o.shape.takes, n.item) and self:pick_sender(s, n.item) or nil;
+        if(p and p.made == 1 and p.late == 0 and p.f >= self:sends(n.o, n.item)) then
+          swap[n] = self:net(p.o, s, n.item, n.w);
+        end
+        next_nets[j] = swap[n] or n;
+      end
+      self.nets, self.reseating = all, nil;
+    end
+    if(next(swap)) then
+      local here, paths = s.at, {};
+      for j, n in ipairs(mine) do paths[j] = n.path; Router.take(self.map, n); end
+      self:take(s);
+      s.at = nil;
+      local best, bc = nil, INF;
+      -- (past the first C.TOP spots the first one that does)
+      for j, c in ipairs(self:candidates(s, next_nets)) do
+        if(j > C.TOP and best) then break; end
+        local v, lost = self:try_at(s, c, next_nets);
+        if(#lost == 0 and v < bc) then bc, best = v, c; end
+      end
+      if(best) then
+        self:settle(s, best, next_nets);
+        for j, n in ipairs(self.nets) do self.nets[j] = swap[n] or n; end
+      else
+        -- (back as it was, its belts on the very tiles they had)
+        s.at = here;
+        self:put(s);
+        for j, n in ipairs(mine) do n.path = paths[j]; Router.put(self.map, n); end
+      end
+    end
+  end
+end
+
 -- Each cell's head in line as the plan stands now (a taker placed before its sender, or a sender moved, made it
 -- otherwise than at its spot's choosing): the item of a head straight on its sender's end, ALL when every head of
 -- one taking more than one is, or none; a copy of a stack after the first keeps ALL. Its `before` likewise.
@@ -2562,6 +2615,7 @@ function Plan:place_all()
     self:relay();
   end
   if(C.BUS) then self:lay_bus(); end
+  self:reseat();
   self:unstack();
   self:in_line_now();
   local placed, failed = 0, 0;

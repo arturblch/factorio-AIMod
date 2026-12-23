@@ -202,6 +202,63 @@ T.describe("MoveToPointTask", function()
     T.truthy(task.path_requested, "asked again")
   end)
 
+  -- seed 4, minute 211 (2026-12-23): the gap between the machines of an
+  -- AdvCircuitLine, x 49.7-51.3, y 60.7-65.7. Its middle is open for 3 tiles
+  -- and leads nowhere: every way out ended there and the bot never left
+  local function circuit_line_gap()
+    local s = Lab.reset()
+    local DX, DY = -50, -63
+    local function put(name, spots)
+      for _, p in ipairs(spots) do
+        T.truthy(s.create_entity{ name = name, position = { p[1] + DX, p[2] + DY }, force = "player" }, name)
+      end
+    end
+    put("assembling-machine-2", { { 46.5, 59.5 }, { 50.5, 59.5 }, { 54.5, 59.5 }, { 48.5, 63.5 }, { 52.5, 63.5 } })
+    put("inserter", { { 48.5, 59.5 }, { 52.5, 59.5 }, { 47.5, 61.5 }, { 49.5, 61.5 }, { 51.5, 61.5 }, { 53.5, 61.5 },
+      { 49.5, 65.5 }, { 51.5, 65.5 } })
+    put("long-handed-inserter", { { 48.5, 65.5 }, { 52.5, 65.5 } })
+    put("small-electric-pole", { { 48.5, 61.5 }, { 52.5, 61.5 }, { 50.5, 65.5 } })
+    put("iron-chest", { { 48.5, 67.5 }, { 52.5, 67.5 } })
+    return function(x, y)
+      local from = { x = x + DX, y = y + DY }
+      local character = s.create_entity{ name = "character", position = from, force = "player" }
+      local turns = MoveToPointTask.squeeze_out(s, character, from, { x = 52.5 + DX, y = -6.8 + DY })
+      character.destroy()
+      local last = turns and turns[#turns]
+      return last and { x = last.x - DX, y = last.y - DY }
+    end
+  end
+
+  T.it("finds a way out of a gap, not to the gap's own open middle", function()
+    local way_out = circuit_line_gap()
+    -- (where it was blocked, where it stood, and open but inside the gap)
+    for _, p in ipairs({ { 50.3, 60.9 }, { 50.3, 64.5 }, { 50.4, 61.5 } }) do
+      local from = "from (" .. p[1] .. ", " .. p[2] .. ")"
+      local last = way_out(p[1], p[2])
+      T.truthy(last, "a way out " .. from)
+      T.falsy(last.x > 49.7 and last.x < 51.3 and last.y > 60.7 and last.y < 65.7,
+        from .. " still in the gap: " .. last.x .. ", " .. last.y)
+    end
+  end)
+
+  T.it("shut in on all sides, goes to the nearest open spot there is", function()
+    local s = Lab.reset()
+    for x = 0, 3 do
+      for y = 0, 5 do
+        if(x == 0 or x == 3 or y == 0 or y == 5) then
+          s.create_entity{ name = "iron-chest", position = { x + 0.5, y + 0.5 }, force = "player" }
+        end
+      end
+    end
+    local character = s.create_entity{ name = "character", position = { 1.1, 1.1 }, force = "player" }
+    local turns = MoveToPointTask.squeeze_out(s, character, { x = 1.1, y = 1.1 }, { x = 2, y = -20 })
+    T.truthy(turns, "a way")
+    T.near(turns[#turns].x, 1.6, 0.01, "x")
+    T.near(turns[#turns].y, 1.6, 0.01, "y")
+    T.eq(MoveToPointTask.squeeze_out(s, character, { x = 2, y = 3 }), nil, "open already, nowhere further")
+    character.destroy()
+  end)
+
   T.it("looks for no way out where it stands in the open", function()
     local s = Lab.reset()
     local character = s.create_entity{ name = "character", position = { 0.3, 0.3 }, force = "player" }
