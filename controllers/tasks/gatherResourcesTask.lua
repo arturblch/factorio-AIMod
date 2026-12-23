@@ -17,6 +17,9 @@ require 'util/inventories'
                by hand, and give up at once when the map has none near: a
                WaitForOutputTask mining its own item meanwhile, which a
                blueprint source would only send back to the wait
+   - at_hand_only: boolean; (Optional) only what our blueprints hold ready,
+               however little each has, never crafted, mined or waited for;
+               done when no more of it can be had, though that is below qty
 ]]
 GatherResourceTask = Task:new{goalSet=false}
 local log = Logger.makeLogger("GatherResourceTask");
@@ -47,6 +50,19 @@ function GatherResourceTask:tick (args)
     if(natural) then
       natural:gather{type=self.type, qty=self.qty, player=player, machine=args.machine};
       self.by_hand = true;
+    else
+      self.gave_up = true;
+    end
+    return;
+  end
+  if(self.at_hand_only) then
+    local have = Inventories.total_craftable_count(player, self.type);
+    -- (a take that brought nothing, with no room or no way there, would be asked for again every tick)
+    local stuck = self.had ~= nil and have <= self.had;
+    local ready = not stuck and manager:blueprint_source(self.type, true, player, self.qty - have);
+    if(ready) then
+      self.had = have;
+      ready:gather{type=self.type, qty=self.qty, player=player, machine=args.machine, ready_only=true};
     else
       self.gave_up = true;
     end

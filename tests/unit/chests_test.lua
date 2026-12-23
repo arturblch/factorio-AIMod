@@ -121,6 +121,73 @@ T.describe("Chests", function()
     T.eq(getmetatable(Fakes.goals(machine)[1]), GatherResourceTask)
   end)
 
+  local PACK = "chemical-science-pack"
+  local function gather_of(qty, at_hand_only)
+    return GatherResourceTask:new{ type = PACK, qty = qty, at_hand_only = at_hand_only }
+  end
+  -- runs `gather` and the takes it pushes until it is done; the class names of all that was pushed
+  local function run_gather(gather)
+    local pushed = {}
+    for _ = 1, 10 do
+      if gather:achieved{ player = player } then return pushed end
+      local machine = GoalMachine:new()
+      gather:tick{ player = player, machine = machine }
+      local names = Fakes.goal_classes(machine)
+      for i, goal in ipairs(Fakes.goals(machine)) do
+        pushed[#pushed + 1] = names[i]
+        if getmetatable(goal) == CollectBlueprintOutputTask then goal:tick{ player = player, machine = GoalMachine:new() } end
+      end
+    end
+    T.truthy(false, "the gather never ends")
+  end
+
+  T.it("fetches the packs of every chest, however few, and crafts none for the rest", function()
+    local one, two = stand("BlueScienceLine2", -30, -30), stand("BlueScienceLine2", -30, 10)
+    chest_of(one, "outputs").insert{ name = PACK, count = 20 }
+    chest_of(two, "outputs").insert{ name = PACK, count = 2 }
+    -- (only the chest the bot went to is in reach: a take empties whatever else is, Pickup.sweep)
+    local at
+    player = Fakes.player{ surface = Lab.surface(), can_reach = function(entity) return at ~= nil and entity == chest_of(at, "outputs") end }
+    local collect = CollectBlueprintOutputTask.tick
+    CollectBlueprintOutputTask.tick = function(task, args) at = task.blueprint return collect(task, args) end
+    local ok, pushed = pcall(run_gather, gather_of(24, true))
+    CollectBlueprintOutputTask.tick = collect
+    if not ok then error(pushed, 0) end
+    T.same(pushed, { "CollectBlueprintOutputTask", "CollectBlueprintOutputTask" })
+    T.eq(player.get_main_inventory().get_item_count(PACK), 22, "all there was")
+  end)
+
+  T.it("a gather of what is at hand ends at once with nothing there", function()
+    stand("BlueScienceLine2", -30, -30)
+    local gather, machine = gather_of(24, true), GoalMachine:new()
+    gather:tick{ player = player, machine = machine }
+    T.truthy(gather:achieved{ player = player }, "done at the first tick")
+    T.eq(#Fakes.goals(machine), 0, "nothing pushed")
+  end)
+
+  T.it("a gather of what is at hand ends after a take that brought nothing", function()
+    chest_of(stand("BlueScienceLine2", -30, -30), "outputs").insert{ name = PACK, count = 20 }
+    local gather, machine = gather_of(24, true), GoalMachine:new()
+    gather:tick{ player = player, machine = machine }
+    T.same(Fakes.goal_classes(machine), { "CollectBlueprintOutputTask" })
+    T.falsy(gather:achieved{ player = player })
+    machine = GoalMachine:new()
+    gather:tick{ player = player, machine = machine }
+    T.truthy(gather:achieved{ player = player }, "done")
+    T.eq(#Fakes.goals(machine), 0, "not asked again")
+  end)
+
+  T.it("any other gather crafts what the chests lack", function()
+    chest_of(stand("BlueScienceLine2", -30, -30), "outputs").insert{ name = PACK, count = 2 }
+    local recipe = game.forces.player.recipes[PACK]
+    local was, machine = recipe.enabled, GoalMachine:new()
+    recipe.enabled = true
+    local ok, problem = pcall(function() gather_of(24):tick{ player = player, machine = machine } end)
+    recipe.enabled = was
+    if not ok then error(problem, 0) end
+    T.same(Fakes.goal_classes(machine), { "CraftRecipeTask" })
+  end)
+
   T.it("carries the blue packs into the labs that hold the red and green ones", function()
     local blue = stand("BlueScienceLine2", -30, -30)
     T.truthy(CarryPacks.when(player))
@@ -134,6 +201,7 @@ T.describe("Chests", function()
     storage.packs_look = nil
     local tasks = CarryPacks:run{ player = player }
     T.eq(#tasks, 3)
+    T.eq(tasks[1].at_hand_only, true, "fetched, never crafted")
     T.same({ tasks[1].type, tasks[1].qty, tasks[2].amount }, { "chemical-science-pack", 24, 12 })
     T.eq(CarryPacks.choose({ bare, fed }, "chemical-science-pack", 1)[1], fed)
   end)

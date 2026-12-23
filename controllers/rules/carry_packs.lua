@@ -63,7 +63,9 @@ function CarryPacks:run(context)
     local labs = count >= self.levels.least and CarryPacks.choose(ResearchTask.labs(player), pack, self.levels.labs) or {};
     if(#labs > 0) then
       local share = math.floor(count / #labs);
-      local tasks = {GatherResourceTask:new{type=pack, qty=share * #labs}};
+      -- (at_hand_only: a last pack or two that no one chest gave were crafted by hand, and the bot waited for engines,
+      -- 2026-12-23)
+      local tasks = {GatherResourceTask:new{type=pack, qty=share * #labs, at_hand_only=true}};
       -- (the labs use packs meanwhile, so the first take more than their share and the last may find none left: the bot
       -- went to craft those by hand and waited for engines for good, 2026-12-23)
       for j, lab in ipairs(labs) do
