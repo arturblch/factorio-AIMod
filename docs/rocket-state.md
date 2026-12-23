@@ -4,23 +4,24 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 
 ## Where the bot stands
 
-- Last milestone reached: `processing-unit`, minute 130.4 (seed 4, one game, commit 6d24b31,
-  `.claude/runs/2026-12-23-carry/`, `verdict.md`). Chemical 80.3; 316 blue packs made.
-- Best run: the same (before it: `processing-unit` 139.3, 2026-12-22, older order).
+- Last milestone reached: `rocket-fuel`, minute 238.3; `utility-science-pack` 204.9, `processing-unit` 131.7 (seed 4,
+  one game, `-Scenario rocket`, accepted code 6d24b31, `.claude/runs/2026-12-23-utility-wait/`, `verdict.md`).
+  Chemical 80.7. The run ended on the 240 min limit, 1.6 min into the `rocket-silo` leg.
+- Best run: the same. No run in progress.
 
-## Current blocker
+## Current blockers
 
-The endless `engine-unit` wait before `utility-science-pack` (not played yet: the scenario ended at
-`processing-unit`). From 120.9 the `ResearchTask` hangs on `GatherResourceTask - engine-unit up to 16` ("No known way
-to get engine-unit") to the end of the game; that it stops the next research from being served is expected, not seen.
-Fix at hand: `.claude/runs/2026-12-23-engine-wait/change.patch` with a guard (skip only an input whose line is laid, or
-one the bot has no source for; unit test for a line never laid). Blue packs may hold the leg after it (machines at work
-80 %, short of engines 18 % at `processing-unit`); not measured.
+1. `rocket-silo` has no order (`stages = {}`): nothing makes production (1600 needed) or utility packs (1000). By the
+   docs production science goes first, and needs steel by belt and red circuits (`docs/production-science.md`,
+   `docs/blueprint-requirements.md`). The endless `engine-unit up to 16` wait of `processing-unit` still hangs at minute
+   240 and by the code would stop any new stage (inferred): `.claude/runs/2026-12-23-engine-wait/change.patch` with a
+   guard (skip only an input whose line is laid, or one the bot has no source for; unit test for a line never laid).
+2. Blue packs come at 9.2 a minute, not 12: the third engine machine (`engines-3`) has no belt out, so it stands full;
+   labs waited on packs 74 % and 68 %. A belt for it: up to 13.5 a minute, utility leg about 73 -> 50 min (inferred).
 
-Runs from now need a scenario reaching `utility-science-pack`. `tests/scenarios.lua` has none of that name; `rocket`
-(240 min) passes through it, so use `-Scenario rocket` or add one.
-
-No run in progress.
+Suggested next round: the guarded engine wait with the engine belt, then the order for production science.
+The `rocket` scenario's 240 min limit must be raised before `rocket-silo` can be judged. It is read here as not a change
+of a goal or threshold (a run is judged by milestones and their minutes, the limit only cuts it off).
 
 ## Attempts
 
@@ -37,6 +38,10 @@ nothing earlier later; read strictly ("one more milestone reached") it is a reje
 Seven rules: 1 (order), 6, 7 not worse (planner inputs unchanged); not checked: 1 by machines, 2, 3 "без дела", 4, 5,
 6 and 7 on a built base (all need a save).
 
+The run after 5 (no change, a replay of 6d24b31): `processing-unit` 131.7 against 130.4 (noise), two new milestones.
+Seven rules: none worse (no change); 1 and 3 have a fault seen (`engines-3` product has no taker); 2, 4-7 not checked
+on that base (need a save).
+
 ## Rejected
 
 - Attempt 1 (hand supply off only via stages' `ahead`): game2 stalled at minute 110, as before; cause incomplete.
@@ -45,8 +50,8 @@ Seven rules: 1 (order), 6, 7 not worse (planner inputs unchanged); not checked: 
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current blocker: 0 of 3 (the engine wait before `utility-science-pack` is the new one).
-- Iterations in a row with neither milestone nor cause changed: 0 of 2 (attempt 5 reached the milestone).
+- Rejected in a row at the current blocker: 0 of 3 (new blockers above).
+- Iterations in a row with neither milestone nor cause changed: 0 of 2 (`utility-science-pack`, `rocket-fuel` reached).
 
 ## Questions for the user
 
