@@ -348,6 +348,37 @@ T.describe("MilestoneGoalTask.step", function()
     T.same({ before, blueprint, after }, { "build IronColumn4", "build RedScience", "research electric-mining-drill" })
   end)
 
+  -- the blue packs stay in a chest and get into no lab of the blueprint: with the engine lines waiting for their first
+  -- engine the bot took to crafting them and waited for engines for good (seed 4, 2026-12-23)
+  T.it("leaves packs a later blueprint puts in a chest to it, and does not craft them", function()
+    local force = game.forces.player
+    local enabled, names, seen = {}, {}, {}
+    for name, recipe in pairs(force.recipes) do enabled[name] = recipe.enabled end
+    local function before(name)
+      for other in pairs(force.technologies[name].prerequisites) do
+        if not seen[other] then seen[other] = true; before(other); names[#names + 1] = other end
+      end
+    end
+    before("processing-unit")
+    researched(names)
+    have("SteamPower", { power = true })
+    have("RedScience", { packs = { PACK, "logistic-science-pack" } })
+    local goals = { "processing-unit" }
+    local function due(ahead)
+      local tasks = MilestoneGoalTask.step(player, {}, {}, goals, ahead)
+      return tasks and tasks[1] and tasks[1].tech or tasks and "wait" or "through"
+    end
+    local ok, err = pcall(function()
+      T.eq(due({ "EngineLine", "BlueScienceLine2" }), "wait", "the block ahead makes them")
+      T.eq(due({ "EngineLine" }), "processing-unit", "nothing ahead does")
+      have("BlueScienceLine2", { outputs = { { type = "chemical-science-pack", building = 1 } } })
+      T.eq(due({ "BlueScienceLine2" }), "processing-unit", "one stands: its copy is not waited for")
+    end)
+    restore()
+    for name, value in pairs(enabled) do force.recipes[name].enabled = value end
+    if not ok then error(err, 0) end
+  end)
+
   T.it("passes over a blueprint it gave up on", function()
     storage.failed_goals = { [1] = { "BurnerToFurnace" } }
     T.eq(step({}), "build SteamPower")

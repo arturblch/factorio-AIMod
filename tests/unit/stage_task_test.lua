@@ -276,6 +276,30 @@ T.describe("A stage whose copies wait for the first to work", function()
     if not ok then error(err, 0) end
   end)
 
+  T.it("leaves the packs its later stages make to them meanwhile", function()
+    MilestoneGoalTask.ORDERS.proven = { { milestone = "automation", research = {}, stages = {
+      { id = "A", build = { "BurnerToFurnace", "CoalRing4" }, proof = { ["engine-unit"] = 1 } },
+      { id = "B", build = { "RedScience" }, needs = { stages = { "A" } } },
+    } } }
+    local work, ahead = MilestoneGoalTask.work, nil
+    MilestoneGoalTask.work = function(_, _, _, _, names) ahead = names; return {} end
+    local ok, err = pcall(function()
+      local player = Fakes.player{ surface = Lab.surface() }
+      local task = MilestoneGoalTask:new{ order = "proven", milestone = "automation" }
+      local keys = {}
+      for i, stage in ipairs(MilestoneGoalTask.stages("proven", "automation")) do keys[i] = stage.key end
+      task.state = { [keys[1]] = "suspended" }
+      task:meanwhile(player, "automation")
+      T.same(ahead, { "BurnerToFurnace", "CoalRing4", "RedScience" }, "seen by the look-ahead for packs")
+      task.state, task.supply_at = { [keys[1]] = "done" }, nil
+      task:meanwhile(player, "automation")
+      T.eq(ahead, nil, "nothing waits for its first copy: packs by hand as before")
+    end)
+    MilestoneGoalTask.work = work
+    MilestoneGoalTask.ORDERS.proven = nil
+    if not ok then error(err, 0) end
+  end)
+
   T.it("has nothing to wait for with its last copy started", function()
     local stage = StageTask:new{ id = "A", build = { "BurnerToFurnace", "CoalRing4" }, taken = { true, true }, proof = { ["engine-unit"] = 1 } }
     T.falsy(stage:unproven(Fakes.player{ surface = Lab.surface() }))

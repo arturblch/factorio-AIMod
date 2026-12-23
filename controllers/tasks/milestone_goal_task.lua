@@ -173,6 +173,15 @@ local function can_make(player, blueprint)
   return true;
 end
 
+-- What `blueprint` brings our labs: the packs its own labs get (`packs`) and what it leaves for the bot to carry
+-- (`outputs`: the blue packs, in a chest, see CarryPacks). A list of names, some of them no packs.
+local function packs_of(blueprint)
+  local result = {};
+  for i, pack in ipairs(blueprint.packs or {}) do result[#result + 1] = pack; end
+  for i, output in ipairs(blueprint.outputs or {}) do result[#result + 1] = output.type; end
+  return result;
+end
+
 -- The technologies to research with science packs for `goals` (names), in
 -- order, prerequisites first; researched ones and those that research
 -- triggers unlock (ResearchTriggerTask's) are left out, but their
@@ -253,7 +262,7 @@ function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_fro
   local powered, making = false, {};
   for i, blueprint in ipairs(blueprints(player)) do
     powered = powered or (blueprint.power == true and blueprint.generates ~= false);
-    for j, pack in ipairs(blueprint.packs or {}) do
+    for j, pack in ipairs(packs_of(blueprint)) do
       making[pack] = true;
     end
   end
@@ -294,7 +303,7 @@ function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_fro
     end
     local coming = Rules.on(player, "research_after_blueprint") and MilestoneGoalTask.next(looking, none, function(name)
       local blueprint = usable(name) and BlueprintLibrary.get(name);
-      for j, pack in ipairs(blueprint and blueprint.packs or {}) do
+      for j, pack in ipairs(blueprint and packs_of(blueprint) or {}) do
         if(takes[pack] and not making[pack] and makes(blueprint, pack)) then return true; end
       end
       return false;
@@ -506,6 +515,20 @@ function MilestoneGoalTask:tick (args)
   self.rest_until = game.tick + MilestoneGoalTask.REST;
 end
 
+-- What the stages not through build, while one of them is set aside for its first copy to give its product (proof);
+-- nil otherwise. That wait is short, and a pack those blueprints make is then not to be made by hand: with the engine
+-- lines waiting the bot went to craft blue packs and stood waiting for engines for good (seed 4, 2026-12-23).
+function MilestoneGoalTask:unproven_ahead(milestone)
+  local state, names, waits = self.state or {}, {}, false;
+  for i, stage in ipairs(MilestoneGoalTask.stages(self.order, milestone)) do
+    if(state[stage.key] ~= "done") then
+      waits = waits or (stage.proof ~= nil and state[stage.key] == "suspended");
+      for j, name in ipairs(stage.build) do names[#names + 1] = name; end
+    end
+  end
+  return waits and names or nil;
+end
+
 -- With no stage to run: the upkeep, and the research with it, at most every SUPPLY_REST ticks once it had
 -- nothing to give (a look at it cost 40 ms, twice a pass, and the pass ran every REST or every tick,
 -- 2026-12-11). The tasks, {} or nil as MilestoneGoalTask.work; self.looked_at: when the whole was last asked.
@@ -513,7 +536,8 @@ function MilestoneGoalTask:meanwhile(player, milestone)
   if(game.tick < (self.supply_at or 0)) then
     return MilestoneGoalTask.upkeep(player);
   end
-  local tasks = MilestoneGoalTask.work(player, {}, {}, MilestoneGoalTask.research_until(milestone, self.order));
+  local tasks = MilestoneGoalTask.work(player, {}, {}, MilestoneGoalTask.research_until(milestone, self.order),
+    self:unproven_ahead(milestone));
   self.looked_at = game.tick;
   if(not (tasks and #tasks > 0)) then
     self.supply_at = game.tick + MilestoneGoalTask.SUPPLY_REST;
