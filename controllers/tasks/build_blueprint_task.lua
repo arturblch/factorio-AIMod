@@ -1463,6 +1463,9 @@ function BuildBlueprintTask:searchLocation(player)
   end
   local radii = SEARCH_RADII;
   if(self.blueprint.far) then radii = {SEARCH_RADII[1], SEARCH_RADII[2], FAR_FIRST, self.blueprint.far}; end
+  -- (a well too far from the port's pipes would stop the whole network: ConnectPipes.in_extent)
+  local network = self.blueprint.resource == "crude-oil" and ConnectPipes.extent(player, "crude-oil") or nil;
+  local found, left_out = nil, 0;
   for i, radius in ipairs(radii) do
     if(radius > SEARCH_RADII[#SEARCH_RADII]) then
       -- (nothing near: the map that far out is generated, as the plan of the base does near the landing. In
@@ -1475,14 +1478,23 @@ function BuildBlueprintTask:searchLocation(player)
     table.sort(resources, function(a, b)
       return util.distance(origin, a.position) < util.distance(origin, b.position);
     end)
+    left_out = 0; -- (each radius has the wells of the one before)
     for j, resource in ipairs(resources) do
       local position = {x=resource.position.x - anchor.x, y=resource.position.y - anchor.y};
-      if(not self:isBadSpot(position) and self:canBuildAtPosition(player, position)) then
-        return position;
+      if(not ConnectPipes.in_extent(network, resource.position)) then
+        left_out = left_out + 1;
+      elseif(not self:isBadSpot(position) and self:canBuildAtPosition(player, position)) then
+        found = position;
+        break;
       end
     end
+    if(found) then break; end
   end
-  return nil;
+  if(left_out > 0) then
+    log(left_out .. " wells left out: with them the crude network would be over the pipeline extent of " ..
+      ConnectPipes.EXTENT .. " tiles", "INFO");
+  end
+  return found;
 end
 
 -- The building types of `required` ({type = count}) in the order to craft

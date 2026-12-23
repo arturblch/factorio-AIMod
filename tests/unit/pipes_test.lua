@@ -303,3 +303,138 @@ T.describe("Oil processing", function()
     T.falsy(task:touchesPipes(player, { x = -30, y = 20 }), "clear of it")
   end)
 end)
+
+T.describe("The pipeline extent", function()
+  local EXTENT = ConnectPipes.EXTENT
+
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.pipes_laid, storage.pipes_look, storage.bad_spots, storage.fill_full = nil, nil, nil, nil
+  end)
+
+  -- (the recipes are locked in a new game; what a test changes is put back whatever comes of it)
+  local function it(name, test)
+    T.it(name, function()
+      game.forces.player.research_all_technologies()
+      local ok, err = pcall(test)
+      game.forces.player.reset()
+      ConnectPipes.EXTENT = EXTENT
+      storage.fill_full = nil
+      Expedition.set({ index = 1 }, nil)
+      if not ok then error(err, 0) end
+    end)
+  end
+
+  local function stand(name, x, y)
+    local blueprint = BlueprintLibrary.get(name):instantiate()
+    for _, building in ipairs(blueprint.buildings) do
+      building.entity = Lab.surface().create_entity{ name = building.type, force = "player",
+        position = { x + building.position.x, y + building.position.y }, direction = building.direction }
+      T.truthy(building.entity, name .. ": " .. building.type)
+      if building.recipe then building.entity.set_recipe(building.recipe) end
+    end
+    storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = blueprint })
+  end
+
+  it("stops a network over 320 tiles, in the game", function()
+    local settings = Lab.surface().map_gen_settings
+    settings.width, settings.height = 480, 64
+    local surface = game.create_surface("aimod-wide", settings)
+    local ok, err = pcall(function()
+      surface.request_to_generate_chunks({ 0, 0 }, 8)
+      surface.force_generate_chunk_requests()
+      local tiles = {}
+      for x = -200, 199 do
+        for y = -20, 19 do tiles[#tiles + 1] = { name = "grass-1", position = { x, y } } end
+      end
+      surface.set_tiles(tiles)
+      -- a tank at x -180 and pairs of pipe ends from it, `length` tiles in all
+      local function line(y, length)
+        local function put(name, at_x, at_y, direction)
+          local made = surface.create_entity{ name = name, position = { at_x, at_y }, direction = direction, force = "player" }
+          T.truthy(made, name .. " at " .. at_x .. ", " .. at_y)
+          return made
+        end
+        local tank = put("storage-tank", -178.5, y + 0.5)
+        local at
+        for _, connection in ipairs(tank.get_fluid_box_pipe_connections(1)) do
+          if connection.target_position.x > -177 then at = connection.target_position end
+        end
+        T.truthy(at, "a joint of the tank on the east")
+        local x, last = at.x, -180 + length - 0.5
+        while x <= last do
+          local far = math.min(x + 10, last)
+          if far > x then
+            put("pipe-to-ground", x, at.y, defines.direction.west)
+            put("pipe-to-ground", far, at.y, defines.direction.east)
+          else
+            put("pipe", x, at.y)
+          end
+          x = far + 1
+        end
+        tank.set_fluid_segment_fluid(1, { name = "crude-oil", amount = 3000 })
+        local box = tank.get_fluid_segment_extent_bounding_box(1)
+        T.near(box.right_bottom.x - box.left_top.x, length, 1, "the extent box is the line's length")
+        return tank
+      end
+      local over = defines.entity_status.pipeline_overextended
+      T.falsy(line(-10, ConnectPipes.EXTENT - ConnectPipes.SLACK).status == over, "300 tiles")
+      T.falsy(line(0, 319).status == over, "319 tiles")
+      local long = line(10, 325)
+      T.eq(long.status, over, "325 tiles")
+      T.truthy(long.get_fluid_count("crude-oil") > 0, "with crude in it all the same")
+    end)
+    game.delete_surface(surface)
+    if not ok then error(err, 0) end
+  end)
+
+  it("keeps the wells the network can reach (those of seed 4), and any while there is none", function()
+    local box = { left_top = { x = 6.5, y = 116.5 }, right_bottom = { x = 33.5, y = 279.5 } }
+    T.truthy(ConnectPipes.in_extent(box, { x = 291.5, y = 166.5 }), "287 wide")
+    T.falsy(ConnectPipes.in_extent(box, { x = 407.5, y = -72.5 }), "402 wide")
+    T.falsy(ConnectPipes.in_extent(box, { x = 20.5, y = -72.5 }), "353 high")
+    T.truthy(ConnectPipes.in_extent(nil, { x = 407.5, y = -72.5 }), "no tank")
+    T.eq(ConnectPipes.extent(Fakes.player{ surface = Lab.surface() }, "crude-oil"), nil, "no tank, no box")
+  end)
+
+  it("a well out of it is not built at, and the stage of the wells ends", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    Lab.ore("crude-oil", 30, 30)
+    local function spot()
+      return BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("Pumpjack") }:searchLocation(player)
+    end
+    T.truthy(spot(), "no tank yet")
+    stand("OilPort", -30, -30)
+    stand("Refinery", -10, -10)
+    T.truthy(spot(), "within the extent")
+    ConnectPipes.EXTENT = 60
+    T.eq(spot(), nil, "out of it")
+
+    local stage = StageTask:new{ id = "wells", key = "wells", build = { "Pumpjack", "Pumpjack", "Pumpjack" },
+      optional_from = 1, stocked = true, expedition = { needed = "crude-oil", items = {} } }
+    local upkeep = MilestoneGoalTask.upkeep
+    MilestoneGoalTask.upkeep = function() return nil end
+    local tries = 0
+    local ok, err = pcall(function()
+      for _ = 1, 10 do
+        if stage:through{ player = player } then break end
+        local machine = GoalMachine:new()
+        stage:tick{ player = player, machine = machine }
+        local task = machine.goals and machine.goals.current
+        if task then
+          T.eq(getmetatable(task), BuildBlueprintTask)
+          tries = tries + 1
+          task:tick{ player = player, machine = machine }
+          T.truthy(task.failed, "no spot: given up")
+        end
+      end
+    end)
+    MilestoneGoalTask.upkeep = upkeep
+    if not ok then error(err, 0) end
+    T.truthy(stage:through{ player = player }, "through")
+    T.eq(tries, 3, "each entry asked for once")
+    T.truthy(storage.fill_full[1].Pumpjack, "no more of them")
+    T.falsy(MilestoneGoalTask.given_up(player, "Pumpjack"), "no failure: the game is not lost for it")
+  end)
+end)

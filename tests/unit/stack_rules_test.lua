@@ -99,6 +99,98 @@ T.describe("Preempt: urgent upkeep interrupts the step", function()
   end)
 end)
 
+-- A ResearchTask need not end: the upkeep behind the urgent one waited for it for good (seed 4, 2026-12-23).
+T.describe("Preempt: a long research step does not keep the upkeep waiting", function()
+  local player, chest
+
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.chests_look, storage.packs_look, storage.upkeep_done = nil, nil, nil
+    player = Fakes.player{ surface = Lab.surface() }
+    local blue = BlueprintLibrary.get("BlueScienceLine2"):instantiate()
+    for _, building in ipairs(blue.buildings) do
+      building.entity = Lab.surface().create_entity{ name = building.type, force = "player",
+        position = { building.position.x - 30, building.position.y - 30 }, direction = building.direction }
+    end
+    for _, output in ipairs(blue.outputs) do
+      local entity = blue.buildings[output.building].entity
+      if entity.type == "container" then chest = entity end
+    end
+    storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = blue })
+    Lab.surface().create_entity{ name = "lab", force = "player", position = { 10.5, 0.5 } }
+    -- (the belts, pipes and poles of the bare block are not what is tested)
+    Rules.switch_off(player, { "refuel", "wire_poles", "connect_belts", "connect_pipes" })
+  end)
+
+  -- the stack of the game that stalled: a gather with no source under a research
+  local function research()
+    local machine = GoalMachine:new()
+    machine:pushSingle(StageTask:new{ id = "R03", build = {} })
+    machine:pushSingle(ResearchTask:new{ tech = "processing-unit" })
+    machine:pushSingle(GatherResourceTask:new{ type = "engine-unit", qty = 16 })
+    return machine
+  end
+  local function waited(ticks) storage.upkeep_done = { [1] = game.tick - ticks } end
+
+  T.it("carries the blue packs over it once the upkeep waited long enough", function()
+    chest.insert{ name = "chemical-science-pack", count = 24 }
+    local machine = research()
+    local below = machine.goals.current
+    waited(Preempt.levels.starved)
+    T.truthy(Preempt.now(player, machine), "interrupted")
+    local goals = Fakes.goals(machine)
+    T.same({ goals[1].type, goals[1].qty, goals[1].upkeep }, { "chemical-science-pack", 24, true })
+    T.eq(getmetatable(goals[2]), FeedMachineTask)
+    T.truthy(goals[2].upkeep)
+    T.eq(goals[3], below)
+    T.truthy(below.interrupted)
+    T.falsy(Preempt.now(player, machine), "no second round above the first")
+  end)
+
+  T.it("leaves it alone while the upkeep was asked not long ago", function()
+    chest.insert{ name = "chemical-science-pack", count = 24 }
+    waited(Preempt.levels.starved - 1)
+    T.falsy(Preempt.now(player, research()))
+  end)
+
+  T.it("leaves a step with no research below it alone, however long", function()
+    chest.insert{ name = "chemical-science-pack", count = 24 }
+    waited(Preempt.levels.starved * 10)
+    T.falsy(Preempt.now(player, stack(MoveToPointTask:new{ x = 50, y = 0 })))
+  end)
+
+  T.it("starts to count in a save that has no note yet", function()
+    chest.insert{ name = "chemical-science-pack", count = 24 }
+    T.falsy(Preempt.now(player, research()))
+    T.eq(storage.upkeep_done[1], game.tick)
+  end)
+
+  T.it("with nothing to do waits as long again", function()
+    waited(Preempt.levels.starved)
+    local machine = research()
+    T.falsy(Preempt.now(player, machine))
+    T.eq(storage.upkeep_done[1], game.tick)
+    chest.insert{ name = "chemical-science-pack", count = 24 }
+    storage.packs_look = nil
+    T.falsy(Preempt.now(player, machine), "not asked again yet")
+  end)
+
+  T.it("asks again right after a round, till the rules have nothing", function()
+    chest.insert{ name = "chemical-science-pack", count = 24 }
+    local machine = research()
+    local below = machine.goals
+    waited(Preempt.levels.starved)
+    local since = storage.upkeep_done[1]
+    T.truthy(Preempt.now(player, machine))
+    T.eq(storage.upkeep_done[1], since, "a round is not the end of it")
+    machine.goals = below -- the round done
+    below.current.interrupted = nil
+    storage.packs_look = nil
+    T.truthy(Preempt.now(player, machine), "the next round")
+  end)
+end)
+
 T.describe("JamTimeout: a stuck step is dropped", function()
   T.before_each(function()
     Lab.reset()

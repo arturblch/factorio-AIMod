@@ -82,6 +82,23 @@ T.describe("Chests", function()
     T.eq(CarryPacks.choose({ bare, fed }, "chemical-science-pack", 1)[1], fed)
   end)
 
+  T.it("the order's own task notes when the upkeep had nothing to do, not when it had", function()
+    local blue = stand("BlueScienceLine2", -30, -30)
+    Lab.surface().create_entity{ name = "lab", force = "player", position = { 10.5, 0.5 } }
+    Rules.switch_off(player, { "refuel", "wire_poles", "connect_belts", "connect_pipes" })
+    storage.upkeep_done = nil
+    chest_of(blue, "outputs").insert{ name = "chemical-science-pack", count = 24 }
+    local tasks = MilestoneGoalTask.upkeep(player)
+    local noted = storage.upkeep_done
+    local none = MilestoneGoalTask.upkeep(player) -- (the packs are looked at every 600 ticks)
+    local after = storage.upkeep_done
+    storage.rules_off, storage.upkeep_done = nil, nil
+    T.truthy(tasks and tasks[1].upkeep)
+    T.eq(noted, nil)
+    T.eq(none, nil)
+    T.same(after, { [1] = game.tick })
+  end)
+
   -- what no belt brings the bot has to: a blueprint of the order whose input no rule serves stands still for good
   local function unserved_by(blueprint)
     local unserved = {}

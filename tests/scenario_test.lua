@@ -117,6 +117,18 @@ local function snapshot(tick, player, machine)
       (out and (" out={" .. contents(out) .. "}") or "") ..
       (chest and (" holds={" .. contents(chest) .. "}") or ""))
   end
+  -- the oil: what each holds, and how wide the network of a tank is (over 320 tiles it gives nothing)
+  for _, e in pairs(player.surface.find_entities_filtered{name = {"oil-refinery", "pumpjack", "storage-tank"}, force = player.force}) do
+    local fluids = {}
+    for i = 1, e.fluids_count do
+      local fluid = e.get_fluid(i)
+      if fluid then fluids[#fluids + 1] = string.format("%s=%.0f", fluid.name, fluid.amount) end
+    end
+    local box = e.type == "storage-tank" and e.get_fluid_segment_extent_bounding_box(1)
+    log("[test]   " .. e.name .. " " .. pos(e.position) .. " status=" .. tostring(status_names[e.status]) ..
+      " fluids={" .. table.concat(fluids, " ") .. "}" ..
+      (box and string.format(" extent=%.0fx%.0f", box.right_bottom.x - box.left_top.x, box.right_bottom.y - box.left_top.y) or ""))
+  end
 end
 
 -- The blueprints the bot has, "Name=n" ("(broken)": one of its buildings is gone or out of ore).

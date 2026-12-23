@@ -35,6 +35,9 @@ require 'controllers/tasks/research_trigger_task'
             machines are fed for it too: they don't run dry between the two.
 ]]
 ResearchTask = Task:new()
+-- It may never end: it feeds machine after machine, and one gather with no source holds it for good. So Preempt asks the
+-- whole upkeep over it (seed 4, 2026-12-23: no blue pack was carried for its last 20 minutes).
+ResearchTask.open_ended = true;
 local log = Logger.makeLogger("ResearchTask");
 
 local BATCH = 10; -- packs crafted and carried into a lab in one go

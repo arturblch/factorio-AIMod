@@ -142,8 +142,10 @@ end
 
 -- The upkeep due now by the rules that are on, or nil. The tasks are marked
 -- `upkeep`: while one is on the stack, Preempt puts no other round above it.
+-- With nothing due the tick is noted (Preempt.done): Preempt asks again when that is long ago.
 function MilestoneGoalTask.upkeep(player)
   local tasks = Rules.run("upkeep", {player=player});
+  if(not tasks or #tasks == 0) then Preempt.done(player); end
   for i, task in ipairs(tasks or {}) do task.upkeep = true; end
   return tasks;
 end

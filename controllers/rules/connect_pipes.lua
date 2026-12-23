@@ -245,6 +245,27 @@ function ConnectPipes.tank(player, fluid)
   return of_blueprint(player, "fluid_out", fluid, function(e) return e.type == "storage-tank"; end);
 end
 
+-- A network of pipes wider or higher than EXTENT tiles gives nothing to any machine, whatever it holds (status
+-- pipeline_overextended; default_pipeline_extent of the game's utility constants, pumps aside); SLACK is kept for the
+-- detours of a line.
+ConnectPipes.EXTENT = 320;
+ConnectPipes.SLACK = 20;
+
+-- The box round the pipes, tanks and pipe ends that hold `fluid` with our tank of it, or nil without a tank.
+function ConnectPipes.extent(player, fluid)
+  local tank = ConnectPipes.tank(player, fluid);
+  return tank and tank.get_fluid_segment_extent_bounding_box(1);
+end
+
+-- Whether a well at `position` (3 x 3 tiles) can be piped into the network of `box` (ConnectPipes.extent) without
+-- stretching it past the limit. With no network yet, any can.
+function ConnectPipes.in_extent(box, position)
+  if(not box) then return true; end
+  local limit = ConnectPipes.EXTENT - ConnectPipes.SLACK;
+  return math.max(box.right_bottom.x, position.x + 1.5) - math.min(box.left_top.x, position.x - 1.5) <= limit and
+    math.max(box.right_bottom.y, position.y + 1.5) - math.min(box.left_top.y, position.y - 1.5) <= limit;
+end
+
 -- The lines wanted: {{from=, to=}, ...}, `to` being the end that joins `from`'s fluid segment (a tank):
 -- every pumpjack into the oil port, and the machine of every blueprint with a `fluid_in` onto its tank.
 local function wanted(player)
