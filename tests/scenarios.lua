@@ -21,7 +21,7 @@ return {
     ["oil-gathering"] = {milestones = "oil-gathering", minutes = 150},
     ["chemical-science-pack"] = {milestones = "chemical-science-pack", minutes = 240},
     ["processing-unit"] = {milestones = "processing-unit", minutes = 200}, -- the blue science and its copies
-    ["rocket"] = {rocket = true, minutes = 240},
+    ["rocket"] = {rocket = true, minutes = 480},
     ["endless"] = {minutes = 60},
   },
 };

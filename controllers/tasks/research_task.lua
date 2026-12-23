@@ -2,6 +2,7 @@ require 'task'
 require 'util'
 require 'util/logger'
 require 'util/inventories'
+require 'util/recipes'
 require 'controllers/tasks/moveToPointTask'
 require 'controllers/tasks/gatherResourcesTask'
 require 'controllers/tasks/research_trigger_task'
@@ -95,12 +96,20 @@ function ResearchTask.carried(machine, player, seen)
   local own = owner(player, machine, seen);
   if(own) then
     local blueprint, index = own.blueprint, own.index;
+    -- what comes by line and only a machine makes is left to its line once that is laid, and where no blueprint gives
+    -- it to the bot: with the engines on the belt run out for a moment the bot went to fetch some and waited for good
+    -- (2026-12-23). Plastic whose belt found no way is still carried
+    local function left_to_line(input)
+      return input.line and Recipes.machine_only(player.force, input.type) and
+        (ConnectBelts.fed(player, blueprint, input.type, seen) or
+          not storage.resource_managers[player.index]:blueprint_source(input.type, false));
+    end
     -- what building `b` gets from the bot: its inputs no line brings yet
     local function by_hand(b)
       local result = {};
       for j, input in ipairs(blueprint.inputs) do
         if(input.building == b and input.slot == "input" and
-            not ConnectBelts.supplied(player, blueprint, input, seen)) then
+            not ConnectBelts.supplied(player, blueprint, input, seen) and not left_to_line(input)) then
           result[input.type] = true;
         end
       end

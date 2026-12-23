@@ -64,8 +64,11 @@ function CarryPacks:run(context)
     if(#labs > 0) then
       local share = math.floor(count / #labs);
       local tasks = {GatherResourceTask:new{type=pack, qty=share * #labs}};
+      -- (the labs use packs meanwhile, so the first take more than their share and the last may find none left: the bot
+      -- went to craft those by hand and waited for engines for good, 2026-12-23)
       for j, lab in ipairs(labs) do
-        tasks[#tasks + 1] = FeedMachineTask:new{building={entity=lab}, item=pack, amount=lab.get_item_count(pack) + share};
+        tasks[#tasks + 1] = FeedMachineTask:new{building={entity=lab}, item=pack, amount=lab.get_item_count(pack) + share,
+          at_hand_only=true};
       end
       return tasks;
     end

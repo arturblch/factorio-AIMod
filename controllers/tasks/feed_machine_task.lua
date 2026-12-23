@@ -14,6 +14,8 @@ require 'controllers/tasks/gatherResourcesTask'
                machine (resolved when the task runs)
    - item: string; what it works from
    - amount: number; how much the machine holds when done
+   - at_hand_only: boolean; (Optional) with none left in the inventory it is
+                   done, instead of gathering more
 ]]
 FeedMachineTask = Task:new()
 local log = Logger.makeLogger("FeedMachineTask");
@@ -53,6 +55,10 @@ function FeedMachineTask:tick (args)
   end
   local have = Inventories.total_craftable_count(player, self.item);
   if(have == 0) then
+    if(self.at_hand_only) then
+      self.done = true;
+      return;
+    end
     args.machine:pushSingle(GatherResourceTask:new{type=self.item, qty=missing});
     return;
   end

@@ -65,6 +65,62 @@ T.describe("Chests", function()
     T.eq(StockChests:run{ player = player }, nil, "a quarter of a stack is enough")
   end)
 
+  local function machine_making(blueprint, recipe)
+    for _, building in ipairs(blueprint.buildings) do
+      if building.recipe == recipe then
+        building.entity.set_recipe(recipe)
+        return building.entity
+      end
+    end
+  end
+  -- what the bot carries to `machine`, with the lines of the items `laid` ({name = true}) joined and no other
+  local function carried_with(machine, laid)
+    local real = ConnectBelts.fed
+    ConnectBelts.fed = function(_, _, item) return laid[item] == true end
+    local ok, result = pcall(ResearchTask.carried, machine, player)
+    ConnectBelts.fed = real
+    if not ok then error(result, 0) end
+    return result
+  end
+
+  T.it("leaves the engines of a blue machine to their belt: the bot can make none", function()
+    local machine = machine_making(stand("BlueScienceLine2", -30, -30), "chemical-science-pack")
+    T.eq(carried_with(machine, {})["engine-unit"], nil, "no line and nothing to take them from")
+    local carried = carried_with(machine, { ["engine-unit"] = true })
+    T.eq(carried["engine-unit"], nil, "engines")
+    T.eq(carried["advanced-circuit"], true, "red circuits, which it can craft, while the belt brings none")
+    local force = game.forces.player
+    T.same({ Recipes.machine_only(force, "engine-unit"), Recipes.machine_only(force, "advanced-circuit"),
+      Recipes.machine_only(force, "copper-plate"), Recipes.machine_only(force, "iron-ore") }, { true, false, false, false })
+  end)
+
+  T.it("carries what only a machine makes while its line is not laid and a blueprint gives it", function()
+    local machine = machine_making(stand("BlueScienceLine2", -30, -30), "chemical-science-pack")
+    -- (a chest of engines the bot may take from: no blueprint of the library has one)
+    local source = stand("PlasticPlant", 0, -30)
+    for _, output in ipairs(source.outputs) do
+      if output.type == "plastic-bar" then output.type = "engine-unit" end
+    end
+    T.truthy(manager:blueprint_source("engine-unit", false), "a source")
+    T.eq(carried_with(machine, {})["engine-unit"], true, "no line: by hand")
+    T.eq(carried_with(machine, { ["engine-unit"] = true })["engine-unit"], nil, "the line is laid: left to it")
+  end)
+
+  T.it("a lab whose share the others have used up gets none, and nothing is gathered for it", function()
+    local blue = stand("BlueScienceLine2", -30, -30)
+    local lab = Lab.surface().create_entity{ name = "lab", force = "player", position = { 10.5, 0.5 } }
+    chest_of(blue, "outputs").insert{ name = "chemical-science-pack", count = 24 }
+    local feed = CarryPacks:run{ player = player }[2]
+    local machine = GoalMachine:new()
+    feed:tick{ player = player, machine = machine }
+    T.eq(feed:achieved{ player = player }, true, "done")
+    T.eq(#Fakes.goals(machine), 0, "nothing pushed")
+    local other = FeedMachineTask:new{ building = { entity = lab }, item = "chemical-science-pack", amount = 5 }
+    other:tick{ player = player, machine = machine }
+    T.falsy(other:achieved{ player = player }, "any other feed waits for its items")
+    T.eq(getmetatable(Fakes.goals(machine)[1]), GatherResourceTask)
+  end)
+
   T.it("carries the blue packs into the labs that hold the red and green ones", function()
     local blue = stand("BlueScienceLine2", -30, -30)
     T.truthy(CarryPacks.when(player))

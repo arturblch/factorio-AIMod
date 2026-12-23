@@ -34,6 +34,12 @@ function Recipes.is_handcraftable(recipe, locked_too)
   return true;
 end
 
+-- Whether only a machine makes `item` (an engine): it has a recipe of its own, neither crafted by hand nor smelted.
+function Recipes.machine_only(force, item)
+  local recipe = force.recipes[item];
+  return recipe ~= nil and not Recipes.is_handcraftable(recipe, true) and not recipe.has_category("smelting");
+end
+
 -- An enabled recipe the character can hand-craft that produces `item`, or nil.
 function Recipes.handcraft_recipe_for(force, item)
   local recipe = force.recipes[item];
