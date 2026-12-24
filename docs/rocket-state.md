@@ -4,25 +4,40 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 
 ## Where the bot stands
 
-- Last milestone reached: `rocket-fuel`, minute 211.5; `utility-science-pack` 185.7, `processing-unit` 130.7,
-  chemical 80.7 (seed 4, one game, `-Scenario rocket`, limit 480, accepted code 758bc80,
-  `.claude/runs/2026-12-23-pack-gather/`, `verdict.md`). `rocket-silo` not reached: stalled at 300.3.
-- Best run: within noise the same as b304417 (80.7 / 132.2 / 186.9 / 211.8, limit 240,
-  `.claude/runs/2026-12-23-shut-in/`); before it 204.9 / 238.3 (6d24b31).
-- The stall at 300.3: the last research done ended at 280.3, then `productivity-module-3` stood at 0 % for 20 min
-  (`stall_minutes`): it needs production packs and no machine makes them.
-- No run in progress. Round open: `.claude/runs/2026-12-23-production-science/` (analyst next).
+- Last milestone reached: `rocket-fuel`, minute 210.1; `utility-science-pack` 185.4, `processing-unit` 130.4,
+  chemical 80.7 (seed 4, one game, `-Scenario rocket`, limit 480, accepted code 4336045,
+  `.claude/runs/2026-12-23-production-science/`, `verdict.md`). `rocket-silo` not reached: stalled at 302.6
+  (no production packs from machines).
+- Best run: all accepted runs since b304417 are within noise (80.7 / 132.2 / 186.9 / 211.8).
+- No run in progress. Next round: checkpoint 2.
 
-## Current blockers
+## Current blocker and checkpoints
 
-1. `rocket-silo` has no order (`stages = {}`): nothing makes production (1600 needed) or utility packs (1000).
-   - The order for production science: steel by belt, red circuits, stone and brick, modules,
-     `ProductionScienceLine` (`docs/production-science.md`, `docs/blueprint-requirements.md`). Several blocks, so
-     likely more than one round without a milestone.
-   - To be built now (user, 2026-12-23): production science first, then utility, checkpoint by checkpoint.
-     No checkpoints yet: the first round's planner writes them in its `plan.md`.
-   - The known endless `engine-unit` waits are closed (attempts 8 and 9).
-2. Smaller, time only: blue machines still lack engines at times (12.0 blue packs a minute in the silo leg).
+`rocket-silo` has no order: nothing makes production (1600 needed) or utility packs (1000). To be built (user,
+2026-12-23), production first. Checkpoints (seed 4, `-Scenario rocket`, from the start; 2-6 by recipes, not measured):
+
+| # | Checkpoint | Number | By minute | State |
+|---|---|---|---|---|
+| 1 | steel on a belt from its own block | +36 a minute over before, 10 min mean | 160 | reached 132 (56 a minute); lasting about 14 from 141 on |
+| 2 | red circuits | 45 a minute, 10 min mean (15-18 now) | 215 | next |
+| 3 | first production pack in a lab | 1 | 255 | |
+| 4 | production packs at a rate | 8 a minute, 20 min mean | 290 | needs steel from its own ore (`own-ore.md`) |
+| 5 | first utility pack in a lab | 1 | 330 | |
+| 6 | `rocket-silo` | reached | 480 | |
+
+- Next analyst: why the second iron line leaves only about 1.2 plates/s (it feeds the red circuit lines too);
+  a save at minute 145 or later would show the lanes. Rates are read from 20 min after a block is through.
+- The bot carries the steel block's coal by hand, and its steel comes off the iron line (beside the user's
+  decision of 2026-12-18).
+- Smaller, time only: blue machines still lack engines at times.
+
+## User decisions, 2026-12-24
+
+- A new placement rule approved: the spots of all iron drill pairs are chosen together, so steel runs on its own
+  ore (trial: `.claude/runs/2026-12-23-production-science/own-ore.md`). In work by a planner,
+  `.claude/runs/2026-12-24-iron-pairs/`; no result recorded yet.
+- Headless saves with a quick check from a save: asked for, being done, `.claude/runs/2026-12-24-saves/`
+  (uncommitted in the tree, not of the loop's rounds).
 
 ## Attempts
 
@@ -37,6 +52,7 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 | 7 | `squeeze_out` ends only where the open ground goes on (`SQUEEZE_ON` = 4), with the engine belt patch of 6 (`.claude/runs/2026-12-23-shut-in/`) | chemical 80.7 ± 3, `processing-unit` 132 ± 3, utility 187 (183-192), rocket fuel 213 (209-219); refuted: utility after 195, rocket fuel not reached or after 235 | chemical 80.7, `processing-unit` 132.2, `utility-science-pack` 186.9, `rocket-fuel` 211.8; squeezed out of the pocket of 6, no stall; 12.0 blue packs a minute | yes, b304417 |
 | 8 | No engine gather that stops a new stage: `ResearchTask` skips inputs whose line is laid or that have no source; no hand supply of packs a feed cannot find (`.claude/runs/2026-12-23-silo-order/`) | chemical 80.7, `processing-unit` 132, utility 187, rocket fuel 212 (all ± 3); refuted: an engine gather over a minute, a wait of ~10 min after 135 | `ResearchTask` wait gone, but `CarryPacks` crafts packs by hand: engine wait 220.5-230.4; 80.7 / 130.7 / 185.7 / 211.5 (noise), `rocket-silo` not reached | yes, a17024b (rejected by the judge, accepted by the user's decision of 2026-12-23) |
 | 9 | `CarryPacks` takes only packs that exist (inventory and chests), never crafts them (`.claude/runs/2026-12-23-pack-gather/`) | no engine gather or wait, milestones equal (noise) | gone: same as attempt 8 to 220.5, then packs collected instead of a 10 min engine wait; 80.7 / 130.7 / 185.7 / 211.5; `railway` 231.3 (237.0), stalled 300.3 for lack of production packs | yes, 758bc80 (proven stall removed) |
+| 10 | Checkpoint 1: `SteelFurnaceLine` off the second iron line, coal from a chest the bot stocks (`.claude/runs/2026-12-23-production-science/`) | 55 steel a minute; stage through 136-142; milestones noise | stage 115.7-121.7; 56 a minute in 122-132, about 14 from 141; 80.7 / 130.4 / 185.4 / 210.1; stalled 302.6 | yes, 4336045 (checkpoint 1) |
 
 Attempt 2 was accepted on a judgement call: further on the leg to the next milestone than HEAD (0 % to 79 %) with
 nothing earlier later; read strictly ("one more milestone reached") it is a rejection, and it is not ahead of 139.3.
@@ -57,6 +73,9 @@ excess share not checked; not checked: 1 by machines, 2, 3, 4, 5, 6 excess (need
 Attempt 9, seven rules: 1 passes by the order, 7 not worse (same bytes; its known failure stays), 3 no new blueprint;
 not checked: 1 by machines, 2, 3 "без дела", 4, 5, 6 excess (need a save).
 
+Attempt 10, seven rules: none worse; 1 passes by the order, 3 the block works; not checked: 1 by machines, 2,
+3 "без дела", 4, 5, 6 excess (need a save); 7's known failure stays.
+
 ## Rejected
 
 - Attempt 1 (hand supply off only via stages' `ahead`): game2 stalled at minute 110, as before; cause incomplete.
@@ -66,7 +85,7 @@ not checked: 1 by machines, 2, 3 "без дела", 4, 5, 6 excess (need a save)
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current blocker (`rocket-silo` has no order): 0 of 3.
+- Rejected in a row at the current blocker (checkpoint 2): 0 of 3.
 - Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2 (reset by the
   user's answer of 2026-12-23; attempts 8 and 9 had reached 2).
 
