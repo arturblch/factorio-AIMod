@@ -9,7 +9,8 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
   `.claude/runs/2026-12-23-production-science/`, `verdict.md`). `rocket-silo` not reached: stalled at 302.6
   (no production packs from machines).
 - Best run: all accepted runs since b304417 are within noise (80.7 / 132.2 / 186.9 / 211.8).
-- No run in progress. Next round: checkpoint 2.
+- No game in progress. Round in progress (checkpoint 2): `.claude/runs/2026-12-24-belt-ports/`, its implementer at
+  work; no check, game or verdict yet.
 
 ## Current blocker and checkpoints
 
@@ -34,10 +35,12 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 ## User decisions, 2026-12-24
 
 - A new placement rule approved: the spots of all iron drill pairs are chosen together, so steel runs on its own
-  ore (trial: `.claude/runs/2026-12-23-production-science/own-ore.md`). In work by a planner,
-  `.claude/runs/2026-12-24-iron-pairs/`; no result recorded yet.
-- Headless saves with a quick check from a save: asked for, being done, `.claude/runs/2026-12-24-saves/`
-  (uncommitted in the tree, not of the loop's rounds).
+  ore (trial: `.claude/runs/2026-12-23-production-science/own-ore.md`). Planned in
+  `.claude/runs/2026-12-24-iron-pairs/plan.md`: does not pass today, not in the tree.
+- A new router constraint approved: a belt may not cover another port of its own two blocks
+  (`.claude/runs/2026-12-24-belt-ports/`, in progress).
+- Headless saves with a quick check from a save: done and committed (54abd99, 18e7f96;
+  `.claude/runs/2026-12-24-saves/report.md`). A stage added after a save gets no planned belts.
 
 ## Attempts
 
