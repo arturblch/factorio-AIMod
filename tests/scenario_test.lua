@@ -12,8 +12,8 @@
   fails if the bot gave up on something, the character died, or storage
   couldn't be saved.
 
-  Saving isn't possible in test mode, so instead of a save/load round trip
-  every snapshot audits storage: tables with an unregistered metatable would
+  Saving isn't possible in test mode (tests/saver.lua plays the run on a server
+  for that), so instead of a save/load round trip every snapshot audits storage: tables with an unregistered metatable would
   come back from a save without their methods, functions can't be saved.
 
   Everything goes to the Factorio log with a "[test]" tag.
@@ -23,6 +23,7 @@ require 'util/stage_check'
 
 local SCENARIOS = require 'tests/scenarios'
 local Held = require 'tests/held'
+local Saver = require 'tests/saver'
 local SNAPSHOT_EVERY = 1800 -- ticks (30 s of game time)
 local MAX_TRANSITION_LINES = 400
 
@@ -78,7 +79,7 @@ local function check_storage(tick)
   local problems = audit_storage()
   if #problems == 0 then return true end
   for _, problem in pairs(problems) do log("[test] STORAGE PROBLEM at t=" .. tick .. ": " .. problem) end
-  script.finish_test(false)
+  Saver.finish(false)
   return false
 end
 
@@ -249,9 +250,12 @@ local function progress()
   return count .. " " .. (manager and #manager.sources or 0) .. " " .. part
 end
 
--- `--test-arg` holds a comma separated list of flags
+-- `--test-arg` holds a comma separated list of flags (a server takes none: they come as a global, tests/saver.lua)
+local function test_args()
+  return AIMOD_TEST_ARG or script.test_arg or ""
+end
 local function test_flag(name)
-  return (script.test_arg or ""):find(name, 1, true) ~= nil
+  return test_args():find(name, 1, true) ~= nil
 end
 
 local Recorder = require('tests/recorder')
@@ -276,7 +280,7 @@ end)
 -- Starts the scenario named by `scenario:<name>` (default: the first of
 -- tests/scenarios.lua) with the plan of `plan:<name>` (default: the mod's).
 local function start(machine)
-  local args = script.test_arg or ""
+  local args = test_args()
   -- `peaceful` (run-headless.ps1 -Peaceful): biters attack only when attacked
   if test_flag("peaceful") then
     for _, surface in pairs(game.surfaces) do surface.peaceful_mode = true end
@@ -287,12 +291,12 @@ local function start(machine)
   local scenario = SCENARIOS.list[name]
   if not scenario then
     log("[test] NO SCENARIO " .. name)
-    script.finish_test(false)
+    Saver.finish(false)
     return false
   end
   if not MilestoneGoalTask.ORDERS[plan] then
     log("[test] NO PLAN " .. plan)
-    script.finish_test(false)
+    Saver.finish(false)
     return false
   end
   local t = storage.test
@@ -315,7 +319,7 @@ local function start(machine)
   for rule in ((args:match("off:([%w_+]+)") or ""):gmatch("[%w_]+")) do
     if not Rules.get(rule) then
       log("[test] NO RULE " .. rule)
-      script.finish_test(false)
+      Saver.finish(false)
       return false
     end
     off[#off + 1] = rule
@@ -363,14 +367,20 @@ local function conclude(player, machine, tick, reason)
   end
   if reason then
     log("[test] " .. reason .. " at t=" .. tick .. " (minute " .. string.format("%.1f", tick / 3600) .. ")")
-    script.finish_test(false)
+    Saver.finish(false)
   else
     log("[test] COMPLETED at t=" .. tick)
-    if check_storage(tick) then script.finish_test(true) end
+    if check_storage(tick) then Saver.finish(true) end
   end
 end
 
-script.on_event(defines.events.on_tick, function(event)
+-- (a save of tests/saver.lua has a bot but no player: the one who comes with `--test-save` gets no new one)
+local mod_on_player_created = script.get_event_handler(defines.events.on_player_created)
+script.on_event(defines.events.on_player_created, function(event)
+  if not storage.saver then mod_on_player_created(event) end
+end)
+
+local function play(event)
   storage.test = storage.test or { transitions = 0 }
   local t = storage.test
   local player = game.get_player(1)
@@ -388,7 +398,7 @@ script.on_event(defines.events.on_tick, function(event)
   if first_tick_after_load then
     first_tick_after_load = false
     -- (a run from a save takes `after:` anew: it was not there when the save's scenario started)
-    local after = tonumber((script.test_arg or ""):match("after:(%d+)"))
+    local after = tonumber(test_args():match("after:(%d+)"))
     if after then t.after = after * 3600 end
     log("[test] running at t=" .. event.tick .. ", player " .. player.name ..
       " controller=" .. player.controller_type .. ", machine.tick is " .. type(machine.tick) ..
@@ -442,5 +452,14 @@ script.on_event(defines.events.on_tick, function(event)
     conclude(player, machine, event.tick, (scenario.rocket or scenario.milestones) and "TIME LIMIT" or nil)
   elseif event.tick - (t.progress_at or 0) >= SCENARIOS.stall_minutes * 3600 then
     conclude(player, machine, event.tick, "STALLED (no research done or blueprint placed for " .. SCENARIOS.stall_minutes .. " minutes)")
+  end
+end
+
+script.on_event(defines.events.on_tick, function(event)
+  Saver.tick_start()
+  play(event)
+  if Saver.tick_end(event.tick) then
+    log("[test] COMPLETED: all saved")
+    Saver.finish(true)
   end
 end)

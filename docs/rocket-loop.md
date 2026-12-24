@@ -62,7 +62,8 @@ a table of attempts (hypothesis, prediction, result, accepted or not); what was 
 5. CHECKER, from `change.md`, `before.md`, the diff and the rules only, `check.md`: always `-Unit`. For a change of the
    kinds named in step 4 also `make-order.js --check` and `--selftest`, `feed-order.js`, `verdict.js`, `keep-room.js`,
    and for a new block the stand (`-Science`). The seven rules: passes / worse / not checked, each against `before.md`.
-   Worse on any map: a new implementer with `check.md`, at most twice, then step 6 with no run: the judge
+   A change that acts late (after about minute 60) gets the quick check below before the game.
+   Worse on any map, or the quick check shows it does not work: a new implementer with `check.md`, at most twice, then step 6 with no run: the judge
    rejects and reverts.
    Passed: it writes `game.ps1` in the round's folder: the game (`-Record`), its output to `game.txt`, the logs and the
    record copied next to it, and last the line `ended <time>` whatever the exit code. You run it in the background with
@@ -78,6 +79,20 @@ a table of attempts (hypothesis, prediction, result, accepted or not); what was 
    do not count it.
 7. CLERK, from the round's folder: updates the state and returns the report to the user, 5 lines in Russian (the one
    answer longer than 3 lines). Pass it on as it is.
+
+## Quick check from a save
+
+It shows in minutes whether a late change works at all (the stage starts, the block stands, is fed and makes its item).
+It accepts nothing: a change is accepted by the game from the start only.
+
+- Run: `tools\run-headless.ps1 -Save <zip> -Minutes <n> -Record -WorkDir <own>`, from the last save before the change acts;
+  in the round's folder, `quick.txt`. Without the change too, if the save has no such run yet.
+- Saves: `.claude/saves/`, `made.txt` beside them says from which commit. Made with `-SaveAt "<minutes>" -SaveOnly`
+  (`tests/CLAUDE.md`); a long one is started by the coordinator like the game. Make them anew after an accepted change
+  of the order, the blueprints or the plan of the base.
+- Limit: the plan of the base is the save's. Rules, tasks and hand-fed blocks can be checked from any save; a new block
+  fed by belts gets none there, and "made nothing" then says nothing about it. For it make a save with the change in
+  the order, up to just before its stage: later fixes of the code are then checked from that one.
 
 ## Economy
 

@@ -14,7 +14,7 @@ local FILE = "aimod-record.jsonl"
 local buf = {}
 local on -- nil until asked, then true/false
 local function enabled()
-  if on == nil then on = (script.test_arg or ""):find("record", 1, true) ~= nil end
+  if on == nil then on = (AIMOD_TEST_ARG or script.test_arg or ""):find("record", 1, true) ~= nil end
   return on
 end
 local function put(t) buf[#buf + 1] = helpers.table_to_json(t) .. "\n" end

@@ -31,6 +31,8 @@
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Scenario electric-mining-drill -Seed 4
 .EXAMPLE
+  powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Scenario rocket -Seed 4 -Peaceful -SaveAt "60,125" -SaveOnly
+.EXAMPLE
   pwsh tools/run-headless.ps1 -Factorio ~/factorio/bin/x64/factorio -Unit
 #>
 param(
@@ -77,9 +79,18 @@ param(
   # carry on from a saved scenario run (.zip) instead of playing from the start, for -Minutes of game time.
   # Scenario, seed, plan and the rules left out are those of the save: the switches for them do nothing.
   [string]$Save,
-  [int]$Minutes = 10
+  [int]$Minutes = 10,
+  # save the run at these minutes of game time, comma separated: the scenario is then played on a local server, by a
+  # character with no player (tests/saver.lua), as a test run can't save. To carry on from one: -Save
+  [string]$SaveAt,
+  # with -SaveAt: end after the last save instead of at the scenario's goal
+  [switch]$SaveOnly,
+  # with -SaveAt: where the saves go (seed-<seed>-min<minute>.zip, and made.txt: from what code)
+  [string]$SaveTo
 )
 $ErrorActionPreference = "Stop"
+$saveMinutes = @($SaveAt -split ',' | Where-Object { $_.Trim() } | ForEach-Object { [int]$_.Trim() } | Sort-Object)
+if ($saveMinutes.Count -gt 0 -and ($Save -or $Unit -or $Belt -or $Smelter -or $Steel -or $Science)) { throw "-SaveAt goes with a scenario played from the start" }
 $repo = Split-Path -Parent $PSScriptRoot
 $onWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
 if (-not $Factorio) {
@@ -110,7 +121,28 @@ Get-ChildItem -LiteralPath $repo -Force |
   Where-Object { $notMod -notcontains $_.Name -and $_.Extension -ne ".zip" } |
   ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modCopy -Recurse -Force }
 $entryPoint = if ($Unit) { "tests/unit_runner" } elseif ($Belt) { "tests/belt_run" } elseif ($Smelter) { "tests/smelter_run" } elseif ($Steel) { "tests/steel_run" } elseif ($Science) { "tests/science_run" } else { "tests/scenario_test" }
+$flags = @()
+if ($Scenario) { $flags += "scenario:$Scenario" }
+if ($Plan) { $flags += "plan:$Plan" }
+if ($After) { $flags += "after:$After" }
+if ($Peaceful) { $flags += "peaceful" }
+if ($Orient) { $flags += "orient:$Orient" }
+if ($Mirror) { $flags += "mirror" }
+if ($Record) { $flags += "record" }
+if ($Off) { $flags += "off:" + (($Off -split ',' | ForEach-Object { $_.Trim() }) -join '+') }
 $only = if ($Phase) { "AIMOD_SCIENCE_PHASE = '$Phase'`r`n" } else { "" }
+if ($saveMinutes.Count -gt 0) {
+  # (a server takes no --test-arg)
+  $only += "AIMOD_TEST_ARG = '$($flags -join ",")'`r`nAIMOD_SAVE_AT = {$($saveMinutes -join ", ")}`r`nAIMOD_SAVE_ONLY = $(([string][bool]$SaveOnly).ToLower())`r`n"
+  if (-not $SaveTo) { $SaveTo = Join-Path $repo (".claude\saves\" + (Get-Date -Format "yyyy-MM-dd-HHmm")) }
+  # (the game does not make the folder of its saves itself)
+  New-Item -ItemType Directory -Force $SaveTo, (Join-Path $data "saves") | Out-Null
+  @{ name = "aimod"; description = ""; visibility = @{ public = $false; lan = $false }; require_user_verification = $false
+    max_players = 1; auto_pause = $false; autosave_interval = 0; non_blocking_saving = $false } |
+    ConvertTo-Json | Set-Content -Encoding Ascii (Join-Path $WorkDir "server-settings.json")
+  $made = @("made $(Get-Date -Format s) with: $($flags -join ' '), seeds $Seed", "commit $(git -C $repo rev-parse --short HEAD), changed since:")
+  $made + @(git -C $repo status --short) | Out-File (Join-Path $SaveTo "made.txt") -Encoding utf8
+}
 Add-Content -Path (Join-Path $modCopy "control.lua") -Value "`r`n${only}require '$entryPoint'" -Encoding Ascii
 
 $cfg = Join-Path $WorkDir "config.ini"
@@ -195,23 +227,39 @@ foreach ($s in $runList) {
   # game's tick limit is only a backstop (a day of game time).
   $all = @("--config", "`"$cfg`"", "--mod-directory", "`"$mods`"",
     "--test-scenario", "AIMod/AIPlay", "--test-ticks", "5184000", "--map-gen-seed", "$s")
-  $flags = @()
-  if ($Scenario) { $flags += "scenario:$Scenario" }
-  if ($Plan) { $flags += "plan:$Plan" }
-  if ($After) { $flags += "after:$After" }
-  if ($Peaceful) { $flags += "peaceful" }
-  if ($Orient) { $flags += "orient:$Orient" }
-  if ($Mirror) { $flags += "mirror" }
-  if ($Record) { $flags += "record" }
-  if ($Off) { $flags += "off:" + (($Off -split ',' | ForEach-Object { $_.Trim() }) -join '+') }
   $all += @("--test-arg", ($flags -join ","))
   if ($Save) {
     $all = @("--config", "`"$cfg`"", "--mod-directory", "`"$mods`"",
       "--test-save", "`"$((Resolve-Path -LiteralPath $Save).Path)`"", "--test-ticks", "$($Minutes * 3600)")
     # play on past the milestone of the save's scenario, which would otherwise end the run
-    if ($After) { $all += @("--test-arg", "after:$After") }
+    $saveFlags = @($flags | Where-Object { $_ -match '^(after:|record$)' })
+    if ($saveFlags.Count -gt 0) { $all += @("--test-arg", ($saveFlags -join ",")) }
   }
-  $p = Start-Process -FilePath $Factorio -ArgumentList $all -NoNewWindow -Wait -PassThru -RedirectStandardOutput $runLog
+  if ($saveMinutes.Count -gt 0) {
+    $ended = Join-Path (Join-Path $data "script-output") "ended.txt"
+    if ([System.IO.File]::Exists($ended)) { [System.IO.File]::Delete($ended) }
+    $all = @("--config", "`"$cfg`"", "--mod-directory", "`"$mods`"", "--start-server-load-scenario", "AIMod/AIPlay",
+      "--map-gen-seed", "$s", "--server-settings", "`"$(Join-Path $WorkDir "server-settings.json")`"",
+      "--bind", "127.0.0.1", "--port", "$(Get-Random -Minimum 40000 -Maximum 60000)")
+    $server = Start-Process -FilePath $Factorio -ArgumentList $all -NoNewWindow -PassThru -RedirectStandardOutput $runLog
+    $null = $server.Handle # (or its exit code is lost)
+    # the run pauses the game at its end and writes this file; an error in a script ends the server by itself
+    while (-not $server.HasExited -and -not [System.IO.File]::Exists($ended)) { Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Seconds 1
+    if (-not $server.HasExited) { $server.Kill(); $server.WaitForExit() }
+    $passed = [System.IO.File]::Exists($ended) -and [System.IO.File]::ReadAllText($ended) -eq "passed"
+    $p = [pscustomobject]@{ ExitCode = [int](-not $passed) }
+    foreach ($minute in $saveMinutes) {
+      $file = Join-Path (Join-Path $data "saves") "min$minute.zip"
+      if (-not [System.IO.File]::Exists($file)) { Write-Host "  no save at minute $minute" -ForegroundColor Yellow; continue }
+      $to = Join-Path $SaveTo "seed-$s-min$minute.zip"
+      [System.IO.File]::Copy($file, $to, $true)
+      [System.IO.File]::Delete($file) # (the next seed's go by the same names)
+      Write-Host "  saved $to"
+    }
+  } else {
+    $p = Start-Process -FilePath $Factorio -ArgumentList $all -NoNewWindow -Wait -PassThru -RedirectStandardOutput $runLog
+  }
   if ($Record -and [System.IO.File]::Exists($recordPath)) { [System.IO.File]::Copy($recordPath, (Join-Path $WorkDir "record-$s.jsonl"), $true) }
   $lines = @(Get-Content $runLog -Encoding UTF8)
   $test = @($lines | Where-Object { $_ -match $testPrefix } | ForEach-Object { $_ -replace $testPrefix, '' })
