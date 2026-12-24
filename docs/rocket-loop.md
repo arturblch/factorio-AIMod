@@ -10,7 +10,8 @@ included, and never write code. Your first call is the CLERK: no look at git or 
   `.claude/runs/<date>-<name>/` and the paths of the files it starts from. Do not retell what they say.
 - It writes its result to its file in that folder and returns at most 3 lines: verdict, path, next step.
 - A task notification of an agent whose report you already have is not a new result: do nothing on it.
-- Only you start the game, in the background: a subagent never waits for one.
+- Only you start a game from the start, in the background: a subagent never waits for one. A run from a save that
+  takes under 5 minutes is the subagent's own.
 Reports and questions to the user are in Russian; code, commits and the state file are in English.
 
 ## Goal
@@ -52,7 +53,8 @@ a table of attempts (hypothesis, prediction, result, accepted or not); what was 
    a question: put it to the user and stop; otherwise the name of a new round, whose folder it makes, go to step 2.
 2. ANALYST (read only but for its file), `analysis.md`: from `held`, the log and `CLAUDE.md`, the first milestone or
    checkpoint not reached (in stage B: the leg that lags most) and its one main cause, with numbers. A fault of the same
-   kind as the one the last round fixed is looked for in the whole code, not only where the log shows it.
+   kind as the one the last round fixed is looked for in the whole code, not only where the log shows it. What the log
+   does not show (lanes, a machine's state at a minute) it reads from a run from a save ("Runs from a save").
 3. PLANNER, from `analysis.md`, `plan.md`: the smallest change that reaches the next checkpoint or removes the cause
    (and the checkpoints, when the blocker needs them), a prediction in minutes, and what would refute it.
    It checks that the change is neither among the rejected in the state nor in "Tried and dropped".
@@ -62,7 +64,8 @@ a table of attempts (hypothesis, prediction, result, accepted or not); what was 
 5. CHECKER, from `change.md`, `before.md`, the diff and the rules only, `check.md`: always `-Unit`. For a change of the
    kinds named in step 4 also `make-order.js --check` and `--selftest`, `feed-order.js`, `verdict.js`, `keep-room.js`,
    and for a new block the stand (`-Science`). The seven rules: passes / worse / not checked, each against `before.md`.
-   A change that acts late (after about minute 60) gets the quick check below before the game.
+   A change that acts late (after about minute 60) gets the run from a save below before the game: always, not by
+   choice; `check.md` says which save, what was seen, or why no save can show it.
    Worse on any map, or the quick check shows it does not work: a new implementer with `check.md`, at most twice, then step 6 with no run: the judge
    rejects and reverts.
    Passed: it writes `game.ps1` in the round's folder: the game (`-Record`), its output to `game.txt`, the logs and the
@@ -80,16 +83,19 @@ a table of attempts (hypothesis, prediction, result, accepted or not); what was 
 7. CLERK, from the round's folder: updates the state and returns the report to the user, 5 lines in Russian (the one
    answer longer than 3 lines). Pass it on as it is.
 
-## Quick check from a save
+## Runs from a save
 
-It shows in minutes whether a late change works at all (the stage starts, the block stands, is fed and makes its item).
-It accepts nothing: a change is accepted by the game from the start only.
+A run from a save shows in minutes whether a late change works at all (the stage starts, the block stands, is fed and
+makes its item), and lets a stall be looked at without playing up to it. It accepts nothing: a change is accepted by
+the game from the start only.
 
-- Run: `tools\run-headless.ps1 -Save <zip> -Minutes <n> -Record -WorkDir <own>`, from the last save before the change acts;
-  in the round's folder, `quick.txt`. Without the change too, if the save has no such run yet.
-- Saves: `.claude/saves/`, `made.txt` beside them says from which commit. Made with `-SaveAt "<minutes>" -SaveOnly`
-  (`tests/CLAUDE.md`); a long one is started by the coordinator like the game. Make them anew after an accepted change
-  of the order, the blueprints or the plan of the base.
+- Run: `tools\run-headless.ps1 -Save <zip> -Minutes <n> -Record -WorkDir <own>`, from the last save before the change acts
+  (about 1 min of wall time per 20 game minutes); output in the round's folder, `quick.txt`. Without the change too, if
+  the save has no such run yet.
+- Saves: `.claude/saves/`, `made.txt` beside them says from which commit. After an accepted change of the order, the
+  blueprints or the plan of the base they are stale: the coordinator makes them anew in the background (about 15 min)
+  before the next round's step 2 needs them, or along with the next game:
+  `powershell -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Scenario rocket -Seed 4 -Peaceful -SaveAt "60,90,110,125,150,180" -SaveOnly -SaveTo .claude\saves\<date>-seed4 -WorkDir <own>`
 - Limit: the plan of the base is the save's. Rules, tasks and hand-fed blocks can be checked from any save; a new block
   fed by belts gets none there, and "made nothing" then says nothing about it. For it make a save with the change in
   the order, up to just before its stage: later fixes of the code are then checked from that one.
