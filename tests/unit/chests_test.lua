@@ -65,6 +65,61 @@ T.describe("Chests", function()
     T.eq(StockChests:run{ player = player }, nil, "a quarter of a stack is enough")
   end)
 
+  T.it("fills a coal chest to 400 once it is below 100, a steel chest to a stack as before", function()
+    local line = stand("SteelFurnaceLine", -30, -30)
+    local chest = chest_of(line, "inputs")
+    player.get_main_inventory().insert{ name = "coal", count = 1000 }
+    chest.insert{ name = "coal", count = 100 }
+    T.eq(StockChests:run{ player = player }, nil, "100 is enough")
+    chest.remove_item{ name = "coal", count = 1 }
+    storage.chests_look = nil
+    local tasks = StockChests:run{ player = player }
+    T.eq(#tasks, 2)
+    T.same({ tasks[1].type, tasks[1].qty }, { "coal", 301 })
+    T.same({ tasks[2].building.entity, tasks[2].item, tasks[2].amount }, { chest, "coal", 400 })
+    local low, full = StockChests.bounds("steel-plate")
+    T.same({ low, full }, { 25, 100 })
+  end)
+
+  T.it("fills a coal chest with what there is, not with what is reserved", function()
+    stand("SteelFurnaceLine", -30, -30)
+    player.get_main_inventory().insert{ name = "coal", count = 90 }
+    T.eq(StockChests:run{ player = player, reserved = { coal = 90 } }, nil, "all of it reserved")
+    storage.chests_look = nil
+    local tasks = StockChests:run{ player = player, reserved = { coal = 30 } }
+    T.same({ tasks[1].qty, tasks[2].amount }, { 90, 60 })
+  end)
+
+  T.it("asks for no more coal than the inventory takes", function()
+    stand("SteelFurnaceLine", -30, -30)
+    local coal = stand("CoalBeltColumn", 0, -30)
+    chest_of(coal, "outputs").insert{ name = "coal", count = 800 }
+    local function amount(slots)
+      storage.chests_look = nil
+      player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 }, slots = slots }
+      return StockChests:run{ player = player }[2].amount
+    end
+    T.eq(amount(Pickup.FREE_SLOTS + 20), 400)
+    T.eq(amount(Pickup.FREE_SLOTS + 3), 150)
+    T.eq(amount(Pickup.FREE_SLOTS), 50, "one stack is always tried")
+  end)
+
+  T.it("SteelFurnaceLine is the one blueprint of the order with a coal chest", function()
+    local with = {}
+    for _, phase in ipairs(MilestoneGoalTask.ORDERS.base) do
+      for _, stage in ipairs(phase.stages) do
+        for _, list in ipairs({ stage.build or {}, stage.fill or {} }) do
+          for _, name in ipairs(list) do
+            for _, input in ipairs(BlueprintLibrary.get(name).inputs or {}) do
+              if input.slot == "chest" and input.type == "coal" then with[name] = true end
+            end
+          end
+        end
+      end
+    end
+    T.same(with, { SteelFurnaceLine = true })
+  end)
+
   local function machine_making(blueprint, recipe)
     for _, building in ipairs(blueprint.buildings) do
       if building.recipe == recipe then

@@ -38,7 +38,8 @@ T.describe("Build orders", function()
     local silo = MilestoneGoalTask.queue("base", "rocket-silo")
     local blue = MilestoneGoalTask.queue("base", "processing-unit")
     T.eq(blue[#all + 1], "BlueScienceLine2", "what waits for the milestone itself is of the next phase")
-    T.eq(#silo, #blue, "no goal past the first blue research has a rate yet")
+    T.eq(#silo, #blue + 1, "past the first blue research one block is built")
+    T.eq(silo[#silo], "SteelFurnaceLine", "the steel for production science")
     local built = {}
     for _, name in ipairs(oil) do built[name] = (built[name] or 0) + 1 end
     T.truthy(built.GreenScienceColumn and built.SteelSmelter, "green science, and the steel the pumpjack is made of")
@@ -205,11 +206,18 @@ T.describe("The order as a graph", function()
         local section = MilestoneGoalTask.ORDERS[plan][#base.start + i]
         T.eq(section.milestone, goal.milestone)
         if not goal.rate then T.eq(#section.stages, 0, goal.milestone .. " has no rate: nothing is built for it") end
-        -- every stage is of a unit of the kit, made of its blueprints and nothing else
+        local own, built = {}, {}
+        for _, stage in ipairs(goal.stages or {}) do own[stage.key] = stage end
+        for _, stage in ipairs(section.stages) do built[stage.key] = stage end
+        for key, stage in pairs(own) do
+          T.truthy(built[key], key .. ", the goal's own")
+          T.same({ built[key].build, built[key].fill }, { stage.build, stage.fill }, key)
+        end
+        -- every other stage is of a unit of the kit, made of its blueprints and nothing else
         for _, stage in ipairs(section.stages) do
           local unit
           for _, u in ipairs(base.kit) do if stage.key == u.key or stage.key:gsub("%-%d+$", "") == u.key then unit = u end end
-          if not (stage.research and #stage.research > 0) then
+          if not own[stage.key] and not (stage.research and #stage.research > 0) then
             T.truthy(unit, stage.key .. " is of the kit")
             local names = {}
             for _, name in ipairs(unit.build or unit.fill) do names[name] = true end

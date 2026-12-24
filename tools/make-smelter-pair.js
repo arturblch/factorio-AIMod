@@ -8,6 +8,7 @@
     splitter into one end (needs logistics researched);
   - blueprints/src/furnace-line24.json: furnace-block-merged twice as long, 24 stone furnaces: what that
     end's one lane (7.5 ore/s: the head side-loads) keeps busy;
+  - blueprints/src/steel-furnace-line24.json: furnace-line24 for iron plates, mirrored, its coal out of a chest;
   - the coal row of both furnace blocks (blueprints/src/furnace-block-merged.json is made by hand otherwise).
   Prints their blueprint strings for blueprints/library.lua.
 */
@@ -108,10 +109,24 @@ function furnaces() {
   for (let y = top; y <= round; y++) entity(list, 'transport-belt', 6.5, y, SOUTH);
   for (let y = top; y < round; y++) entity(list, 'transport-belt', -3.5, y, SOUTH);
   for (let x = -3.5; x <= 5.5; x++) entity(list, 'transport-belt', x, round, EAST);
-  write('furnace-line24', '24 stone furnaces either side of an ore belt, all plates on one belt', 'stone-furnace',
-    withCoal(list));
+  const line = withCoal(list);
+  write('furnace-line24', '24 stone furnaces either side of an ore belt, all plates on one belt', 'stone-furnace', line);
+  return line;
+}
+
+// ---- the same for steel: a chest the bot stocks in place of the coal's end, no coal belts, so no head or end for coal;
+// mirrored east to west, for the iron comes in from the other side than the ore does
+function steelFurnaces(line) {
+  const coal = [COAL_END, COAL_IN[2]];
+  const kept = line.filter(e => !coal.some(([, x, y]) => e.position.x === x && e.position.y === y));
+  if (kept.length !== line.length - 2) throw new Error('the coal belts of furnace-line24 are not where they were');
+  const list = [];
+  for (const e of kept) entity(list, e.name, 3 - e.position.x, e.position.y, (16 - (e.direction || NORTH)) % 16);
+  entity(list, 'iron-chest', 3 - COAL_END[1], COAL_END[2]);
+  write('steel-furnace-line24', '24 stone furnaces either side of an iron plate belt, coal out of a chest, all steel on one belt',
+    'steel-plate', list);
 }
 
 drills();
-furnaces();
+steelFurnaces(furnaces());
 block();

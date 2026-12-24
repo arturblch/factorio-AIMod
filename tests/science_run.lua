@@ -167,7 +167,7 @@ local PHASES = {
     oil("in two goes, all drained", "RefineryStart", -39, 6, { light(18.3), gas(34.8), lubricant(1.3) },
       { after = { tick = 18000, blueprint = "RefineryRest", recipe = "advanced-oil-processing" } }),
   } },
-  -- steel and plastic that leave on belts (no stage builds them yet); `measure`: the minutes at the end the rates are taken over
+  -- steel and plastic that leave on belts (of these the order builds SteelFurnaceLine); `measure`: the minutes at the end the rates are taken over
   { name = "bulk", research = "mining-productivity-1", ticks = 72000, measure = 5, sites = {
     { name = "SteelSmelter24", blueprint = "SteelSmelter24", x = -38, y = -38, belts = { { 10, 28, "south" } }, -- (the tile past the end is emptied, so the chest gets its part)
       drain = { { x = 10.5, y = 28.5 }, { x = 18.5, y = 0.5 } },
@@ -176,6 +176,9 @@ local PHASES = {
     { name = "IronDrillPair", blueprint = "IronDrillPair", x = -10, y = -40, ore = { "iron-ore", 0, 0, 15, 16 } },
     { name = "SteelSmelter24 on the drills", blueprint = "SteelSmelter24", x = -16, y = -20, drain = { { x = 10.5, y = 28.5 } },
       feeds = { { x = 2.5, y = 0.5, items = { "coal", "coal" } } }, belts = { { 10, -1, "south" }, { 10, 28, "south" } } },
+    -- fed with plates, its coal out of its chest, the steel taken off its belt's end
+    { name = "SteelFurnaceLine", blueprint = "SteelFurnaceLine", x = -38, y = -5, drain = { x = 0.5, y = 25.5 },
+      feeds = { { x = 4.5, y = 0.5, items = { "iron-plate", "iron-plate" } } } },
     { name = "PlasticLine", blueprint = "PlasticLine", x = 12, y = -38, gas = { x = 0.5, y = 6.5, rate = 20 }, belts = { { 4, 1, "east" } },
       drain = { { x = 4.5, y = 1.5 }, { x = 3.5, y = 0.5 } }, feeds = { { x = 0.5, y = 0.5, items = { "coal", "coal" } } } },
     -- two of them, the second fed by the first alone: coal, gas for both at the west end; the plastic of both at the east end

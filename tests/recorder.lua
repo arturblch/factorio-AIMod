@@ -67,6 +67,14 @@ local function scan(tick, surface)
   known = now
 end
 
+-- how many of these the force has made since the start: what the checkpoints of docs/rocket-loop.md are read off
+Recorder.MADE = {"steel-plate", "advanced-circuit", "stone-brick", "productivity-module", "production-science-pack", "utility-science-pack"}
+function Recorder.made(force, surface)
+  local statistics, out = force.get_item_production_statistics(surface), {}
+  for _, name in ipairs(Recorder.MADE) do out[name] = statistics.get_input_count(name) end
+  return out
+end
+
 -- every minute, as the replay log has it: drills by resource, furnaces by recipe, assemblers, labs
 local function census(tick, surface)
   local drills, furnaces, assemblers = {}, {}, {}
@@ -83,7 +91,7 @@ local function census(tick, surface)
     assemblers[key] = (assemblers[key] or 0) + 1
   end
   put{t = tick, k = "assemblers", by = assemblers, labs = surface.count_entities_filtered{type = "lab", force = "player"},
-    drills = drills, furnaces = furnaces}
+    drills = drills, furnaces = furnaces, made = Recorder.made(game.forces.player, surface)}
 end
 
 local last_top
