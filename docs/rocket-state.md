@@ -41,6 +41,7 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
   (`.claude/runs/2026-12-24-belt-ports/`, in progress).
 - Headless saves with a quick check from a save: done and committed (54abd99, 18e7f96;
   `.claude/runs/2026-12-24-saves/report.md`). A stage added after a save gets no planned belts.
+  Saves of seed 4 at minutes 60, 90, 110, 125, 150, 180 (made from 54abd99): `.claude/saves/2026-12-24-seed4/`.
 
 ## Attempts
 
