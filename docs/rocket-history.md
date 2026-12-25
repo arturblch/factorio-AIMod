@@ -1,0 +1,39 @@
+# Rocket loop history
+
+Old attempts, moved out of `docs/rocket-state.md`.
+
+## Attempts 1-9
+
+| # | Hypothesis | Prediction | Result | Accepted |
+|---|---|---|---|---|
+| 1 | No hand supply for a pack whose blueprint is still to be built, also while a stage waits for its proof | `engines` resumes, `blue` is built, chemical 80.3 ± 3, `processing-unit` reached by ~140 | checker passed, but game2 stalled at minute 110 as before: `step` saw packs still to come only in `blueprint.packs` (labs), `BlueScienceLine2` leaves them in a chest (`outputs`) | no |
+| 2 | Attempt 1 plus `packs_of` (`packs` + `outputs`) | as in 1 | old stall gone (`engines` resumed 90.2, `blue` built), chemical 80.3, `processing-unit` 79 %, new endless wait at 125.3; ~140 prediction failed | yes, b536307 (judgement call) |
+| 3 | `ResearchTask.carried` no longer sends the bot to gather a machine-only item (`engine-unit`) | engine wait gone | wait gone, another took its place; chemical 80.3, `processing-unit` 79 %, stalled 142.7, 284 blue packs, same as b536307 | no |
+| 4 | No well that would stretch the crude network past the pipeline limit (`.claude/runs/2026-12-23-gas/`) | `processing-unit` about 132 (127-139); chemical 80.3 ± 3; `wells` through at 98-103 | gas fixed; chemical 80.3, `wells` 105.2, `processing-unit` 47 % (79 % before), stalled 134.8, 322 blue packs | no |
+| 5 | A research step that does not end starves the upkeep, `carry_packs` with it: ask all upkeep after 2 min with none, with the gas patch of 4 (`.claude/runs/2026-12-23-carry/`) | `processing-unit` about 131 (126-137); chemical 80.3 ± 3; blue packs into labs by 119 | `processing-unit` reached at 130.4, chemical 80.3, 316 blue packs; blue rounds into labs from 118.0 | yes, 6d24b31 |
+| 6 | A block fed by a pass-through is moved to the makers after placing (`Plan:reseat`): `engines-3` gets a belt to `blue-2` | blue packs 9 -> ~12 a minute; chemical 80.7 ± 3, `processing-unit` ~129, utility ~185 (180-191), rocket fuel ~210; refuted: utility after 195 | `utility-science-pack` 187.4 (204.9), 11.5 packs a minute; `rocket-fuel` not reached, stalled 231.9 at 95 % (bot shut in); chemical 80.7, `processing-unit` 132.3 | no |
+| 7 | `squeeze_out` ends only where the open ground goes on (`SQUEEZE_ON` = 4), with the engine belt patch of 6 (`.claude/runs/2026-12-23-shut-in/`) | chemical 80.7 ± 3, `processing-unit` 132 ± 3, utility 187 (183-192), rocket fuel 213 (209-219); refuted: utility after 195, rocket fuel not reached or after 235 | chemical 80.7, `processing-unit` 132.2, `utility-science-pack` 186.9, `rocket-fuel` 211.8; squeezed out of the pocket of 6, no stall; 12.0 blue packs a minute | yes, b304417 |
+| 8 | No engine gather that stops a new stage: `ResearchTask` skips inputs whose line is laid or that have no source; no hand supply of packs a feed cannot find (`.claude/runs/2026-12-23-silo-order/`) | chemical 80.7, `processing-unit` 132, utility 187, rocket fuel 212 (all ± 3); refuted: an engine gather over a minute, a wait of ~10 min after 135 | `ResearchTask` wait gone, but `CarryPacks` crafts packs by hand: engine wait 220.5-230.4; 80.7 / 130.7 / 185.7 / 211.5 (noise), `rocket-silo` not reached | yes, a17024b (rejected by the judge, accepted by the user's decision of 2026-12-23) |
+| 9 | `CarryPacks` takes only packs that exist (inventory and chests), never crafts them (`.claude/runs/2026-12-23-pack-gather/`) | no engine gather or wait, milestones equal (noise) | gone: same as attempt 8 to 220.5, then packs collected instead of a 10 min engine wait; 80.7 / 130.7 / 185.7 / 211.5; `railway` 231.3 (237.0), stalled 300.3 for lack of production packs | yes, 758bc80 (proven stall removed) |
+
+Attempt 2 was accepted on a judgement call: further on the leg to the next milestone than HEAD (0 % to 79 %) with
+nothing earlier later; read strictly ("one more milestone reached") it is a rejection, and it is not ahead of 139.3.
+Seven rules: 1 (order), 6, 7 not worse (planner inputs unchanged); not checked: 1 by machines, 2, 3 "без дела", 4, 5,
+6 and 7 on a built base (all need a save).
+
+The run after 5 (no change, a replay of 6d24b31): `processing-unit` 131.7 against 130.4 (noise), two new milestones.
+Seven rules: none worse (no change); 1 and 3 have a fault seen (`engines-3` product has no taker); 2, 4-7 not checked
+on that base (need a save).
+
+Attempt 7, seven rules: 1 passes without a game, 7 not worse; 6: the excess share not checked, in the plan belts
++1.3 / +1.1 / -0.1 / +1.1 % (seeds 1 / 4 / 42 / 950356627, on seed 4 the added line; judged not worse), walk shorter; not
+checked: 1 by machines, 2, 3, 4, 5 (need a save).
+
+Attempt 8, seven rules: 1 passes without a game, 7 not worse (equal; its known failure stays); 6 plan belts unchanged,
+excess share not checked; not checked: 1 by machines, 2, 3, 4, 5, 6 excess (need a save).
+
+Attempt 9, seven rules: 1 passes by the order, 7 not worse (same bytes; its known failure stays), 3 no new blueprint;
+not checked: 1 by machines, 2, 3 "без дела", 4, 5, 6 excess (need a save).
+
+Attempt 10, seven rules: none worse; 1 passes by the order, 3 the block works; not checked: 1 by machines, 2,
+3 "без дела", 4, 5, 6 excess (need a save); 7's known failure stays.
