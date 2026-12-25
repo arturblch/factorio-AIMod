@@ -11,7 +11,7 @@ T.describe("Chests", function()
     Lab.reset()
     manager = ResourceManager:new()
     storage.resource_managers = { [1] = manager }
-    storage.chests_look, storage.packs_look = nil, nil
+    storage.chests_look, storage.packs_look, storage.chests_round = nil, nil, nil
     player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = 0 } }
   end)
 
@@ -259,6 +259,64 @@ T.describe("Chests", function()
     T.eq(tasks[1].at_hand_only, true, "fetched, never crafted")
     T.same({ tasks[1].type, tasks[1].qty, tasks[2].amount }, { "chemical-science-pack", 24, 12 })
     T.eq(CarryPacks.choose({ bare, fed }, "chemical-science-pack", 1)[1], fed)
+  end)
+
+  T.it("serves every item that is short in one round, and tops up the other chests of it when there is enough", function()
+    local one, two = stand("AdvCircuitLine", -30, -30), stand("AdvCircuitLine", -30, -10)
+    local plastic, engines = stand("PlasticPlant", 0, -30), stand("EngineLine", -30, 10)
+    local chests = {}
+    for _, line in ipairs{ one, two } do
+      for _, input in ipairs(line.inputs) do
+        if input.slot == "chest" then chests[#chests + 1] = line.buildings[input.building].entity end
+      end
+    end
+    T.eq(#chests, 4)
+    chests[2].insert{ name = "plastic-bar", count = 60 }
+    chests[3].insert{ name = "plastic-bar", count = 60 }
+    chests[4].insert{ name = "plastic-bar", count = 80 }
+    player.get_main_inventory().insert{ name = "steel-plate", count = 100 }
+    player.get_main_inventory().insert{ name = "plastic-bar", count = 180 }
+    local tasks = StockChests:run{ player = player }
+    local fed = {}
+    for _, task in ipairs(tasks) do
+      if task.building then fed[#fed + 1] = task.item .. " " .. task.amount .. " " .. task.building.entity.unit_number end
+    end
+    T.same(fed, { "plastic-bar 100 " .. chests[1].unit_number, "plastic-bar 100 " .. chests[2].unit_number,
+      "plastic-bar 100 " .. chests[3].unit_number, "steel-plate 100 " .. chest_of(engines, "inputs").unit_number })
+    T.eq(tasks[1].qty, 180)
+    -- (with less, the empty one alone)
+    player.get_main_inventory().remove{ name = "plastic-bar", count = 100 }
+    storage.chests_look = nil
+    tasks = StockChests:run{ player = player }
+    T.same({ tasks[2].building.entity, tasks[2].amount }, { chests[1], 80 })
+    T.eq(tasks[3].type, "steel-plate")
+    T.truthy(plastic)
+  end)
+
+  T.it("a round that outlasts its interval is not followed by another before the packs and the step had their turn", function()
+    stand("AdvCircuitLine", -30, -30)
+    local plastic, blue = stand("PlasticPlant", 0, -30), stand("BlueScienceLine2", -30, 10)
+    local lab = Lab.surface().create_entity{ name = "lab", force = "player", position = { 10.5, 0.5 } }
+    Rules.switch_off(player, { "refuel", "wire_poles", "connect_belts", "connect_pipes" })
+    chest_of(plastic, "outputs").insert{ name = "plastic-bar", count = 100 }
+    chest_of(blue, "outputs").insert{ name = "chemical-science-pack", count = 24 }
+    storage.upkeep_done = nil
+    -- (the round is over and its interval too, the chests as empty as before)
+    local function later()
+      storage.chests_look = { [1] = game.tick }
+      return MilestoneGoalTask.upkeep(player)
+    end
+    local first = MilestoneGoalTask.upkeep(player)
+    local second = later()
+    local third = later()
+    storage.upkeep_done = { [1] = game.tick + 1 } -- (noted by the third, a tick after the round)
+    local fourth = later()
+    storage.rules_off, storage.upkeep_done = nil, nil
+    T.eq(first and first[1].type, "plastic-bar")
+    T.eq(second and second[1].type, "chemical-science-pack", "the packs next")
+    T.eq(second[2].building.entity, lab)
+    T.eq(third, nil, "then the step of the order")
+    T.eq(fourth and fourth[1].type, "plastic-bar", "then the chests again")
   end)
 
   T.it("the order's own task notes when the upkeep had nothing to do, not when it had", function()

@@ -752,6 +752,14 @@ function design({ start, goals, kit, lines }) {
       });
       if (!s.reserve.length) delete s.reserve;
     }
+    // (a goal's own stage: its ground kept from the stage it names, so that what comes between does not close its belts' way)
+    for (const s of phases.slice(first).flatMap(p => p.stages)) if (s.kept_from) {
+      const host = phases.slice(first).flatMap(p => p.stages).find(o => o.key === s.kept_from);
+      if (!host) continue;   // (the units are still being chosen)
+      const n = {};
+      for (const b of list(s.build)) n[b] = (n[b] || 0) + 1;
+      host.reserve = Object.entries(n).map(([name, k]) => ({ name, serves: { [s.key]: k } }));
+    }
     return phases.map(p => ({ milestone: p.milestone, stages: p.stages }));
   }
   // (short: by more than OVER, as in the sort; of power: of POWER_OVER times what the rate draws, which the mod's stage check asks for too)
@@ -874,6 +882,8 @@ function selftest(base) {
   const blueOf = d => d.phases.flatMap(p => p.stages).flatMap(s => list(s.build)).filter(n => n === 'BlueScienceLine2').length;
   const chained = list(base.lines).flatMap(l => { const on = as.order.map(s => s.key).filter(k => k && l.units.includes(k.replace(/-\d+$/, ''))); return on.slice(1).map((k, i) => [on[i], k]); });
   const waits = (k, all = new Set()) => { for (const j of (as.byKey.get(k).needs || {}).stages || []) if (!all.has(j)) { all.add(j); waits(j, all); } return all; };
+  const keptStages = Object.values(base.goals).flatMap(g => Object.values(g.stages || {})).filter(s => s.kept_from);
+  const keeps = s => { const host = stage(made.phases, s.kept_from); return host && list(host.reserve).reduce((n, r) => n + ((r.serves || {})[s.key] || 0), 0) === list(s.build).length && before(as, s.kept_from, s.key); };
   const ownStages = Object.values(base.goals).flatMap(g => Object.values(g.stages || {}).map(s => [g.milestone, s.key]));
   const cases = [
     ['the goals: enough of everything for their packs', !lacks.length, lacks.join(', ')],
@@ -886,6 +896,7 @@ function selftest(base) {
     ['a block: sticks beside rails need no technology but the railway', !blockOf('ProductionScienceLine').techs.has('circuit-network') && blockOf('ProductionScienceLine').techs.has('railway'), [...blockOf('ProductionScienceLine').techs].join(' ')],
     ['a block: furnaces on plates make steel', blockOf('SteelFurnaceLine').gives.some(g => g.item === 'steel-plate' && Math.abs(g.rate - 1.5) < EPS) && blockOf('SteelFurnaceLine').asks.some(a => a.item === 'iron-plate' && Math.abs(a.rate - 7.5) < EPS), JSON.stringify([blockOf('SteelFurnaceLine').gives, blockOf('SteelFurnaceLine').asks])],
     ['the goals: stages of a goal\'s own are built in its phase', ownStages.length > 0 && ownStages.every(([m, k]) => as.byKey.has(k) && stage(made.phases.filter(p => p.milestone === m), k)), ownStages.map(x => x.join(' ')).join(', ')],
+    ['the goals: the ground of a goal\'s own stage is kept from the stage it names, a cell a blueprint', keptStages.every(keeps), keptStages.filter(s => !keeps(s)).map(s => s.key + ' from ' + s.kept_from).join(', ')],
     ['a block: two stones a brick', blockOf('BrickSmelter').gives[0].rate === 1.25 && blockOf('BrickSmelter').asks.some(a => a.item === 'stone' && a.rate === 2.5), JSON.stringify(blockOf('BrickSmelter').asks)],
     ['a rate: the plates the blocks take are those of the recipes', !wrong, wrong],
     ['a rate: twice the packs, twice of everything', !uneven, uneven],

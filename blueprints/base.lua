@@ -20,7 +20,9 @@
        by_hand = {[<item>] = <why>} (it does not wait for the belt that brings the item)
   goals: a milestone and `rate`, the packs a minute its research is to get (of the colour most asked for). A goal without a
     rate is one the kit has no blueprints for yet: nothing is built for it. research = true: a stage that feeds the labs.
-    stages: stages of the goal's own, as those of the start, for what the kit cannot be worked back to yet
+    stages: stages of the goal's own, as those of the start, for what the kit cannot be worked back to yet; kept_from = <stage>:
+    the ground of its blueprints is kept from that stage on (its `reserve`), so that what comes between does not close their belts'
+    way
   kit: what gives an item, one unit of it, in the order wanted. A unit is added while the goal's rate takes more of `item`
     than what stands makes (or it is built of what nothing makes); it goes into the phase before its goal's when
     everything it takes is researched there, so that the bot builds it while the labs work, after what that phase's own goal asks for.
@@ -118,17 +120,25 @@ return {
   -- more, two hours at 7.5. A third line of circuits and of engines, a second blue block and another well, built while the labs
   -- are at processing-unit. Not more: 22.5 takes a second refinery too, and on seed 1 the third engine line gets no iron
   -- (planner, 2026-12-23); at 15 the third circuit line comes after the engines and gets no copper on two of them
-  -- steel-line (2026-12-24): the steel on a belt that production science needs first; no unit of the kit makes that pack yet, so
-  -- no rate asks for it. On what the second iron line has left, last on its belt; in this phase, as nothing else is built in it
-  -- and before processing-unit it could only delay that
+  -- rocket-silo (2026-12-24): what production science needs first; no unit of the kit makes that pack yet, so no rate asks for it.
+  -- modules: a pair of circuit lines that feed the module line alone, 30 red circuits a minute; one more line of the kit's instead
+  -- ends in nothing and leaves blue science 15 of its 18 (planner). gas-2: the plastic of 45 circuits a minute takes a second
+  -- refinery. steel-line: the steel on a belt, on what the second iron line has left; it passes no iron on, so it stays last on
+  -- that belt, behind the modules. Under utility-science-pack the tool would count the pair as blue's and drop circuits-2. The
+  -- ground of modules is kept from engines-3: without it 950356627 has no way for iron to the pair
   goals = {
     {milestone = "logistic-science-pack", rate = 45, research = true, after = {R22 = "the labs take one stage's research at a time"}},
     {milestone = "oil-gathering", rate = 45},
     {milestone = "chemical-science-pack", rate = 45, research = true},
     {milestone = "processing-unit", rate = 7.5},
-    {milestone = "utility-science-pack", rate = 16, stages = {{key = "steel-line", build = {"SteelFurnaceLine"}}}},
+    {milestone = "utility-science-pack", rate = 16},
     {milestone = "rocket-fuel", rate = 16},
-    {milestone = "rocket-silo"},
+    {milestone = "rocket-silo", stages = {
+      {key = "gas-2", build = {"Refinery"},
+        tech = {["processing-unit"] = "built sooner it held circuits-2 up by 5 minutes, and that research by 8 (seed 4)"}},
+      {key = "modules", build = {"AdvCircuitModules", "AdvCircuitModules", "ModuleLine"}, 
+        tech = {["processing-unit"] = "as gas-2, which goes first"}, kept_from = "engines-3"},
+      {key = "steel-line", build = {"SteelFurnaceLine"}}}},
   },
 
   kit = {
@@ -169,7 +179,7 @@ return {
   lines = {
     -- (2026-12-23, seed 4: the engine lines were built at 57.9-64.6 min, while the red circuits waited for their research, and
     -- stood without iron until 87.9; the pumpjack, whose research was through at 58.9, waited for them)
-    {units = {"inserters", "circuits", "engines", "steel-line"}, why = "iron and copper come past it"},
+    {units = {"inserters", "circuits", "engines", "modules", "steel-line"}, why = "iron and copper come past it"},
     {units = {"blue"}, why = "engines and red circuits come past it"},
   },
   },

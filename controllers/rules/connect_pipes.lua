@@ -267,7 +267,9 @@ function ConnectPipes.in_extent(box, position)
 end
 
 -- The lines wanted: {{from=, to=}, ...}, `to` being the end that joins `from`'s fluid segment (a tank):
--- every pumpjack into the oil port, and the machine of every blueprint with a `fluid_in` onto its tank.
+-- every pumpjack into the oil port, the tank of every further blueprint with the same `fluid_out` onto the first one's
+-- (each Refinery has a tank of its own, and what takes the gas is piped to the first: the second would feed nothing,
+-- 2026-12-24), and the machine of every blueprint with a `fluid_in` onto its tank.
 local function wanted(player)
   local lines = {};
   local port = of_blueprint(player, "port_of", "crude-oil", function(e) return e.type == "storage-tank"; end) or
@@ -275,6 +277,21 @@ local function wanted(player)
   if(port) then
     for i, pumpjack in ipairs(standing(player, "pumpjack")) do
       lines[#lines + 1] = {taker=pumpjack, tank=port, from=pumpjack, to=port};
+    end
+  end
+  local first = {};
+  for i, blueprint in ipairs(Rule.blueprints(player)) do
+    for j, building in ipairs(blueprint.fluid_out and blueprint.buildings or {}) do
+      local entity = building.entity;
+      if(entity and entity.valid and entity.type == "storage-tank") then
+        local tank = first[blueprint.fluid_out];
+        if(tank) then
+          lines[#lines + 1] = {taker=entity, tank=tank, from=entity, to=tank};
+        else
+          first[blueprint.fluid_out] = entity;
+        end
+        break; -- (the one ConnectPipes.tank finds: another tank of the same blueprint may hold another fluid)
+      end
     end
   end
   for i, blueprint in ipairs(Rule.blueprints(player)) do

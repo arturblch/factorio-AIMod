@@ -9,7 +9,8 @@
   making room, retrying a building elsewhere) is not a rule.
 
   This file lists them: the "upkeep" and "step" rules are asked by
-  MilestoneGoalTask in the order of the list, the first tasks win.
+  MilestoneGoalTask in the order of the list, the first tasks win; the upkeep in
+  the order of UpkeepQueue while that rule is on.
   A rule is on when it applies and is not in storage.rules_off[player.index].
 ]]
 require 'controllers/expedition'
@@ -42,6 +43,8 @@ require 'controllers/rules/precraft'
 require 'controllers/rules/preempt'
 require 'controllers/rules/queue_research'
 require 'controllers/rules/craft_wait'
+require 'controllers/rules/read_base'
+require 'controllers/rules/upkeep_queue'
 require 'controllers/rules/jam_timeout'
 
 Rules = {};
@@ -61,6 +64,8 @@ Rules.LIST = {
   Preempt, CraftWait, JamTimeout,
   -- the labs, whatever the bot does
   QueueResearch,
+  -- what holds the milestone; in what order the upkeep above is asked
+  ReadBase, UpkeepQueue,
 };
 
 local by_name = {};
@@ -101,6 +106,7 @@ function Rules.urgent(context)
         rule:urgent(context.player)) then
       local tasks = rule:run(context);
       if(tasks and #tasks > 0) then
+        if(Rules.on(context.player, "upkeep_queue")) then UpkeepQueue.asked(context.player, rule, tasks); end
         return tasks;
       end
     end
@@ -112,9 +118,17 @@ end
 function Rules.run(kind, context)
   -- (on an expedition, away from the base: the upkeep of the base waits, Expedition)
   local away = kind == "upkeep" and Expedition.away(context.player);
-  for i, rule in ipairs(Rules.LIST) do
-    if(rule.kind == kind and not (away and not rule.field) and Rules.on(context.player, rule.name)) then
+  local queue, list, why = kind == "upkeep" and Rules.on(context.player, "upkeep_queue"), Rules.LIST, nil;
+  if(queue) then list, why = UpkeepQueue.list(context.player, Rules.LIST); end
+  for i, rule in ipairs(list) do
+    local asks = rule.kind == kind and not (away and not rule.field);
+    if(asks and not Rules.on(context.player, rule.name)) then
+      asks = false;
+      if(queue) then UpkeepQueue.asked(context.player, rule); end
+    end
+    if(asks) then
       local tasks = rule:run(context);
+      if(queue) then UpkeepQueue.asked(context.player, rule, tasks, why); end
       if(tasks) then
         return tasks;
       end

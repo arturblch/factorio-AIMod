@@ -4,32 +4,65 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 
 ## Where the bot stands
 
+- Minutes here are a record: since 2026-12-25 (user) they accept or reject nothing (`docs/rocket-loop.md`, "Goal").
 - Last milestone reached: `rocket-fuel`, minute 210.1; `utility-science-pack` 185.4, `processing-unit` 130.4,
   chemical 80.7 (seed 4, one game, `-Scenario rocket`, limit 480, accepted code 4336045,
   `.claude/runs/2026-12-23-production-science/`, `verdict.md`). `rocket-silo` not reached: stalled at 302.6
   (no production packs from machines).
 - Best run: all accepted runs since b304417 are within noise (80.7 / 132.2 / 186.9 / 211.8).
-- No game in progress. Next round (checkpoint 2): `.claude/runs/2026-12-24-red-circuits/`.
+- No game in progress. **`.claude/runs/2026-12-25-queue/` (below) is judged: ACCEPTED, checkpoint 2 reached** (`check.md`,
+  `verdict.md`, 2026-12-25, by the session that wrote the queue). Not committed: the user's word is awaited. Step 6a: PASS (`watch-verdict.md`). Next: step 7.
 
 ## Current blocker and checkpoints
 
 `rocket-silo` has no order: nothing makes production (1600 needed) or utility packs (1000). To be built (user,
 2026-12-23), production first. Checkpoints (seed 4, `-Scenario rocket`, from the start; 2-6 by recipes, not measured):
 
-| # | Checkpoint | Number | By minute | State |
-|---|---|---|---|---|
-| 1 | steel on a belt from its own block | +36 a minute over before, 10 min mean | 160 | reached 132 (56 a minute); lasting about 14 from 141 on |
-| 2 | red circuits | 45 a minute, 10 min mean (15-18 now) | 215 | next |
-| 3 | first production pack in a lab | 1 | 255 | |
-| 4 | production packs at a rate | 8 a minute, 20 min mean | 290 | needs steel from its own ore (`own-ore.md`) |
-| 5 | first utility pack in a lab | 1 | 330 | |
-| 6 | `rocket-silo` | reached | 480 | |
+| # | Checkpoint | Number | State |
+|---|---|---|---|
+| 1 | steel on a belt from its own block | +36 a minute over before, 10 min mean | reached 132 (56 a minute); lasting about 14 from 141 on |
+| 2 | red circuits | 45 a minute, 10 min mean (15-18 now) | next; see below |
+| 3 | first production pack in a lab | 1 | |
+| 4 | production packs at a rate | 8 a minute, 20 min mean | needs steel from its own ore (`own-ore.md`) |
+| 5 | first utility pack in a lab | 1 | |
+| 6 | `rocket-silo` | reached | |
+
+- Deadlines taken out 2026-12-25 (user: first the rocket, then speed). 2 and 4 are rates: a slower flow does too, if the packs still
+  come before the run's limit (480 min). By the recipes `rocket-silo` takes about 5300 red circuits for its 1600 production packs.
+- The red circuits round (its code is in the tree, not committed): 45.1 a minute, checkpoint 2, but the bot stalled. With the
+  `stock_chests.lua` of the tree the stall is gone in runs from a save: `processing-unit` and `utility-science-pack` both reached
+  (134.7 / 190.8). That they come later than before (131.3 / 185.1) no longer speaks against it. The game from the start: next section.
+  Rule 7 is worse on seeds 42 and 950356627: accepted by the user all the same (2026-12-25, "Questions for the user").
+
+### The game to be judged: `.claude/runs/2026-12-25-queue/` (2026-12-25, ended 16:54)
+
+Seed 4, `-Scenario rocket`, one game, exit by the 20-minute stall at 301.3. It played the code of the tree, all of it: the red circuits
+round **and** the reading of the base with the upkeep queue on top, so it is also the game from the start that checkpoint 2 lacked. The two
+can't be told apart by it.
+- Read from its output and record (facts, no verdict): all milestones of the best run reached, `rocket-silo` not. As a record: chemical 79.5,
+  `processing-unit` 126.8, `utility-science-pack` 179.0, `rocket-fuel` 204.5 (best run 80.7 / 130.4 / 185.4 / 210.1, stalled 302.6).
+- Red circuits: 47.3 a minute at best over 10 min (ending 249; checkpoint 2 asks 45). `modules` was through at 224.8; means of 20 min from
+  240: 46.0, 36.3, 38.9.
+- The bot's own reading: 130-200 engines (too few machines); from 205 on nothing makes utility packs, production packs neither.
+- Its folder is not of the loop's form: `prediction.md` stands for `plan.md`, `quick-result.md` for the run from a save. No `change.md`,
+  `before.md`, `check.md`: the checker writes `check.md` (seven rules, `-Unit`) before the judge.
+  Another session was reading the rules on this base from 16:55 on (`rule-*.txt` there): use what it left, do not run it again.
+  Its `verdict.md` (16:57) judges the upkeep queue only: no word on accepting, the seven rules not named. So step 6 is still to be
+  done: a judge starts from it, and from `check.md`; not step 6a.
+- Its files, for the commit: those of `.claude/runs/2026-12-24-red-circuits/change.md`, and `controllers/base_reading.lua`,
+  `controllers/rules/read_base.lua`, `controllers/rules/upkeep_queue.lua`, `controllers/rules/stock_chests.lua`, `controllers/rules.lua`,
+  `control.lua`, `controllers/CLAUDE.md`, `blueprints/src/plastic-plant.json`, `tests/unit_runner.lua`, `tests/unit/chests_test.lua`,
+  `tests/unit/read_base_test.lua`, `tests/unit/upkeep_queue_test.lua`. The other changed files of the tree (tools, docs, reports,
+  `.gitignore`) are not the game's.
+- Saves of it, minutes 60-220: `saves/` in that folder.
+
+### For the next rounds
 
 - Next analyst: why the second iron line leaves only about 1.2 plates/s (it feeds the red circuit lines too);
   a save at minute 145 or later would show the lanes. Rates are read from 20 min after a block is through.
 - The bot carries the steel block's coal by hand, and its steel comes off the iron line (beside the user's
   decision of 2026-12-18).
-- Smaller, time only: blue machines still lack engines at times.
+- Time only, not worked on: blue machines still lack engines at times.
 
 ## User decisions, 2026-12-24
 
@@ -98,6 +131,11 @@ Attempt 10, seven rules: none worse; 1 passes by the order, 3 the block works; n
 ## Questions for the user
 
 None open.
+
+Answered 2026-12-25:
+- The red circuits round makes rule 7 (ground kept for later) worse in 3 of 20 planner cases, all of which failed before: 950356627 iron
+  and all, 42 all (better in 3: seed 4 power, seed 1 all, 950356627 labs). Accept it all the same? Yes ("Принять"): these three cases do
+  not keep the round out. The word is for them only: the verdict on the game stays the judge's, and anything else worse is asked anew.
 
 Answered 2026-12-24:
 - Keep the port ban though seed 42 gets worse? No: revert.

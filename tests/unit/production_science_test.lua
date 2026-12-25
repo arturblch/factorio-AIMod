@@ -63,6 +63,33 @@ T.describe("The production science blueprints", function()
     T.same(types(unit.outputs), { "productivity-module", "productivity-module" })
   end)
 
+  T.it("the circuit line of the modules is the circuit line, and the module line takes everything from it", function()
+    local unit, line, own = BlueprintLibrary.get("ModuleLine"), BlueprintLibrary.get("AdvCircuitLine"), BlueprintLibrary.get("AdvCircuitModules")
+    T.same(BlueprintLibrary.checks("AdvCircuitModules").errors, {}, "errors")
+    T.same(recipes(own), recipes(line), "machines")
+    T.same(stocked(own), stocked(line), "chests")
+    local function ports(blueprint, kind)
+      local list = {}
+      for _, port in ipairs(blueprint.ports) do
+        if port.kind == kind then list[#list + 1] = port.item .. " " .. blueprint.buildings[port.index].position.y end
+      end
+      table.sort(list)
+      return list
+    end
+    T.same(ports(own, "in"), ports(line, "in"), "heads")
+    T.same(ports(own, "out"), ports(line, "out"), "ends")
+    T.eq(unit.fed_by, "AdvCircuitModules")
+    local given, heads = {}, 0
+    for _, port in ipairs(own.ports) do if port.kind == "out" then given[port.item] = true end end
+    for _, port in ipairs(unit.ports) do
+      if port.kind == "in" then
+        heads = heads + 1
+        T.truthy(given[port.item], port.item .. " from the pair")
+      end
+    end
+    T.eq(heads, 3, "iron, copper, red circuits")
+  end)
+
   T.it("the brick smelter: stone and coal at a head each, bricks and the stone left over out at one end, a lane each", function()
     local unit, at = BlueprintLibrary.get("BrickSmelter"), {}
     for _, port in ipairs(unit.ports) do at[port.kind .. " " .. port.item] = port end

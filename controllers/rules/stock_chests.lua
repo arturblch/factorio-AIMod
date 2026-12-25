@@ -11,10 +11,16 @@ require 'controllers/rules/rule'
   (the bot never waits for more of it), an even share each when there is not enough for all. A coal chest (SteelFurnaceLine:
   up to 32 a minute, a stack would last under two minutes) is filled to `coal` once below `coal_low`, with no more in one
   trip than the inventory takes. Fuel slots are Refuel's.
+  A round takes every item that is short, and with a chest that is due it fills the others of the item below `along` of
+  what they are filled up to, when there is enough for all: one trip for eight chests instead of one after another.
+  After a round the rule waits until the upkeep once had nothing to do (Preempt.done), so that the rules after it and the
+  step of the order get their turn: with eight plastic chests a round takes a minute, longer than `every`, so one round
+  followed another, no blue pack went into a lab from minute 146 on and the run stalled (seed 4, 2026-12-24). With
+  UpkeepQueue on, some rounds of the others are enough: an upkeep that never comes to an end would keep the chests waiting.
 ]]
 StockChests = Rule:new{name="stock_chests", kind="upkeep",
   does="fills the chests our blueprints work from with what other blueprints of ours make",
-  levels={every=600, low=0.25, least=5, coal=400, coal_low=100}};
+  levels={every=600, low=0.25, along=0.75, least=5, coal=400, coal_low=100}};
 
 -- Whether the rule fills `input` (an entry of a blueprint's `inputs`).
 function StockChests.serves(input)
@@ -48,27 +54,33 @@ end
 function StockChests:run(context)
   local player = context.player;
   storage.chests_look = storage.chests_look or {};
-  if(game.tick < (storage.chests_look[player.index] or 0)) then return nil; end
+  storage.chests_round = storage.chests_round or {}; -- the tick of the last round given
+  local look, round = storage.chests_look[player.index], storage.chests_round[player.index];
+  if(look and game.tick < look) then return nil; end
+  if(look and round and (storage.upkeep_done and storage.upkeep_done[player.index] or 0) <= round and
+      not UpkeepQueue.waited(player, self.name)) then return nil; end
   storage.chests_look[player.index] = game.tick + self.levels.every;
-  local wanting, items = {}, {}; -- {item = {{building=, has=, lacks=}, ...}}, the items in the order met
+  -- {item = {due={{building=, has=, lacks=}, ...}, along={the same}}}, the items with a chest due in the order met
+  local wanting, items = {}, {};
   for i, blueprint in ipairs(Rule.blueprints(player)) do
     for j, input in ipairs(blueprint.inputs or {}) do
       local chest = StockChests.serves(input) and blueprint:entity(input.building);
       if(chest) then
         local low, full = StockChests.bounds(input.type);
         local has = chest.get_item_count(input.type);
-        if(has < low) then
-          if(not wanting[input.type]) then
-            wanting[input.type] = {};
-            items[#items + 1] = input.type;
-          end
-          table.insert(wanting[input.type], {building=blueprint.buildings[input.building], has=has, lacks=full - has});
+        local entry = wanting[input.type] or {due={}, along={}};
+        wanting[input.type] = entry;
+        if(has < low and #entry.due == 0) then items[#items + 1] = input.type; end
+        local list = has < low and entry.due or has < full * self.levels.along and entry.along;
+        if(list) then
+          list[#list + 1] = {building=blueprint.buildings[input.building], has=has, lacks=full - has};
         end
       end
     end
   end
+  local tasks = {};
   for i, item in ipairs(items) do
-    local chests = wanting[item];
+    local chests, along = wanting[item].due, wanting[item].along;
     local kept = context.reserved and context.reserved[item] or 0;
     local at_hand = StockChests.at_hand(player, item, kept);
     if(item == Refuel.FUEL) then
@@ -77,18 +89,26 @@ function StockChests:run(context)
       at_hand = math.min(at_hand, math.max(have + Inventories.spare_room(player, item, Pickup.FREE_SLOTS),
         prototypes.item[item].stack_size));
     end
+    local lacks = 0;
+    for j, chest in ipairs(chests) do lacks = lacks + chest.lacks; end
+    for j, chest in ipairs(along) do
+      if(lacks + chest.lacks > at_hand) then break; end
+      lacks = lacks + chest.lacks;
+      chests[#chests + 1] = chest;
+    end
     local share = math.floor(at_hand / #chests);
     if(share >= self.levels.least) then
-      local feeds, total = {}, 0;
+      local total, first = 0, #tasks + 1;
       for j, chest in ipairs(chests) do
-        local give = math.min(share, chest.lacks);
+        local give = lacks <= at_hand and chest.lacks or math.min(share, chest.lacks);
         total = total + give;
-        feeds[j] = FeedMachineTask:new{building=chest.building, item=item, amount=chest.has + give};
+        tasks[#tasks + 1] = FeedMachineTask:new{building=chest.building, item=item, amount=chest.has + give};
       end
       -- (all of it in one trip)
-      table.insert(feeds, 1, GatherResourceTask:new{type=item, qty=kept + total});
-      return feeds;
+      table.insert(tasks, first, GatherResourceTask:new{type=item, qty=kept + total});
     end
   end
-  return nil;
+  if(#tasks == 0) then return nil; end
+  storage.chests_round[player.index] = game.tick;
+  return tasks;
 end

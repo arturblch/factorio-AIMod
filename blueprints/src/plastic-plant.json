@@ -1,6 +1,6 @@
 {
  "blueprint": {
-  "label": "A plastic plant: gas by a pipe, coal off a belt, the plastic into a chest of two open slots",
+  "label": "A plastic plant: gas by a pipe, coal off a belt, the plastic into a chest of six open slots",
   "item": "blueprint",
   "icons": [
    {
@@ -61,7 +61,7 @@
      "x": 0.5,
      "y": 1.5
     },
-    "bar": 2
+    "bar": 6
    },
    {
     "entity_number": 7,

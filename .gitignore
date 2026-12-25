@@ -5,6 +5,9 @@
 .claude/runs/
 .claude/saves/
 
+# exports of the chats, private
+.claude/exports/
+
 # the planner's data, from a local run record (node tools/planner/build-data.js)
 tools/planner/data.js
 

@@ -80,9 +80,10 @@ local BLUEPRINTS = {
   -- advanced processing in one block (tools/make-refinery-advanced.js); -staged: the same tiles in two goes
 ["refinery-advanced"] = "0eNqtWdtu2zAM/RVBz05h6i7vad8xDIPrqIkwRw5sp1tQ5N+HZF3XLaZNGX1rUPCIpA8PKfGFP7ancOxjGnn1wtv6MbS84p+3z3VqwpZ1sa3YuO9DYH14iin0MQwFq9lYp+/sqetZqJs9O/bd9tSMBduH+vnMmr5uvse0K1gbd/vx7Ter05a1p8c+NnUaP7HwHPoze2pPccu6xI7xGAbWPbE4Dqz7kXjB4xgOvHrnZMFj06WBV19e+BB3qW6vfqf6EHjFu9huXt0880vBY9qGn7yCy9eChzTGMYbflrcf52/pdHgMPa+g+IMwjF1f78LmGh4v+LEb4hi7dD3jJ6/cgy74mVegHvTlUtzhiDecayj39mBfAcppe0m1h2l7VUxm4h5HveKIB30p+Db2ofn9bxAF70NzPb3i9SsLNle0Y981YRhi2vGJk/XfDB7qtt2ENjRjH5vNsWvnAkESaZYSAfOJtFR7MW3v/rHfjN1m13entJ1BUv+nUk3gejKuxGBBTOBCSWWOnA4YYAnALQAIesrsfPJB5kPp/9PkpoAVHdjNExR0PpQl+WjyqYd9EpsPZUg+ulydsR+lM+BXCo1HFLukKoVGAIAKYBEAkf+VPEVrhMwWG08SG6GoYuOQkDVVbDAAQ/XAIAA2X2Kw7+fyoaCklJnw+RqD0FyW+VAgKE5KyKcv8lXlikq4/kFwUuYKFnzYZCTVSsXChkypqYoD2JhJHq8AadFyRWsB0oQkXbZqAW1Gkp48XSMNVZVU3UIRgOwDNuIv3jHK+dFYZUxX5cJ1Q+VDSUq9Kk0NEqkRZagASFtXNj80pNcolw/lSFny1CCRrqBLKgCmJBpWkAlhkxYrsEh00pIcJ8InrcgICKE0mdKA8EiTOQ3IqKJXkPq+EU6ptqZz3M502CnkJZKbebkz9MnHzKudgWwkEjuNIEaIvZXIbL8QjhqVjUS60xpNjBAZDI3J9gtRPGPz2UCaMI0jhohNVMYT3yDVO5Yu1qVdUngxzy0LRHuEUVYQ7RHNs5JojyieVUR7hHlWE+0RvllDtMcarKUTViz0V+vyoUgCZj01SIRljspSrLk6yCwehG7uL12bfTjEpm43x7a+rR2wMoTZi+JtH3K7Jf7ZgUzdEZ3MP9fMnvu2ZJk8TlHFCikrp8n+Ovxp6b271zXRcpry+8D9S8uUTLqMwQgFnhxfnCNfGbHi8GQEpDo8/dqK1IUnbwcwxvgV64F7ik+uVDLus2KmeKag1YpXDprTOp9wRJ/JHQcZRPzi7mwJYInySxcdT3/3LBfeW6As87Fou6QSqGFia65SUBEAQ5BUhBJDyH2dhMWMZ66C9SKgyQN0i1mz6wBv0va14M+hH27/1UZ4rYTy3oCy4nL5BS2Rraw=",
   -- one plastic plant, coal off a belt (blueprints/src/plastic-plant.json): 2 plastic a second, 7.5 blue packs a
-  -- minute take 0.4. It was four until 2026-12-22, their chests unbounded; now two slots are open, so a full chest leaves the
-  -- gas to the sulfur plant on the same tank, whose chest has two open slots as well
-  ["plastic-plant"] = "0eNqVlNFqwyAUhl9FzrUp1Sbt4t2eY4xhzGkrGBU93VZK3n2kK2EjyViu5CD/9x//o96gcReMyXoCdQOnG3Sg4JlFpzNZM6yeFDvpzJor0yzaiJyZoB0LxyPTrEFHnNEZR4n1FJhm5oyZWDgy+ggsRPQsu0AZOFjCDtQPZw7WBJ9Bvdwg25PXbmjG6w5BgTljZ412xb0V6DlY3+InKNG/ckBPlix+a+/F9c1fugYTKMEXGBxiyJZs8IPPJ6hyU3G4ghKbqufQ2oTme7fkkNDYOEAe5ysanaDnEzc5ug0ZTT32D4/tpupn5Lt/ysW8vPynXM7Lq1Hugj8VZ+1bbAvrMybCNMXJxcBm4PsR/hFCi764X40pdPsLOsSs5AzusLLXw5pen0Z47rRzBTo0lKwpYnAzsYq/h1qvoz39PWOxHXGUtM8xJCqG9zcl1Q9SuUASq0m7BZJcTVq4gmK3mjSZqJDDn/COKd/Lai/rqpRlXe9FeZB9/wX3SJ22",
+  -- minute take 0.4. It was four until 2026-12-22, their chests unbounded; now six slots are open, so a full chest leaves the
+  -- gas to the sulfur plant on the same tank, whose chest has two open slots. Two until 2026-12-24: no more than 200 a trip,
+  -- and the bot went round after round for eight chests of four circuit lines
+  ["plastic-plant"] = "0eNqVlNFqwyAUhl9FzrUpNU3Sxbs9xxjDmNP2gFFRu7WUvPtIW8JGkrFcyUH+7z/+R71BY87oA9kE8gZGNWhAwivzRsVEelhtkuyoImuuTDFPHjnTThnmDgemWIMmcZZOOErIJscU0yeMibkDi3RhzqNl0bgUgQMl7ED+cOZA2tkI8u0GkY5WmaEZqzoECfqEHWllsnsr0HMg2+IFpOjfOaBNlAgf2ntx/bDnrsEAUvAFBgfvIiVydvC5gCw2JYcrSLEpew4tBdSP3YJDQE1+gDzPlzUqQM8nbvnoNmQ09aieHttN2c/Id/+Ui3l58U95Pi8vR7lx9pidlG2xzchGDAnDFJcvBjYDr0b4l3Mt2ux+NabQ7S/oELOsZnD7lb3u1/T6MsJjp4zJ0KBOgXTmnZmJVfw91Hod7eXvGYvtiEtB2ehdSNnw/qak+kkqFkhiNWm3QMpXkxauoNitJk0mKvLhT/jEEO9lWeV1WeRFXVei2Od9/w3lPp20",
   -- a storage tank (blueprints/src/oil-port.json)
   ["oil-port"] = "0eNptjUFqwzAQRa8i/lot2Ngp1iV6gBKKHE/TofJISOMmwejuxeqmi67+/wzz3o45bJQyi8LtCH6mAIdXDibFrM7oJxn18tXKJW8LmY8c1zZvFEIxXEziRIth0QgLVlrh/nAt+BKlwL3tKHwVHw6V+JXgUDRmf6Wnw4FqwbLQHa6rZwsSZWX6/Wzj8S7bOlOG6+y/BIsUCytHORwH6Hm0eLSsB/ObcmnX8dRP49AP03Tqhpe+1h81uVkH",
   -- a pumpjack on a crude oil well and a pole (blueprints/src/pumpjack.json)
@@ -339,6 +340,10 @@ return {
     {name="EngineLine", blueprint="engine-line", takes="iron-plate", sends={"iron-plate", "engine-unit"}},
     {name="AdvCircuitLine", blueprint="adv-circuit-line", takes={"iron-plate", "copper-plate"},
       sends={"iron-plate", "copper-plate", "advanced-circuit"}},
+    -- the same block for the modules alone: ModuleLine takes its circuits from no other (fed_by), so what a pair of these makes
+    -- (30 a minute) is not lost behind an end nothing takes from
+    {name="AdvCircuitModules", blueprint="adv-circuit-line", takes={"iron-plate", "copper-plate"},
+      sends={"iron-plate", "copper-plate", "advanced-circuit"}},
     {name="BlueScienceLine", blueprint="blue-science-line", takes={"engine-unit", "advanced-circuit"},
       sends={"engine-unit", "advanced-circuit"}, product="chemical-science-pack"},
     -- the same machine on both sides of the one pair of belts: two machines for a belt's length of one
@@ -359,7 +364,7 @@ return {
     -- The rails and electric furnaces are made beside the two pack machines, the modules in a blueprint of their own (four a
     -- minute: the bot carries them, rule stock_chests); stone and bricks ride one belt, a lane each, as in the replay
     {name="ModuleLine", blueprint="module-line", takes={"iron-plate", "copper-plate", "advanced-circuit"},
-      sends={"iron-plate", "copper-plate", "advanced-circuit"}, product="productivity-module"},
+      sends={"iron-plate", "copper-plate", "advanced-circuit"}, product="productivity-module", fed_by="AdvCircuitModules"},
     {name="ProductionScienceLine", blueprint="production-science-line",
       takes={"steel-plate", "stone", "stone-brick", "iron-plate", "advanced-circuit"},
       sends={"steel-plate", "stone", "stone-brick", "iron-plate", "advanced-circuit"},

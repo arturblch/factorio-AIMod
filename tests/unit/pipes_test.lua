@@ -275,6 +275,22 @@ T.describe("Oil processing", function()
     T.eq(segment_at(18.5, 8.5), gas, "the plant's gas pipe")
   end)
 
+  it("joins the tank of a second refinery to the first one's, once", function()
+    local player = Fakes.player{ surface = Lab.surface() }
+    local first = stand("Refinery", -10, -15)
+    T.eq(run(player), 0, "none for a single refinery")
+    local second = stand("Refinery", 12, 8)
+    local one, other = first["storage-tank"], second["storage-tank"]
+    T.truthy(one.get_fluid_segment_id(1) ~= other.get_fluid_segment_id(1), "apart before")
+    storage.pipes_look = nil
+    local tasks = ConnectPipes:run{ player = player }
+    T.truthy(tasks, "a line wanted")
+    T.eq(tasks[1].line, other.unit_number, "of the second tank")
+    laid(tasks[1])
+    T.eq(one.get_fluid_segment_id(1), other.get_fluid_segment_id(1), "one segment")
+    T.eq(run(player), 0, "none once joined")
+  end)
+
   it("pipes the refinery's tank to a plastic line, whose pipe row holds every plant", function()
     local refinery = stand("Refinery", -10, -15)
     local line = stand("PlasticLine2", 12, 8)

@@ -81,7 +81,8 @@ param(
   [string]$Save,
   [int]$Minutes = 10,
   # save the run at these minutes of game time, comma separated: the scenario is then played on a local server, by a
-  # character with no player (tests/saver.lua), as a test run can't save. To carry on from one: -Save
+  # character with no player (tests/saver.lua), as a test run can't save. To carry on from one: -Save. With -Save too
+  # (a save of -SaveAt itself): played on from it, to the last of these minutes; -Minutes does nothing then
   [string]$SaveAt,
   # with -SaveAt: end after the last save instead of at the scenario's goal
   [switch]$SaveOnly,
@@ -90,7 +91,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $saveMinutes = @($SaveAt -split ',' | Where-Object { $_.Trim() } | ForEach-Object { [int]$_.Trim() } | Sort-Object)
-if ($saveMinutes.Count -gt 0 -and ($Save -or $Unit -or $Belt -or $Smelter -or $Steel -or $Science)) { throw "-SaveAt goes with a scenario played from the start" }
+if ($saveMinutes.Count -gt 0 -and ($Unit -or $Belt -or $Smelter -or $Steel -or $Science)) { throw "-SaveAt goes with a scenario" }
 $repo = Split-Path -Parent $PSScriptRoot
 $onWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
 if (-not $Factorio) {
@@ -113,6 +114,7 @@ if (Test-Path $WorkDir) {
 $mods = Join-Path $WorkDir "mods"
 $data = Join-Path $WorkDir "data"
 $modCopy = Join-Path $mods "AIMod"
+if ($Save -and $saveMinutes.Count -gt 0) { $SaveOnly = $true; $Save = (Resolve-Path -LiteralPath $Save).Path }
 New-Item -ItemType Directory -Force $modCopy, $data | Out-Null
 
 # top-level entries that aren't part of the mod (.claude holds other worktrees)
@@ -140,7 +142,7 @@ if ($saveMinutes.Count -gt 0) {
   @{ name = "aimod"; description = ""; visibility = @{ public = $false; lan = $false }; require_user_verification = $false
     max_players = 1; auto_pause = $false; autosave_interval = 0; non_blocking_saving = $false } |
     ConvertTo-Json | Set-Content -Encoding Ascii (Join-Path $WorkDir "server-settings.json")
-  $made = @("made $(Get-Date -Format s) with: $($flags -join ' '), seeds $Seed", "commit $(git -C $repo rev-parse --short HEAD), changed since:")
+  $made = @("made $(Get-Date -Format s) with: $($flags -join ' '), seeds $Seed$(if ($Save) { ", from $Save" })", "commit $(git -C $repo rev-parse --short HEAD), changed since:")
   $made + @(git -C $repo status --short) | Out-File (Join-Path $SaveTo "made.txt") -Encoding utf8
 }
 Add-Content -Path (Join-Path $modCopy "control.lua") -Value "`r`n${only}require '$entryPoint'" -Encoding Ascii
@@ -217,7 +219,7 @@ if ($Unit) {
 }
 
 $runs = New-Object System.Collections.Generic.List[object]
-$runList = if ($Save) { @("save") } else { @($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() }) }
+$runList = if ($Save -and $saveMinutes.Count -eq 0) { @("save") } else { @($Seed -split ',' | ForEach-Object { [uint32]$_.Trim() }) }
 foreach ($s in $runList) {
   $runLog = Join-Path $WorkDir "run-$s.log"
   if (Test-Path $botLogPath) { [System.IO.File]::Delete($botLogPath) } # see the 8.3 note above
@@ -238,8 +240,14 @@ foreach ($s in $runList) {
   if ($saveMinutes.Count -gt 0) {
     $ended = Join-Path (Join-Path $data "script-output") "ended.txt"
     if ([System.IO.File]::Exists($ended)) { [System.IO.File]::Delete($ended) }
-    $all = @("--config", "`"$cfg`"", "--mod-directory", "`"$mods`"", "--start-server-load-scenario", "AIMod/AIPlay",
-      "--map-gen-seed", "$s", "--server-settings", "`"$(Join-Path $WorkDir "server-settings.json")`"",
+    $from = @("--start-server-load-scenario", "AIMod/AIPlay", "--map-gen-seed", "$s")
+    if ($Save) {
+      # (a copy: the server may write to the file it was started from)
+      $copy = Join-Path (Join-Path $data "saves") "from.zip"
+      [System.IO.File]::Copy($Save, $copy, $true)
+      $from = @("--start-server", "`"$copy`"")
+    }
+    $all = @("--config", "`"$cfg`"", "--mod-directory", "`"$mods`"") + $from + @("--server-settings", "`"$(Join-Path $WorkDir "server-settings.json")`"",
       "--bind", "127.0.0.1", "--port", "$(Get-Random -Minimum 40000 -Maximum 60000)")
     $server = Start-Process -FilePath $Factorio -ArgumentList $all -NoNewWindow -PassThru -RedirectStandardOutput $runLog
     $null = $server.Handle # (or its exit code is lost)
@@ -269,7 +277,7 @@ foreach ($s in $runList) {
   $milestones = $test | Where-Object { $_ -match '^milestones: ' } | Select-Object -Last 1
   # a run from a save is cut off after its minutes: no end of the scenario, the last snapshot tells where it got
   if ($Save -and -not $completed -and $p.ExitCode -eq 0 -and $errors.Count -eq 0) {
-    $completed = "ran $Minutes minutes from $(Split-Path -Leaf $Save)"
+    $completed = if ($saveMinutes.Count -gt 0) { "ran to minute $($saveMinutes[-1]) from $(Split-Path -Leaf $Save)" } else { "ran $Minutes minutes from $(Split-Path -Leaf $Save)" }
     $milestones = $test | Where-Object { $_ -match '^\s*milestones: ' } | Select-Object -Last 1
     if ($milestones) { $milestones = $milestones.Trim() }
   }

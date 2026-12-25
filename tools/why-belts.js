@@ -381,7 +381,7 @@ function selftest() {
   ask('a maker over an inserter between two belts', [[F, 0, 8, 0, 20], [I, 1.5, 7.5, 12], ...line(2, 9, 2, 1, 0, iron), [I, 3.5, 4.5, 12], ...line(4, 9, 4, 1, 0, iron), [I, 5.5, 4.5, 12], ['assembling-machine-1', 7.5, 4.5, 0, 10]], M => mark(M).belt.after === 1);
   console.log(bad ? bad + ' failed' : 'all right'); return bad;
 }
-module.exports = { order, forPage, HOLDER, CHOICE, analyse, count, report, items, tell, what, CLASS, HELD, WHAT, DIVE, USE, STATE, JOINT, item, num };
+module.exports = { model, order, forPage, HOLDER, CHOICE, analyse, count, report, items, tell, what, CLASS, HELD, WHAT, DIVE, USE, STATE, JOINT, item, num };
 if (require.main === module) {
   const [o, a] = L.options(process.argv.slice(2)); if (a.includes('--selftest')) process.exit(selftest() ? 1 : 0);
   const free = a.filter(q => !q.startsWith('--')), nums = (free[0] || '').split(',').map(Number), box = nums.length === 4 ? nums : null, p = nums.length === 2 ? nums : null, m = box || p ? free[1] : free[0];

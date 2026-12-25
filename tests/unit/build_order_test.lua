@@ -38,8 +38,10 @@ T.describe("Build orders", function()
     local silo = MilestoneGoalTask.queue("base", "rocket-silo")
     local blue = MilestoneGoalTask.queue("base", "processing-unit")
     T.eq(blue[#all + 1], "BlueScienceLine2", "what waits for the milestone itself is of the next phase")
-    T.eq(#silo, #blue + 1, "past the first blue research one block is built")
-    T.eq(silo[#silo], "SteelFurnaceLine", "the steel for production science")
+    local past = {}
+    for i = #blue + 1, #silo do past[#past + 1] = silo[i] end
+    T.same(past, { "Refinery", "AdvCircuitModules", "AdvCircuitModules", "ModuleLine", "SteelFurnaceLine" },
+      "past the first blue research: what production science needs first, and nothing else")
     local built = {}
     for _, name in ipairs(oil) do built[name] = (built[name] or 0) + 1 end
     T.truthy(built.GreenScienceColumn and built.SteelSmelter, "green science, and the steel the pumpjack is made of")
@@ -205,7 +207,9 @@ T.describe("The order as a graph", function()
       for i, goal in ipairs(base.goals) do
         local section = MilestoneGoalTask.ORDERS[plan][#base.start + i]
         T.eq(section.milestone, goal.milestone)
-        if not goal.rate then T.eq(#section.stages, 0, goal.milestone .. " has no rate: nothing is built for it") end
+        if not goal.rate then
+          T.eq(#section.stages, #(goal.stages or {}), goal.milestone .. " has no rate: nothing is built for it but its own stages")
+        end
         local own, built = {}, {}
         for _, stage in ipairs(goal.stages or {}) do own[stage.key] = stage end
         for _, stage in ipairs(section.stages) do built[stage.key] = stage end
