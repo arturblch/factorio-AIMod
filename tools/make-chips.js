@@ -9,7 +9,7 @@
   taker goes from machine to machine (cable into circuits, circuits into processors), what has many rides belts that run west
   to east and go straight on, so copies stack without a gap; the acid's pipe does the same.
 
-    processor-line      9 x 17: three cable, two circuit and two processing unit machines, 9 a minute computed
+    processor-line      9 x 17: three cable, two circuit and two processing unit machines, 9 a minute computed; its iron from a chest (6.9)
     acid-plant          9 x 5 on the shore: a chemical plant on a pump of its own, sulfur and iron from chests, the acid in a tank
     low-density-line    9 x 12: four machines on both sides of a pair of belts, 12 a minute computed; its steel from a chest
 
@@ -27,11 +27,15 @@ const pipe = (g, x, y) => g.put('pipe', x, y, 1, 1);
 // ---- rows: copper belt 0; inserters 1; three cable machines 2-4; inserters 5; two circuit machines 6-8, each under one cable
 //   machine and a third of the next, so that 9 cable a second fall 3 + 1.5 on either; inserters 9 and the iron belt 10 between the
 //   circuit and the processor machines 11-13 (circuits go over the belt by long inserters: 1.5 a second, two of them);
-//   inserters and the acid's pipe 14; belts 15 (advanced circuits) and 16 (processors)
+//   inserters and the acid's pipe 14; belts 15 (advanced circuits) and 16 (processors).
+//   The iron (2026-12-26) comes out of a chest the bot stocks at the start of its belt: no iron line of the base has a free end. A fast
+//   inserter, 139 a minute: an ordinary one gives 50, all of which the first circuit machine takes, so the other half stands (the stand).
+//   20 plates a unit: what the bot brings decides; for a rate it takes a belt again
 function processorLine() {
   const g = new Grid(), right = 8;
   g.belt(0, 0, right, 0, E);                 // copper plates, 4.5 a second
-  g.belt(0, 10, right, 10, E);               // iron plates, 3 a second
+  g.belt(0, 10, 5, 10, E);                   // iron plates; it ends in the block, turned into the machine beside its last taker: past the
+  g.belt(6, 10, 6, 10, S);                   //   edge it would run onto a foreign belt
   g.belt(0, 15, right, 15, E);               // advanced circuits, 0.3 a second
   g.belt(0, 16, right, 16, E);               // processors, 0.15 a second
   for (const [x, i] of [[0, 2], [3, 3], [6, 6]]) {
@@ -54,7 +58,9 @@ function processorLine() {
     g.long(out, 14, N);                      // processors over their belt
   }
   for (const [x, y] of [[4, 1], [4, 7], [0, 7], [8, 7], [0, 12], [8, 12]]) g.pole(x, y);
-  return write('processor-line', 'Processing units: three cable machines over two circuit machines over two processor machines, each handing on to the next; copper, iron, advanced circuits and the processors on belts that go on, sulfuric acid by a pipe that goes on',
+  g.chest(0, 8);                             // iron plates (`stocks` in the library)
+  g.inserter(0, 9, N, FAST);
+  return write('processor-line', 'Processing units: three cable machines over two circuit machines over two processor machines, each handing on to the next; copper, advanced circuits and the processors on belts that go on, iron from a chest onto a belt of its own, sulfuric acid by a pipe that goes on',
     'processing-unit', g);
 }
 

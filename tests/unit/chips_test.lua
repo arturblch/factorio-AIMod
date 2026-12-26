@@ -20,7 +20,7 @@ T.describe("The processing unit and low density blueprints", function()
     return list
   end
 
-  T.it("are in the library without errors, no chest on the belted ones but the steel of the low density line", function()
+  T.it("are in the library without errors, no chest on the belted ones but the iron of the processor line and the steel of the low density line", function()
     for _, name in ipairs({ "ProcessorLine", "AcidPlant", "LowDensityLine" }) do
       T.truthy(BlueprintLibrary.get(name), name .. " listed")
       T.same(BlueprintLibrary.checks(name).errors, {}, name .. " errors")
@@ -32,7 +32,7 @@ T.describe("The processing unit and low density blueprints", function()
     T.same(recipes(BlueprintLibrary.get("LowDensityLine")), { ["low-density-structure"] = 4 })
     for _, name in ipairs({ "ProcessorLine", "LowDensityLine" }) do
       local unit = BlueprintLibrary.get(name)
-      T.same(stocked(unit), name == "LowDensityLine" and { "18 steel-plate" } or {}, name .. ": its chests")
+      T.same(stocked(unit), { name == "LowDensityLine" and "18 steel-plate" or "74 iron-plate" }, name .. ": its chests")
       T.same(unit.outputs, {}, name .. ": the product leaves by belt")
     end
   end)
@@ -64,6 +64,36 @@ T.describe("The processing unit and low density blueprints", function()
     T.same({ at(0.5, 5.5).direction, at(1.5, 5.5).direction }, { direction.east, direction.east })
     -- (a belt from the south onto one that runs straight on fills its south lane alone)
     T.eq(at(1.5, 6.5).type .. " " .. (at(1.5, 6.5).direction or 0), "transport-belt " .. direction.north)
+  end)
+
+  -- (2026-12-26) no iron belt of the base has a free end to give it: the bot stocks a chest, whose inserter fills the iron belt
+  T.it("the processor line: copper and advanced circuits at a head each, iron out of a chest onto a belt that ends in the block", function()
+    local unit, ports = BlueprintLibrary.get("ProcessorLine"), {}
+    for _, port in ipairs(unit.ports) do
+      local at = unit.buildings[port.index].position
+      ports[#ports + 1] = port.kind .. " " .. port.item .. " " .. at.x .. "," .. at.y
+    end
+    table.sort(ports)
+    T.same(ports, { "in advanced-circuit 0.5,15.5", "in copper-plate 0.5,0.5", "out advanced-circuit 8.5,15.5", "out copper-plate 8.5,0.5",
+      "out processing-unit 8.5,16.5" }, "no head for iron, and no end")
+    local by_bot = {}
+    for _, input in ipairs(unit.inputs) do
+      if StockChests.serves(input) then by_bot[#by_bot + 1] = input.type
+      else T.eq(input.line, true, input.type .. " comes by belt") end
+    end
+    T.same(by_bot, { "iron-plate" }, "what rule stock_chests brings")
+    T.falsy(FeedAssemblers.worth(unit), "nothing is put into its machines by hand while the belts are empty")
+    local at, last = {}, 0
+    for _, b in ipairs(unit.buildings) do
+      at[b.position.x .. "," .. b.position.y] = b
+      if b.position.y == 10.5 then last = math.max(last, b.position.x) end
+    end
+    T.same({ at["0.5,8.5"].type, at["0.5,9.5"].type, at["0.5,10.5"].type }, { "iron-chest", "fast-inserter", "transport-belt" },
+      "an ordinary inserter gives 50 a minute, which the first circuit machine takes alone")
+    T.eq(at["0.5,9.5"].direction or 0, defines.direction.north, "out of the chest onto the belt")
+    T.eq(last, 6.5, "the iron belt ends at its last taker, two tiles short of the edge")
+    T.eq(unit.buildings[unit.fluid_in_at].type, "pipe-to-ground", "the pipe's end")
+    T.same(unit.buildings[unit.fluid_in_at].position, { x = 0.5, y = 14.5 })
   end)
 
   T.it("every belt that comes in goes on along its row, so copies stack", function()

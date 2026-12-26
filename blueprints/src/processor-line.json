@@ -1,6 +1,6 @@
 {
  "blueprint": {
-  "label": "Processing units: three cable machines over two circuit machines over two processor machines, each handing on to the next; copper, iron, advanced circuits and the processors on belts that go on, sulfuric acid by a pipe that goes on",
+  "label": "Processing units: three cable machines over two circuit machines over two processor machines, each handing on to the next; copper, advanced circuits and the processors on belts that go on, iron from a chest onto a belt of its own, sulfuric acid by a pipe that goes on",
   "item": "blueprint",
   "icons": [
    {
@@ -153,14 +153,14 @@
      "x": 6.5,
      "y": 10.5
     },
-    "direction": 4
+    "direction": 8
    },
    {
     "entity_number": 17,
     "name": "transport-belt",
     "position": {
-     "x": 7.5,
-     "y": 10.5
+     "x": 0.5,
+     "y": 15.5
     },
     "direction": 4
    },
@@ -168,8 +168,8 @@
     "entity_number": 18,
     "name": "transport-belt",
     "position": {
-     "x": 8.5,
-     "y": 10.5
+     "x": 1.5,
+     "y": 15.5
     },
     "direction": 4
    },
@@ -177,7 +177,7 @@
     "entity_number": 19,
     "name": "transport-belt",
     "position": {
-     "x": 0.5,
+     "x": 2.5,
      "y": 15.5
     },
     "direction": 4
@@ -186,7 +186,7 @@
     "entity_number": 20,
     "name": "transport-belt",
     "position": {
-     "x": 1.5,
+     "x": 3.5,
      "y": 15.5
     },
     "direction": 4
@@ -195,7 +195,7 @@
     "entity_number": 21,
     "name": "transport-belt",
     "position": {
-     "x": 2.5,
+     "x": 4.5,
      "y": 15.5
     },
     "direction": 4
@@ -204,7 +204,7 @@
     "entity_number": 22,
     "name": "transport-belt",
     "position": {
-     "x": 3.5,
+     "x": 5.5,
      "y": 15.5
     },
     "direction": 4
@@ -213,7 +213,7 @@
     "entity_number": 23,
     "name": "transport-belt",
     "position": {
-     "x": 4.5,
+     "x": 6.5,
      "y": 15.5
     },
     "direction": 4
@@ -222,7 +222,7 @@
     "entity_number": 24,
     "name": "transport-belt",
     "position": {
-     "x": 5.5,
+     "x": 7.5,
      "y": 15.5
     },
     "direction": 4
@@ -231,7 +231,7 @@
     "entity_number": 25,
     "name": "transport-belt",
     "position": {
-     "x": 6.5,
+     "x": 8.5,
      "y": 15.5
     },
     "direction": 4
@@ -240,8 +240,8 @@
     "entity_number": 26,
     "name": "transport-belt",
     "position": {
-     "x": 7.5,
-     "y": 15.5
+     "x": 0.5,
+     "y": 16.5
     },
     "direction": 4
    },
@@ -249,8 +249,8 @@
     "entity_number": 27,
     "name": "transport-belt",
     "position": {
-     "x": 8.5,
-     "y": 15.5
+     "x": 1.5,
+     "y": 16.5
     },
     "direction": 4
    },
@@ -258,7 +258,7 @@
     "entity_number": 28,
     "name": "transport-belt",
     "position": {
-     "x": 0.5,
+     "x": 2.5,
      "y": 16.5
     },
     "direction": 4
@@ -267,7 +267,7 @@
     "entity_number": 29,
     "name": "transport-belt",
     "position": {
-     "x": 1.5,
+     "x": 3.5,
      "y": 16.5
     },
     "direction": 4
@@ -276,7 +276,7 @@
     "entity_number": 30,
     "name": "transport-belt",
     "position": {
-     "x": 2.5,
+     "x": 4.5,
      "y": 16.5
     },
     "direction": 4
@@ -285,7 +285,7 @@
     "entity_number": 31,
     "name": "transport-belt",
     "position": {
-     "x": 3.5,
+     "x": 5.5,
      "y": 16.5
     },
     "direction": 4
@@ -294,7 +294,7 @@
     "entity_number": 32,
     "name": "transport-belt",
     "position": {
-     "x": 4.5,
+     "x": 6.5,
      "y": 16.5
     },
     "direction": 4
@@ -303,7 +303,7 @@
     "entity_number": 33,
     "name": "transport-belt",
     "position": {
-     "x": 5.5,
+     "x": 7.5,
      "y": 16.5
     },
     "direction": 4
@@ -312,34 +312,33 @@
     "entity_number": 34,
     "name": "transport-belt",
     "position": {
-     "x": 6.5,
-     "y": 16.5
-    },
-    "direction": 4
-   },
-   {
-    "entity_number": 35,
-    "name": "transport-belt",
-    "position": {
-     "x": 7.5,
-     "y": 16.5
-    },
-    "direction": 4
-   },
-   {
-    "entity_number": 36,
-    "name": "transport-belt",
-    "position": {
      "x": 8.5,
      "y": 16.5
     },
     "direction": 4
    },
    {
-    "entity_number": 37,
+    "entity_number": 35,
     "name": "assembling-machine-2",
     "position": {
      "x": 1.5,
+     "y": 3.5
+    },
+    "recipe": "copper-cable"
+   },
+   {
+    "entity_number": 36,
+    "name": "fast-inserter",
+    "position": {
+     "x": 2.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 37,
+    "name": "assembling-machine-2",
+    "position": {
+     "x": 4.5,
      "y": 3.5
     },
     "recipe": "copper-cable"
@@ -348,7 +347,7 @@
     "entity_number": 38,
     "name": "fast-inserter",
     "position": {
-     "x": 2.5,
+     "x": 3.5,
      "y": 1.5
     }
    },
@@ -356,7 +355,7 @@
     "entity_number": 39,
     "name": "assembling-machine-2",
     "position": {
-     "x": 4.5,
+     "x": 7.5,
      "y": 3.5
     },
     "recipe": "copper-cable"
@@ -365,7 +364,7 @@
     "entity_number": 40,
     "name": "fast-inserter",
     "position": {
-     "x": 3.5,
+     "x": 6.5,
      "y": 1.5
     }
    },
@@ -373,30 +372,13 @@
     "entity_number": 41,
     "name": "assembling-machine-2",
     "position": {
-     "x": 7.5,
-     "y": 3.5
-    },
-    "recipe": "copper-cable"
-   },
-   {
-    "entity_number": 42,
-    "name": "fast-inserter",
-    "position": {
-     "x": 6.5,
-     "y": 1.5
-    }
-   },
-   {
-    "entity_number": 43,
-    "name": "assembling-machine-2",
-    "position": {
      "x": 2.5,
      "y": 7.5
     },
     "recipe": "electronic-circuit"
    },
    {
-    "entity_number": 44,
+    "entity_number": 42,
     "name": "fast-inserter",
     "position": {
      "x": 1.5,
@@ -404,40 +386,40 @@
     }
    },
    {
-    "entity_number": 45,
+    "entity_number": 43,
     "name": "fast-inserter",
     "position": {
      "x": 2.5,
      "y": 5.5
+    }
+   },
+   {
+    "entity_number": 44,
+    "name": "fast-inserter",
+    "position": {
+     "x": 3.5,
+     "y": 5.5
+    }
+   },
+   {
+    "entity_number": 45,
+    "name": "long-handed-inserter",
+    "position": {
+     "x": 1.5,
+     "y": 9.5
     }
    },
    {
     "entity_number": 46,
     "name": "fast-inserter",
     "position": {
-     "x": 3.5,
-     "y": 5.5
-    }
-   },
-   {
-    "entity_number": 47,
-    "name": "long-handed-inserter",
-    "position": {
-     "x": 1.5,
-     "y": 9.5
-    }
-   },
-   {
-    "entity_number": 48,
-    "name": "fast-inserter",
-    "position": {
      "x": 2.5,
      "y": 9.5
     },
     "direction": 8
    },
    {
-    "entity_number": 49,
+    "entity_number": 47,
     "name": "long-handed-inserter",
     "position": {
      "x": 3.5,
@@ -445,7 +427,7 @@
     }
    },
    {
-    "entity_number": 50,
+    "entity_number": 48,
     "name": "assembling-machine-2",
     "position": {
      "x": 6.5,
@@ -454,7 +436,7 @@
     "recipe": "electronic-circuit"
    },
    {
-    "entity_number": 51,
+    "entity_number": 49,
     "name": "fast-inserter",
     "position": {
      "x": 5.5,
@@ -462,7 +444,7 @@
     }
    },
    {
-    "entity_number": 52,
+    "entity_number": 50,
     "name": "fast-inserter",
     "position": {
      "x": 6.5,
@@ -470,7 +452,7 @@
     }
    },
    {
-    "entity_number": 53,
+    "entity_number": 51,
     "name": "fast-inserter",
     "position": {
      "x": 7.5,
@@ -478,7 +460,7 @@
     }
    },
    {
-    "entity_number": 54,
+    "entity_number": 52,
     "name": "long-handed-inserter",
     "position": {
      "x": 5.5,
@@ -486,7 +468,7 @@
     }
    },
    {
-    "entity_number": 55,
+    "entity_number": 53,
     "name": "fast-inserter",
     "position": {
      "x": 6.5,
@@ -495,7 +477,7 @@
     "direction": 8
    },
    {
-    "entity_number": 56,
+    "entity_number": 54,
     "name": "long-handed-inserter",
     "position": {
      "x": 7.5,
@@ -503,7 +485,7 @@
     }
    },
    {
-    "entity_number": 57,
+    "entity_number": 55,
     "name": "pipe-to-ground",
     "position": {
      "x": 0.5,
@@ -512,7 +494,7 @@
     "direction": 12
    },
    {
-    "entity_number": 58,
+    "entity_number": 56,
     "name": "pipe-to-ground",
     "position": {
      "x": 3.5,
@@ -521,7 +503,7 @@
     "direction": 4
    },
    {
-    "entity_number": 59,
+    "entity_number": 57,
     "name": "pipe-to-ground",
     "position": {
      "x": 5.5,
@@ -530,7 +512,7 @@
     "direction": 12
    },
    {
-    "entity_number": 60,
+    "entity_number": 58,
     "name": "pipe-to-ground",
     "position": {
      "x": 8.5,
@@ -539,7 +521,7 @@
     "direction": 4
    },
    {
-    "entity_number": 61,
+    "entity_number": 59,
     "name": "pipe",
     "position": {
      "x": 4.5,
@@ -547,7 +529,7 @@
     }
    },
    {
-    "entity_number": 62,
+    "entity_number": 60,
     "name": "pipe",
     "position": {
      "x": 4.5,
@@ -555,7 +537,7 @@
     }
    },
    {
-    "entity_number": 63,
+    "entity_number": 61,
     "name": "pipe",
     "position": {
      "x": 4.5,
@@ -563,7 +545,7 @@
     }
    },
    {
-    "entity_number": 64,
+    "entity_number": 62,
     "name": "assembling-machine-2",
     "position": {
      "x": 2.5,
@@ -573,7 +555,7 @@
     "recipe": "processing-unit"
    },
    {
-    "entity_number": 65,
+    "entity_number": 63,
     "name": "inserter",
     "position": {
      "x": 1.5,
@@ -582,7 +564,7 @@
     "direction": 8
    },
    {
-    "entity_number": 66,
+    "entity_number": 64,
     "name": "long-handed-inserter",
     "position": {
      "x": 2.5,
@@ -590,7 +572,7 @@
     }
    },
    {
-    "entity_number": 67,
+    "entity_number": 65,
     "name": "assembling-machine-2",
     "position": {
      "x": 6.5,
@@ -600,7 +582,7 @@
     "recipe": "processing-unit"
    },
    {
-    "entity_number": 68,
+    "entity_number": 66,
     "name": "inserter",
     "position": {
      "x": 7.5,
@@ -609,7 +591,7 @@
     "direction": 8
    },
    {
-    "entity_number": 69,
+    "entity_number": 67,
     "name": "long-handed-inserter",
     "position": {
      "x": 6.5,
@@ -617,7 +599,7 @@
     }
    },
    {
-    "entity_number": 70,
+    "entity_number": 68,
     "name": "small-electric-pole",
     "position": {
      "x": 4.5,
@@ -625,10 +607,26 @@
     }
    },
    {
-    "entity_number": 71,
+    "entity_number": 69,
     "name": "small-electric-pole",
     "position": {
      "x": 4.5,
+     "y": 7.5
+    }
+   },
+   {
+    "entity_number": 70,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 0.5,
+     "y": 7.5
+    }
+   },
+   {
+    "entity_number": 71,
+    "name": "small-electric-pole",
+    "position": {
+     "x": 8.5,
      "y": 7.5
     }
    },
@@ -637,7 +635,7 @@
     "name": "small-electric-pole",
     "position": {
      "x": 0.5,
-     "y": 7.5
+     "y": 12.5
     }
    },
    {
@@ -645,23 +643,23 @@
     "name": "small-electric-pole",
     "position": {
      "x": 8.5,
-     "y": 7.5
+     "y": 12.5
     }
    },
    {
     "entity_number": 74,
-    "name": "small-electric-pole",
+    "name": "iron-chest",
     "position": {
      "x": 0.5,
-     "y": 12.5
+     "y": 8.5
     }
    },
    {
     "entity_number": 75,
-    "name": "small-electric-pole",
+    "name": "fast-inserter",
     "position": {
-     "x": 8.5,
-     "y": 12.5
+     "x": 0.5,
+     "y": 9.5
     }
    }
   ]

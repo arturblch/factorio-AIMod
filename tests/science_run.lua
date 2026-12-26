@@ -118,20 +118,18 @@ local PHASES = {
                 { x = 0.5, y = 1.5, items = { "copper-plate", "copper-plate" } },
                 { x = 0.5, y = 11.5, items = { "advanced-circuit", "advanced-circuit" }, rate = 39 } } },
   } },
-  -- processing units, their acid (no stage builds them yet) and low density structure: one of each, and three stacked, of which
-  -- only the first is fed (each low density line has plastic of its own, and a chest of steel) and only the last one's product belt emptied
+  -- processing units, their acid and low density structure: one of each, and three stacked, of which only the first is fed (each processor
+  -- line has a chest of iron, each low density line plastic of its own and a chest of steel) and only the last one's product belt emptied
   { name = "chips", research = "mining-productivity-1", ticks = 36000, bare_inserters = true, sites = {
     { name = "ProcessorLine 1 of 3", blueprint = "ProcessorLine", x = -38, y = -38,
       gas = { x = 0.5, y = 14.5, rate = 5, fluid = "sulfuric-acid" },
       feeds = { { x = 0.5, y = 0.5, items = { "copper-plate", "copper-plate" } },
-                { x = 0.5, y = 10.5, items = { "iron-plate", "iron-plate" } },
                 { x = 0.5, y = 15.5, items = { "advanced-circuit", "advanced-circuit" } } } },
     { name = "ProcessorLine 2 of 3", blueprint = "ProcessorLine", x = -29, y = -38 },
     { name = "ProcessorLine 3 of 3", blueprint = "ProcessorLine", x = -20, y = -38, drain = { x = 8.5, y = 16.5 } },
     -- the acid from the plant itself, by one piece of pipe out of its tank
     { name = "ProcessorLine on the plant's acid", blueprint = "ProcessorLine", x = 4, y = -38, drain = { x = 8.5, y = 16.5 },
       feeds = { { x = 0.5, y = 0.5, items = { "copper-plate", "copper-plate" } },
-                { x = 0.5, y = 10.5, items = { "iron-plate", "iron-plate" } },
                 { x = 0.5, y = 15.5, items = { "advanced-circuit", "advanced-circuit" } } },
       pipes = { { 9, 14 } } },
     { name = "AcidPlant", blueprint = "AcidPlant", x = 14, y = -25, water = { 9, 0, 12, 2 } },

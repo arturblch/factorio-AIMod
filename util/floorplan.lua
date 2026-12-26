@@ -898,11 +898,12 @@ local function fills_head(o_sh, t_sh, item)
 end
 Floorplan.fills_head = fills_head;
 
--- (want: the across position of the column a plate line should come from, to make a pair with the other plate's)
-function Plan:pick_sender(s, item, want)
+-- (want: the across position of the column a plate line should come from, to make a pair with the other plate's; but: the cells
+-- passed over, {[cell]=true}, Plan:other_senders)
+function Plan:pick_sender(s, item, want, but)
   local best;
   for i, o in ipairs(self.cells) do
-    if(o ~= s and o.at and overlaps(o, s) and o.shape.ports.out[item] and fills_head(o.shape, s.shape, item)
+    if(o ~= s and o.at and not (but and but[o]) and overlaps(o, s) and o.shape.ports.out[item] and fills_head(o.shape, s.shape, item)
         and (not s.bp.fed_by or o.name == s.bp.fed_by)
         and o.name == ((s.bp.takes_from or EMPTY)[item] or o.name) and (o.name == s.name or not has(o.bp.keeps, item))) then
       local free = true;
@@ -1480,7 +1481,7 @@ function Plan:try_at(s, c, nets, keep, wide)
   s.at = {x=c.x, y=c.y, after=c.after, before=c.before};
   if(c.over) then self:replace(s, c.over); end
   self:put(s);
-  if(keep) then self:keep_heads(s, nets); end
+  if(keep or s.open_ends) then self:keep_heads(s, nets, keep); end
   local sum, lost = 0, {};
   for i, n in ipairs(nets) do
     n.path = Router.route(self.map, n, ends(n), INF, wide);
@@ -1499,7 +1500,7 @@ function Plan:settle(s, c, nets, keep, wide)
   s.at = {x=c.x, y=c.y, after=c.after, before=c.before};
   if(c.over) then self:replace(s, c.over); end
   self:put(s);
-  if(keep) then self:keep_heads(s, nets); end
+  if(keep or s.open_ends) then self:keep_heads(s, nets, keep); end
   for i, n in ipairs(nets) do
     n.path = Router.route(self.map, n, ends(n), INF, wide);
     Router.put(self.map, n);
@@ -2093,6 +2094,11 @@ function Plan:place(s)
     cands = {{x=s.at.x, y=s.at.y, score=0, est=0, placed=0}};
     s.at = nil;
   end
+  local late = self:on_top(s);
+  if(late and self:other_senders(s, ins, cands)) then
+    local other = self:candidates(s, ins, true);
+    if(#other > 0) then cands = other; end
+  end
   -- (the first of blocks its stage builds one on the end of the other: a spot counts as many of them as fit there in line)
   -- (one fed by a block of its stage already placed is not the first: it goes on the end of that one)
   local first = true;
@@ -2129,15 +2135,25 @@ function Plan:place(s)
   while(#top > C.TOP) do table.remove(top); end
   local best, keep, wide = top[1], nil, nil;
   if(#ins > 0 and #top > 1) then
-    local bc, open = INF, false;
-    for i, c in ipairs(top) do
-      local cost, lost = self:try_at(s, c, ins);
-      local v = cost + c.score - c.est;
-      if(v < bc) then bc, best, open = v, c, #lost == 0; end
+    -- (a late block's own belts first leave the tile past each of its ends free, for the next late block: on seed 1 the copper of
+    -- `structures` ran right along its ends, 2026-12-26; where that lets no spot through, as without it)
+    local was = {};
+    for i, n in ipairs(ins) do was[i] = n; end
+    for pass = late and 1 or 2, 2 do
+      s.open_ends = pass == 1 or nil;
+      for i, n in ipairs(was) do ins[i] = n; end
+      local bc, open = INF, false;
+      for i, c in ipairs(top) do
+        local cost, lost = self:try_at(s, c, ins);
+        local v = cost + c.score - c.est;
+        if(v < bc) then bc, best, open = v, c, #lost == 0; end
+      end
+      if(late and not open) then best, keep, wide, open = self:open_spot(s, ins, cands, best); end
+      if(open) then break; end
     end
-    if(self:on_top(s) and not open) then best, keep, wide = self:open_spot(s, ins, cands, best); end
   end
   self:settle(s, best, ins, keep, wide);
+  s.open_ends = nil;
   for i, n in ipairs(ins) do self.nets[#self.nets + 1] = n; end
   return true;
 end
@@ -2145,18 +2161,46 @@ end
 -- Whether cell s is of a stage placed last (`on_top`).
 function Plan:on_top(s) return self.stages[s.from].on_top == true; end
 
+-- The belts of a late block s whose sender's end has no way, in the wide window too, to any of the C.TOP cheapest spots of
+-- `cands` (closed in by what stands): each from the next free sender that has one, if any (seeds 1 and 950356627 with an iron pair
+-- kept, 2026-12-26: the end of the second circuit line). Whether any was changed. Not for a head two items share.
+function Plan:other_senders(s, ins, cands)
+  local changed = false;
+  for i, n in ipairs(ins) do
+    local alone = n.t == s;
+    for j, item in ipairs(s.shape.takes) do
+      if(item ~= n.item and same_port(s.shape, "in", n.item, item)) then alone = false; end
+    end
+    local function has_way(m)
+      for j = 1, min(#cands, C.TOP) do
+        local sum, lost = self:try_at(s, cands[j], {m}, false, Router.WIDE);
+        if(#lost == 0) then return true; end
+      end
+      return false;
+    end
+    local but, m = {}, n;
+    while(alone and m and not has_way(m)) do
+      but[m.o] = true;
+      local p = self:pick_sender(s, n.item, nil, but);
+      m = p and self:net(p.o, s, n.item, max(0.5, min(rate().belt, p.f)));
+    end
+    if(alone and m and m ~= n) then ins[i] = m; changed = true; end
+  end
+  return changed;
+end
+
 -- A spot of `cands` for cell s of a stage placed last that lets every belt of `ins` through, when none of the first C.TOP
 -- does (`best` is the cheapest of those): on a finished base no belt makes way later. The first spot past them that does;
 -- with no such spot, all of them again with the belts that had no way from the best one laid first (`ins` is put in that
--- order). Then the same with each belt kept off the tiles before the block's other heads (keep_heads), last in the wider
--- window of lay_wide too (seed 950356627, 2026-12-26: the ground held for the furnaces lay across the way of the plastic, and
+-- order). Then the same with each belt kept off the tiles before the block's other heads (keep_heads), then in the wider
+-- window of lay_wide too, last in one wider still (Router.FAR: round a red column that 13 lab columns grew on, seed 4) (seed 950356627, 2026-12-26: the ground held for the furnaces lay across the way of the plastic, and
 -- the copper over the tile before its head). `best` when nothing helps. Returns the spot, whether the heads
--- are kept and the window to lay it in.
+-- are kept, the window to lay it in and whether every belt has a way.
 function Plan:open_spot(s, ins, cands, best)
   local was = {};
   for i, n in ipairs(ins) do was[i] = n; end
-  for step = 1, 3 do
-    local keep, wide = step > 1, step == 3 and Router.WIDE or nil;
+  for step = 1, 4 do
+    local keep, wide = step > 1, step == 3 and Router.WIDE or step == 4 and Router.FAR or nil;
     for i, n in ipairs(was) do ins[i] = n; end
     for round = 0, #ins - 1 do
       if(round > 0) then
@@ -2168,34 +2212,39 @@ function Plan:open_spot(s, ins, cands, best)
       end
       for i = (round > 0 or keep) and 1 or C.TOP + 1, #cands do
         local sum, lost = self:try_at(s, cands[i], ins, keep, wide);
-        if(#lost == 0) then return cands[i], keep, wide; end
+        if(#lost == 0) then return cands[i], keep, wide, true; end
       end
     end
   end
   return best;
 end
 
--- The tile before each head and end of cell s that a belt of `nets` is for, closed to the others of them (SiteMap:closed;
--- n.shut, until they are laid).
-function Plan:keep_heads(s, nets)
-  local at = {};
+-- The tile before each head and end of cell s that a belt of `nets` is for, closed to the others of them (`keep`), and the one
+-- past each of its ends, closed to those it is not for (`s.open_ends`, Plan:place). SiteMap:closed; n.shut, until they are laid.
+function Plan:keep_heads(s, nets, keep)
+  local at, shut = {}, {};
   for i, n in ipairs(nets) do
     local e = ends(n);
     local t = e and not e.direct and (n.t == s and e.g or e.s);
     at[i] = t and key(t[1], t[2]) or false;
+    if(keep and at[i]) then shut[#shut + 1] = at[i]; end
+  end
+  for i, item in ipairs(s.open_ends and s.shape.sends or EMPTY) do
+    local e = s.shape.ports.out[item];
+    if(e) then shut[#shut + 1] = key(s.at.x + e.x + DXY[e.d][1], s.at.y + e.y + DXY[e.d][2]); end
   end
   for i, n in ipairs(nets) do
     n.shut = {};
-    for j, k in ipairs(at) do if(k and k ~= at[i]) then n.shut[k] = true; end end
+    for j, k in ipairs(shut) do if(k ~= at[i]) then n.shut[k] = true; end end
   end
 end
 
--- The cells of the stages placed last (`on_top`; user, 2026-12-26): one by one, columns first, when the rest of the base
--- stands. Nothing of the rest moves for them, no belt of it is laid anew; what finds no spot or no way is told as for any other.
+-- The cells of the stages placed last (`on_top`; user, 2026-12-26): one by one, columns first, then what belts feed, last the
+-- shore blocks that make no power (kind "power", no belts: AcidPlant), when the rest of the base stands. Nothing of the rest moves for them, no belt of it is laid anew; what finds no spot or no way is told as for any other.
 function Plan:place_on_top()
   local cells = {};
   for i, c in ipairs(self.cells) do if(c.kind and not c.at and self:on_top(c)) then cells[#cells + 1] = c; end end
-  for i, kind in ipairs({"column", "net"}) do
+  for i, kind in ipairs({"column", "net", "power"}) do
     for j, s in ipairs(cells) do if(s.kind == kind) then self:place(s); end end
   end
 end

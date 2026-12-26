@@ -198,6 +198,10 @@ return {
           build = {"LowDensityLine"},
           on_top = true,
           needs = {researched = {"logistics", "fast-inserter", "low-density-structure"}, stages = {"production"}}},
+        {key = "processors",
+          build = {"AcidPlant", "ProcessorLine"},
+          on_top = true,
+          needs = {researched = {"fast-inserter", "processing-unit"}, stages = {"blue", "structures"}}},
       }},
   },
 };

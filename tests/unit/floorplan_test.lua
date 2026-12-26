@@ -492,8 +492,9 @@ T.describe("Floorplan.Plan place_on_top", function()
     return out
   end
   -- the plan of `stages`, its stats and the ids of the cells in the order they were placed
-  local function plan(stages)
+  local function plan(stages, ground)
     Lab.reset()
+    if ground then ground() end
     Lab.patch("iron-ore", -30, -36, -12, -6)
     Lab.patch("stone", 10, -36, 28, -10)
     local P = Floorplan.new{ map = SiteMap.scan(Lab.surface(), game.forces.player, { x0 = -40, y0 = -40, x1 = 39, y1 = 39 }),
@@ -526,6 +527,17 @@ T.describe("Floorplan.Plan place_on_top", function()
     T.eq(stats.no_way, 0, "every belt has a way")
     T.same(old(P), before, "the earlier blocks and belts")
     for _, c in ipairs(P.cells) do T.truthy(c.res.ok, c.id .. " fits") end
+  end)
+
+  T.it("a shore block that makes no power is placed last of all, on the shore, and moves nothing", function()
+    local before = old(plan(BASE))
+    local function lake() for x = -4, 3 do for y = 20, 27 do Lab.water(x, y) end end end
+    local P, stats, placed = plan(with{ key = "C", build = { "AcidPlant", "StoneDrills", "BrickSmelter" }, on_top = true }, lake)
+    T.same({ placed[#placed - 2], placed[#placed - 1], placed[#placed] }, { "C#2", "C#3", "C#1" }, "after the late columns and what belts feed")
+    T.truthy(P.cell["C#1"].at, "it has a spot")
+    T.truthy(P.cell["C#1"].res.ok, "that fits")
+    T.eq(stats.placed, 6, "all placed")
+    T.same(old(P), before, "the earlier blocks and belts")
   end)
 
   T.it("without the mark the late drills go before the older belt-fed blocks", function()
@@ -573,9 +585,9 @@ T.describe("Floorplan.Plan place_on_top", function()
   T.it("then keeps the tiles before the heads free, and looks in the wider window last", function()
     local steps, open_at = {}, nil
     local P = setmetatable({ try_at = function(self, s, c, nets, keep, wide)
-      local step = (keep and "keep" or "plain") .. (wide and " wide" or "")
+      local step = (keep and "keep" or "plain") .. (wide == Router.FAR and " far" or wide and " wide" or "")
       if steps[#steps] ~= step then steps[#steps + 1] = step end
-      T.truthy(not wide or wide == Router.WIDE, "the window of lay_wide")
+      T.truthy(not wide or wide == Router.WIDE or wide == Router.FAR, "the window of lay_wide, or the last one")
       return 0, (step == open_at and c.n == 2) and {} or { nets[1] }
     end }, Floorplan.Plan)
     local cands = spots()
@@ -591,6 +603,11 @@ T.describe("Floorplan.Plan place_on_top", function()
     T.eq(keep, true)
     T.eq(wide, Router.WIDE)
     T.same(steps, { "plain", "keep", "keep wide" })
+    steps, open_at = {}, "keep far"
+    spot, keep, wide = P:open_spot({}, { { item = "a" }, { item = "b" } }, cands, cands[1])
+    T.eq(spot.n, 2)
+    T.eq(wide, Router.FAR)
+    T.same(steps, { "plain", "keep", "keep wide", "keep far" })
   end)
 
   T.it("a belt laid with the heads kept goes round the tile before the block's other head, and leaves no mark", function()
@@ -616,6 +633,48 @@ T.describe("Floorplan.Plan place_on_top", function()
     T.eq(over(), false, "round it")
     T.truthy(b.path, "both have a way")
     T.eq(a.shut or b.shut, nil, "no mark left")
+  end)
+
+  -- (seed 1, 2026-12-26: the copper of the low density line ran right along its own ends, so nothing got away from them)
+  T.it("a late block's own belts leave the tile past each of its ends free", function()
+    Lab.reset()
+    local map = SiteMap.scan(Lab.surface(), game.forces.player, { x0 = -30, y0 = -30, x1 = 30, y1 = 30 })
+    local s = { id = "s", at = { x = 10, y = 0 }, from = 0, till = math.huge, open_ends = true,
+      shape = { sends = { "c" }, ports = { ["in"] = { a = { x = 0, y = 0, d = 1 } }, out = { c = { x = 0, y = 5, d = 3 } } } } }
+    local south = { id = "south", at = { x = 9, y = 20 }, from = 0, till = math.huge,
+      shape = { ports = { out = { a = { x = 0, y = 0, d = 0 } }, ["in"] = {} } } }
+    local a = { id = "a", o = south, t = s, item = "a", w = 1, from = 0, till = math.huge, ug = false }
+    local P = setmetatable({ map = map, put = function() end }, Floorplan.Plan)
+    local function over()
+      for _, t in ipairs(a.path.tiles) do if t[1] == 9 and t[2] == 5 then return true end end
+      return false
+    end
+    P:settle(s, { x = 10, y = 0 }, { a })
+    T.eq(over(), false, "round it")
+    T.eq(a.shut, nil, "no mark left")
+    Router.take(map, a); a.path, s.open_ends = nil, nil
+    P:settle(s, { x = 10, y = 0 }, { a })
+    T.eq(over(), true, "straight over it when not asked to")
+  end)
+
+  T.it("a sender whose end nothing gets away from is passed over for the next one that has a way", function()
+    local s = { shape = { takes = { "a", "b" }, ports = { ["in"] = { a = { x = 0, y = 0, d = 1 }, b = { x = 0, y = 5, d = 1 } } } } }
+    local shut = { one = true, two = true }
+    local P = setmetatable({
+      try_at = function(self, _, c, nets) return 0, shut[nets[1].o] and { nets[1] } or {} end,
+      pick_sender = function(self, _, item, want, but)
+        for _, o in ipairs({ "one", "two", "three" }) do if not but[o] then return { o = o, f = 1 } end end
+      end,
+      net = function(self, o, t, item) return { o = o, t = t, item = item } end }, Floorplan.Plan)
+    local a, b = { o = "four", t = s, item = "a" }, { o = "one", t = s, item = "b" }
+    local ins = { a, b }
+    T.eq(P:other_senders(s, ins, spots()), true)
+    T.eq(ins[1], a, "the one that has a way stays")
+    T.eq(ins[2].o, "three")
+    shut.three = true
+    ins = { a, b }
+    T.eq(P:other_senders(s, ins, spots()), false, "none has a way")
+    T.eq(ins[2], b, "the first stays, its belt told as having no way")
   end)
 
   T.it("looks for the older belts in the wider window before the late blocks are placed, and for the late ones after", function()

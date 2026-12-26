@@ -23,7 +23,8 @@
     stages: stages of the goal's own, as those of the start, for what the kit cannot be worked back to yet; kept_from = <stage>:
     the ground of its blueprints is kept from that stage on (its `reserve`), so that what comes between does not close their belts'
     way. on_top = true: the plan of the base places its blueprints last, when the rest is finished, and moves nothing for them
-    (Plan:place_on_top); not for a block with coal on a belt, power, labs or burners, nor with kept_from (make-order.js refuses it)
+    (Plan:place_on_top); not for a block with coal on a belt, labs or burners, nor what makes power (a shore block that makes none, as
+    AcidPlant, may), nor with kept_from (make-order.js refuses it)
   kit: what gives an item, one unit of it, in the order wanted. A unit is added while the goal's rate takes more of `item`
     than what stands makes (or it is built of what nothing makes); it goes into the phase before its goal's when
     everything it takes is researched there, so that the bot builds it while the labs work, after what that phase's own goal asks for.
@@ -131,7 +132,8 @@ return {
   -- engines-3: without it 950356627 has no way for iron to the pair; that of steel-line too: without it one steel block of
   -- seed 1 goes ahead of its coal (feed-order.js). bricks and production are on_top (user, 2026-12-26): placed with the rest they
   -- moved nine older blocks of seed 1, the two blue ones among them (docs/build-order.md). structures (2026-12-26): the first thing of
-  -- utility science, on plastic by belt (PlasticPlantBelt in the kit for it) and steel out of a chest
+  -- utility science, on plastic by belt (PlasticPlantBelt in the kit for it) and steel out of a chest. processors (2026-12-26): the
+  -- second, one copy; its iron out of a chest (no iron line has a free end), its acid by the bot's pipe from the plant on the shore
   goals = {
     {milestone = "logistic-science-pack", rate = 45, research = true, after = {R22 = "the labs take one stage's research at a time"}},
     {milestone = "oil-gathering", rate = 45},
@@ -152,7 +154,9 @@ return {
       {key = "production", build = {"ProductionScienceLine"}, on_top = true,
         after = {modules = "its red circuits are the half the module machines are not given (takes_from)"}},
       {key = "structures", build = {"LowDensityLine"}, on_top = true,
-        after = {production = "nothing takes the structures yet: what production science needs stands first"}}}},
+        after = {production = "nothing takes the structures yet: what production science needs stands first"}},
+      {key = "processors", build = {"AcidPlant", "ProcessorLine"}, on_top = true,
+        after = {structures = "its copper comes past the structures", blue = "its red circuits come off the end of the blue block (seeds 4, 42, 950356627)"}}}},
   },
 
   kit = {

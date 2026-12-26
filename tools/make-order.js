@@ -82,7 +82,9 @@ function notOnTop(s) {
   for (const name of list(s.build)) {
     const e = LIBRARY[name] || {};
     if ([e.takes, e.sends, e.carries].some(v => list(v).includes('coal'))) return name + ' has coal on a belt, and the coal lines are laid before';
-    if (e.power || e.lab || e.shared || (e.resource && !e.partial)) return name + ' is no drill column or belt-fed block';
+    // (a shore block that makes no power, as AcidPlant, is placed like a power row but nothing hangs on it)
+    const shore = e.resource === 'water' && !blockOf(name).power;
+    if (e.lab || e.shared || (e.resource && !e.partial && !shore)) return name + ' is no drill column, belt-fed or shore block';
   }
   return null;
 }
@@ -930,6 +932,7 @@ function selftest(base) {
     ['two stages keep ground from one host: a cell for each blueprint of both', keptStages.length > 1 && new Set(keptStages.map(s => s.kept_from)).size < keptStages.length, 'no such stages'],
     refused('a stage placed last by the plan, with coal on a belt', p => { stage(p, 'steel-1').on_top = true; }, /steel-1 can't be on_top: \w+ has coal on a belt/),
     refused('a stage placed last by the plan, of power', p => { stage(p, 'power-silo').on_top = true; }, /power-silo can't be on_top/),
+    refused('a stage placed last by the plan, of power that takes no coal by belt', p => { stage(p, 'processors').build = ['SteamPower']; }, /processors can't be on_top: SteamPower is no/),
     refused('a stage placed last by the plan, with its ground kept', p => { stage(p, 'production').kept_from = 'engines-3'; }, /production can't be on_top: it fills or keeps ground/),
     refused('a stage after one that is nowhere', p => { stage(p, 'R14').after = { nowhere: 'x' }; }, /no stage/),
     refused('a stage after one of a later phase', p => { stage(p, 'R14').after = { 'steel-1': 'x' }; }, /later phase/),

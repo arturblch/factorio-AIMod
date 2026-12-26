@@ -22,7 +22,7 @@ require 'util/site_map'
   the others closed, the lighter net giving way.
   A net is {id=, o=, t= (its cells), w=, from=, till=, ug=, path=}.
 ]]
-Router = {TURN=1.5, ORE=3, UG_PEN=4, UG_MAX=5, MARGIN=40, ITERS=8, VISITS=200000, LOOP=12, WIDE=2};
+Router = {TURN=1.5, ORE=3, UG_PEN=4, UG_MAX=5, MARGIN=40, ITERS=8, VISITS=200000, LOOP=12, WIDE=2, FAR=3};
 
 local key = SiteMap.key;
 local DXY = {[0]={0, -1}, {1, 0}, {0, 1}, {-1, 0}};

@@ -37,7 +37,7 @@ const Chip = (() => {
   };
   // util/ratios.lua: electric drill on ore, stone furnace on plates, yellow belt, items a second
   const RATE = { ed: 0.5, furnace: 0.3125, belt: 15 };
-  const R = { TURN: 1.5, ORE: 3, UG_PEN: 4, UG_MAX: 5, MARGIN: 40, ITERS: 8, VISITS: 200000, LOOP: 12, WIDE: 2 };
+  const R = { TURN: 1.5, ORE: 3, UG_PEN: 4, UG_MAX: 5, MARGIN: 40, ITERS: 8, VISITS: 200000, LOOP: 12, WIDE: 2, FAR: 3 };
   const DXY = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // north, east, south, west
   const LINE = [[0, 1], [-1, 0], [0, -1], [1, 0]];  // the way the lines run (Orientation)
 
@@ -763,10 +763,11 @@ const Chip = (() => {
     }
 
     // (want: the across position of the column a plate line should come from, to make a pair with the other plate's)
-    pickSender(s, item, want) {
+    // (but: cells passed over, otherSenders)
+    pickSender(s, item, want, but) {
       let best = null;
       for (const o of this.cells) {
-        if (!(o !== s && o.at && overlaps(o, s) && o.shape.ports.out[item] && fillsHead(o.shape, s.shape, item) && (!s.bp.fed_by || o.name === s.bp.fed_by))) continue;
+        if (!(o !== s && o.at && !(but && but.has(o)) && overlaps(o, s) && o.shape.ports.out[item] && fillsHead(o.shape, s.shape, item) && (!s.bp.fed_by || o.name === s.bp.fed_by))) continue;
         if (s.bp.takes_from && s.bp.takes_from[item] && o.name !== s.bp.takes_from[item]) continue;
         // (the ends a blueprint keeps feed only copies of it)
         if (o.name !== s.name && has(o.bp.keeps, item)) continue;
@@ -1149,7 +1150,7 @@ const Chip = (() => {
       s.at = { x: c.x, y: c.y, after: c.after, before: c.before };
       if (c.over) this.replace(s, c.over);
       this.put(s);
-      if (keep) this.keepHeads(s, nets);
+      if (keep || s.openEnds) this.keepHeads(s, nets, keep);
       let sum = 0;
       for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity, wide); put(this.map, n); sum += routed(n); }
       this.lost = nets.filter(n => !n.path); // (the second value of the mod's Plan:try_at)
@@ -1163,7 +1164,7 @@ const Chip = (() => {
       s.at = { x: c.x, y: c.y, after: c.after, before: c.before };
       if (c.over) this.replace(s, c.over);
       this.put(s);
-      if (keep) this.keepHeads(s, nets);
+      if (keep || s.openEnds) this.keepHeads(s, nets, keep);
       for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity, wide); put(this.map, n); n.shut = undefined; }
     }
     // How many cells of s's stage after it stand one straight on the end of the one before from spot c of s.
@@ -1583,6 +1584,8 @@ const Chip = (() => {
         cands = [{ x: s.at.x, y: s.at.y, score: 0, est: 0, placed: 0 }];
         s.at = null;
       }
+      const late = !!this.stages[s.from].on_top;
+      if (late && this.otherSenders(s, ins, cands)) { const c = this.candidates(s, ins, true); if (c.length) cands = c; }
       // (the first of blocks its stage builds one on the end of the other: a spot counts as many of them as fit there in line)
       // (one fed by a block of its stage already placed is not the first: it goes on the end of that one)
       const first = !ins.some(n => n.t === s && n.o.key === s.key && n.o.at);
@@ -1612,26 +1615,51 @@ const Chip = (() => {
       top = top.slice(0, C.TOP);
       let best = top[0], keep, wide;
       if (ins.length && top.length > 1) {
-        let bc = Infinity;
-        let open = false;
-        for (const c of top) {
-          const v = this.tryAt(s, c, ins) + c.score - c.est;
-          if (v < bc) { bc = v; best = c; open = !this.lost.length; }
+        // (a late block's own belts first leave the tile past each of its ends free, for the next late block; else as without)
+        const was = [...ins];
+        for (const ends of late ? [true, false] : [false]) {
+          s.openEnds = ends;
+          ins.splice(0, ins.length, ...was);
+          let bc = Infinity, open = false;
+          for (const c of top) {
+            const v = this.tryAt(s, c, ins) + c.score - c.est;
+            if (v < bc) { bc = v; best = c; open = !this.lost.length; }
+          }
+          if (late && !open) [best, keep, wide, open] = this.openSpot(s, ins, cands, best);
+          if (open) break;
         }
-        if (this.stages[s.from].on_top && !open) [best, keep, wide] = this.openSpot(s, ins, cands, best);
       }
       this.settle(s, best, ins, keep, wide);
+      s.openEnds = undefined;
       for (const n of ins) this.nets.push(n);
       return true;
+    }
+
+    // (floorplan.lua: Plan:other_senders) A late block's sender whose end no line gets away from, in the wide window too, to none of
+    // the cheapest spots: the next free one that has a way, if any. Whether any was changed.
+    otherSenders(s, ins, cands) {
+      let changed = false;
+      ins.forEach((n, i) => {
+        if (n.t !== s || s.shape.takes.some(item => item !== n.item && samePort(s.shape, 'in', n.item, item))) return;
+        const but = new Set();
+        let m = n;
+        while (m && !cands.slice(0, C.TOP).some(c => { this.tryAt(s, c, [m], false, R.WIDE); return !this.lost.length; })) {
+          but.add(m.o);
+          const p = this.pickSender(s, n.item, undefined, but);
+          m = p && this.net(p.o, s, n.item, Math.max(0.5, Math.min(RATE.belt, p.f)));
+        }
+        if (m && m !== n) { ins[i] = m; changed = true; }
+      });
+      return changed;
     }
 
     // (floorplan.lua: Plan:open_spot) On a finished base no belt makes way later: with none of the first C.TOP spots letting
     // every line through, the first spot past them that does; with no such spot, all of them again with the lines that had no way
     // from the best one laid first. Then the same with each line kept off the tiles before the block's other heads
-    // (keepHeads), last in the wider window of layWide too. [the spot, whether the heads are kept, the window to lay it in]
+    // (keepHeads), then in the wider window of layWide too, last in one wider still (R.FAR). [the spot, whether the heads are kept, the window to lay it in]
     openSpot(s, ins, cands, best) {
       const was = [...ins];
-      for (const [keep, wide] of [[false], [true], [true, R.WIDE]]) {
+      for (const [keep, wide] of [[false], [true], [true, R.WIDE], [true, R.FAR]]) {
         ins.splice(0, ins.length, ...was);
         for (let round = 0; round < ins.length; round++) {
           if (round) {
@@ -1641,18 +1669,20 @@ const Chip = (() => {
           }
           for (let i = round || keep ? 0 : C.TOP; i < cands.length; i++) {
             this.tryAt(s, cands[i], ins, keep, wide);
-            if (!this.lost.length) return [cands[i], keep, wide];
+            if (!this.lost.length) return [cands[i], keep, wide, true];
           }
         }
       }
       return [best];
     }
 
-    // (floorplan.lua: Plan:keep_heads) The tile before each head and end of cell s that a line of `nets` is for, closed to the others.
-    keepHeads(s, nets) {
+    // (floorplan.lua: Plan:keep_heads) The tile before each head and end of cell s that a line of `nets` is for, closed to the others (`keep`),
+    // and the one past each of its ends, closed to those the end is not for (`s.openEnds`)
+    keepHeads(s, nets, keep) {
       const tile = n => { const e = ends(n); return e && !e.direct ? this.map.key(...(n.t === s ? e.g : e.s)) : null; };
-      const at = nets.map(tile);
-      nets.forEach((n, i) => { n.shut = new Set(at.filter(k => k !== null && k !== at[i])); });
+      const at = nets.map(tile), shut = keep ? [...at] : [];
+      if (s.openEnds) for (const item of s.shape.sends) { const e = s.shape.ports.out[item]; if (e) shut.push(this.map.key(s.at.x + e.x + DXY[e.d][0], s.at.y + e.y + DXY[e.d][1])); }
+      nets.forEach((n, i) => { n.shut = new Set(shut.filter(k => k !== null && k !== at[i])); });
     }
 
     // What whole plans are compared by, in a fixed order (user, 2026-12-18): first the nets with no way, then the belts.
@@ -1974,11 +2004,12 @@ const Chip = (() => {
       }
       return free[0].x;
     }
-    // The cells of the stages placed on top (`on_top`): one by one, columns first, when the rest of the base stands. Nothing
+    // The cells of the stages placed on top (`on_top`): one by one, columns first, then what belts feed, last the shore
+    // blocks that make no power (kind 'power', no belts), when the rest of the base stands. Nothing
     // of the rest moves for them, no belt of it is laid anew; what finds no spot or no way is told as for any other.
     placeOnTop() {
       const cells = this.cells.filter(c => c.kind && !c.at && this.stages[c.from].on_top);
-      for (const kind of ['column', 'net']) for (const s of cells) if (s.kind === kind) this.place(s);
+      for (const kind of ['column', 'net', 'power']) for (const s of cells) if (s.kind === kind) this.place(s);
     }
     level() {
       const ys = this.cells.filter(c => c.at && smelts(c)).map(c => c.at.y).sort((a, b) => a - b);
