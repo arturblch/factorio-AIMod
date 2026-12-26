@@ -63,3 +63,22 @@ Attempt 12, seven rules: 1, 4, 6 not worse, 2 read, 3 passes, 5 not compared, 7 
 Seven rules of 14: 1 passes by the order, not measured in a game; 2 passes on seed 4, seed 1 two joins (the user's word);
 3 passes; 4 older blocks unchanged, the pack block 17 % cut, over 5 % as before; 5 passes in part (`history` not run);
 6 not worse, excess 11 -> 9 %, still over 3 %; 7 worse in 2 of 20 and the power row's free end 8 -> 0 (the user: accept).
+
+## Attempt 15
+
+| # | Hypothesis | Prediction | Result | Accepted |
+|---|---|---|---|---|
+| 15 | Checkpoint 4a: red circuits split to the electric furnaces, the module line wider, belt ends turned off foreign belts (`.claude/runs/2026-12-26-checkpoint-4/`) | packs go on for 60 min; 100 or more circuits into the furnaces in 20 min; 4-6 packs a minute, 4b probably not | 4a true; circuits 210, 205; 7.95 a minute; milestones as the best run, checkpoints 1-3 held, stalled 404.0; furnaces waiting for circuits under 20 % at first only | yes, b42945b (checkpoint 4a) |
+
+Seven rules of 15, none worse:
+1 not worse (still not under 10 %); 2 passes; 3 passes; 4 not worse, over 5 % on shared belts as before; 5 passes in part
+(`history` not run); 6 not worse, excess 9 %, still over 3 %; 7 not worse, better in 2 of 20 planner cases (8 -> 10 stand).
+
+## Attempt 16
+
+| # | Hypothesis | Prediction | Result | Accepted |
+|---|---|---|---|---|
+| 16 | Checkpoint 5a: a plastic plant with a belt out, a steel chest at the block, a wider search for late belts (`.claude/runs/2026-12-26-after-4a/`) | structures made by machines within 20 min of its stage, no milestone or checkpoint lost | true: 108; plastic by belt, none by the bot; milestones as the best run, 1 +84, 2 47.2, 3 686 packs, 4a least 48; copper now the limit; stalled 400.3 | yes, e943b28 (checkpoint 5a) |
+
+Seven rules of 16, none worse: 1 passes; 2 passes; 3 passes; 4 not worse, the new block 10 % cut (over 5 %, shared belts); 5 passes
+in part (`history` not run); 6 not worse, excess 9 %, still over 3 %; 7 not worse, 10 of 20 cases stand, the same ones.
