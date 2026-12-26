@@ -6,27 +6,28 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 
 - Minutes here are a record: since 2026-12-25 (user) they accept or reject nothing (`docs/rocket-loop.md`, "Goal").
 - Last milestone reached: `rocket-fuel`, minute 206.8; `utility-science-pack` 181.6, `processing-unit` 127.3,
-  chemical 81.5 (seed 4, one game, `-Scenario rocket`, limit 480). `rocket-silo` not reached: stalled at 300.5 in
-  `productivity-module-3` (electric furnaces get no red circuits, so production packs stop at 129).
-- Best run: `.claude/runs/2026-12-26-coal-join/`, accepted code 7b84c97. Saves of that game, minutes 60-300: `saves/`
-  in that folder.
+  chemical 81.5 (seed 4, one game, `-Scenario rocket`, limit 480). `rocket-silo` not reached.
+- Best run: `.claude/runs/2026-12-26-checkpoint-4/`, accepted code b42945b. Saves of that game, minutes 60-310:
+  `saves/` in that folder (their `made.txt` names fcb2556 plus the files since committed as b42945b).
+- How it ended: stalled at 404.0 in `land-mine`, a side research (military packs by hand, five at a time; last thing
+  built 384.1). The one research left on the way is `rocket-silo`, which needs 1000 utility packs nobody makes (5).
 - `.claude/saves/` is stale (the order, the blueprints and the plan of the base changed): make anew before a step needs
-  one (`docs/rocket-loop.md`, "Runs from a save").
-- Round in progress: checkpoint 4a, folder `.claude/runs/2026-12-26-checkpoint-4/` (`analysis.md`, `plan.md`).
+  one (`docs/rocket-loop.md`, "Runs from a save"), or use the best run's.
+- No round in progress.
 
 ## Current blocker and checkpoints
 
-Production packs stand in the order since 7b84c97, too few of them; nothing makes utility packs (1000 needed).
+Production packs stand in the order and last, too slowly (723 made of 1600); nothing makes utility packs (1000 needed).
 To be built (user, 2026-12-23), production first. Checkpoints (seed 4, `-Scenario rocket`, from the start; 4-6 by
 recipes, not measured):
 
 | # | Checkpoint | Number | State |
 |---|---|---|---|
-| 1 | steel on a belt from its own block | +36 a minute over before, 10 min mean | reached; 7b84c97: +77 (98.9 at 243), falls after 245 but stays above the run before |
-| 2 | red circuits | 45 a minute, 10 min mean | reached; 7b84c97: 46.6 at 237 only; does not last |
-| 3 | first production pack in a lab | 1 | reached, 7b84c97: 129 made by machines, 112 into labs, the first round at 262; none made after 284 |
-| 4a | production packs go on | from the first pack made, at least one made by machines in every 10 minutes for 60 minutes | next, this round; best run: first at about 261, none after 284 |
-| 4b | production packs at a rate (the old 4, unchanged) | 8 a minute, 20 min mean | after 4a; best 20 min so far 6.2 (ending 278); needs steel from its own ore (`own-ore.md`) |
+| 1 | steel on a belt from its own block | +36 a minute over before, 10 min mean | reached; b42945b: +76 (98.6 at 241) |
+| 2 | red circuits | 45 a minute, 10 min mean | reached; b42945b: 48.9 at 277 |
+| 3 | first production pack in a lab | 1 | reached; b42945b: 723 made, 713 into labs |
+| 4a | production packs go on | from the first pack made, at least one made by machines in every 10 minutes for 60 minutes | reached, b42945b: first at 267, least in any 10 minutes of the next 60: 42; none without up to the end |
+| 4b | production packs at a rate (the old 4, unchanged) | 8 a minute, 20 min mean | open, next; b42945b: 7.95 (159 packs in 280-300), does not last (6.9 at 320, 6.0 at 340) |
 | 5 | first utility pack in a lab | 1 | |
 | 6 | `rocket-silo` | reached | |
 
@@ -35,18 +36,21 @@ recipes, not measured):
 - Deadlines taken out 2026-12-25 (user: first the rocket, then speed). 2 and 4b are rates: a slower flow does too, if the packs still
   come before the run's limit (480 min). By the recipes `rocket-silo` takes about 5300 red circuits for its 1600 production packs.
 
-### For the next rounds (`.claude/runs/2026-12-26-coal-join/verdict.md`, `watch-verdict.md`; one game)
+### What holds 4b (`.claude/runs/2026-12-26-checkpoint-4/verdict.md`, `watch-verdict.md`; one game)
 
-- First: of 719 red circuits made in minutes 280-300 the two electric furnaces got 10 (385 to `ModuleLine`, 330 to the
-  blue blocks while the labs stood). They share a belt of the first circuit line with blue block 1. Modules are far
-  oversupplied: 355 for 129 packs, which take 43. Plastic is short for all eight circuit machines too (carried by hand);
-  which of the two is the smaller thing to mend is not settled.
-- Then steel past 255: its furnaces wait for iron (72 % at 270) while iron block 2 stands with full output.
-- `carry_packs` waits for 20: 17 production packs stayed with the bot. Green packs to 5 of 21 labs go by hand.
-- Stage B (after the first launch): two joins on seed 1, stone with bricks and red circuits into the steel line of
-  `production`, on the `KNOWN` list of `tools/planner/verdict.js`; seed 42 has one and fails on `RedScienceAtColumn`.
-- Not seen in a game: the second power tail (`power-silo`) is through at 233.1 with all 12 boilers working, seed 4 only.
-- Utility packs and the silo have nothing in the order.
+- Plastic for the red circuits, minutes 295-350 (11 readings of the bot's): 74-76 a minute reach circuit machines that
+  want 250-261, the plastic plants stand with full output 31 %, the bot carries all of it to 8 of 8 machines. Start here.
+  The second electric furnace on the belt starves of circuits (98 % at 337); the first is served.
+- Then iron ore for steel block 1 (355 on): iron block 1 short of ore 27 % while 14 of 30 iron drills stand with full
+  output (385). Iron for the rail sticks held before plastic (275-290, delivery by the bot).
+- From 362 only `rocket-silo` takes production packs, and it waits for utility packs: the makers fall short and nobody
+  takes them. At 6.3 a minute its 1000 production packs take about 160 minutes; the limit is 480.
+- Mended: the circuits are split (furnaces 210 in 20 min against 10, modules 210 against 410). No joins are left on any
+  of the four planner maps (the two accepted ones on seed 1 are gone, and seed 42's); `KNOWN` in `verdict.js` is empty.
+  Seed 42 still fails on `RedScienceAtColumn`.
+- Rule 7, told: the blue science row's free north end 32 -> 0 tiles (`production` stands there); its south end stays free
+  for 60+, so the check is not worse. A third blue block, if utility or the silo ask, has the south end only.
+- Not seen in a game: a turned belt end (seed 4 has none). Utility packs and the silo have nothing in the order.
 
 ## User decisions, 2026-12-24
 
@@ -71,15 +75,16 @@ recipes, not measured):
 
 | # | Hypothesis | Prediction | Result | Accepted |
 |---|---|---|---|---|
-| 12 | Checkpoint 2: red circuits for production science (`.claude/runs/2026-12-24-red-circuits/plan.md`), played with the bot's reading and the upkeep queue (`.claude/runs/2026-12-25-queue/`) | 45-48 circuits a minute, then about 40; `modules` through by 131 | 47.3 at most, 33-39 from 270; `modules` 224.8; milestones as the best run, stalled 301.3; rule 7 worse in 3 of 20 (the user: accept) | yes, e58d73d (checkpoint 2) |
 | 13 | Checkpoint 3: production science in the order, late stages placed last (`.claude/runs/2026-12-25-production-pack/`) | first pack in a lab; no milestone or checkpoint lost | checkpoint 3 shown (30 made, 12 in labs); checkpoint 1 lost (+22 steel a minute, 36 asked): coal of the new power row on the iron belt; same milestones, stalled 290.8 | no (the user: A), `change.patch` kept |
 | 14 | Checkpoint 3 again: attempt 13's patch, the power row's coal belt ending under its last inserter, a join check, a walk that ends in reach (`.claude/runs/2026-12-26-coal-join/`) | no coal on the iron belt; checkpoints 1 (at least 58 steel a minute), 2 and 3, no milestone lost | all true: 0 lanes with two items, steel +77, circuits 46.6, 112 packs in labs; milestones to `rocket-fuel`, stalled 300.5; rule 7 worse in 2 of 20, power row's free end 8 -> 0, two joins on seed 1 | yes, 7b84c97 (checkpoint 3; the user: accept) |
+| 15 | Checkpoint 4a: red circuits split to the electric furnaces, the module line wider, belt ends turned off foreign belts (`.claude/runs/2026-12-26-checkpoint-4/`) | packs go on for 60 min; 100 or more circuits into the furnaces in 20 min; 4-6 packs a minute, 4b probably not | 4a true; circuits 210, 205; 7.95 a minute; milestones as the best run, checkpoints 1-3 held, stalled 404.0; furnaces waiting for circuits under 20 % at first only | yes, b42945b (checkpoint 4a) |
 
-Attempts 1-11 and the seven rules of attempts 1-10: `docs/rocket-history.md`. Seven rules of 12: 1, 4, 6 not worse,
-2 read, 3 passes, 5 not compared, 7 worse in 3 of 20 (the user: accept). Of 14: 1 passes by the order, not measured in a
-game; 2 passes on seed 4, seed 1 two joins (the user's word); 3 passes; 4 older blocks unchanged, the pack block 17 %
-cut, over 5 % as before; 5 passes in part (`history` not run); 6 not worse, excess 11 -> 9 %, still over 3 %; 7 worse in
-2 of 20 and the power row's free end 8 -> 0 (the user: accept).
+Attempts 1-12 and the seven rules of attempts 1-10 and 12: `docs/rocket-history.md`. Seven rules of 14: 1 passes by the
+order, not measured in a game; 2 passes on seed 4, seed 1 two joins (the user's word); 3 passes; 4 older blocks
+unchanged, the pack block 17 % cut, over 5 % as before; 5 passes in part (`history` not run); 6 not worse, excess
+11 -> 9 %, still over 3 %; 7 worse in 2 of 20 and the power row's free end 8 -> 0 (the user: accept). Of 15, none worse:
+1 not worse (still not under 10 %); 2 passes; 3 passes; 4 not worse, over 5 % on shared belts as before; 5 passes in part
+(`history` not run); 6 not worse, excess 9 %, still over 3 %; 7 not worse, better in 2 of 20 planner cases (8 -> 10 stand).
 
 ## Rejected
 
@@ -94,7 +99,7 @@ cut, over 5 % as before; 5 passes in part (`history` not run); 6 not worse, exce
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current checkpoint (4a): 0 of 3.
+- Rejected in a row at the current checkpoint (4b): 0 of 3.
 - Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2.
 
 ## Questions for the user
