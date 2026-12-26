@@ -12,7 +12,7 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
   in that folder.
 - `.claude/saves/` is stale (the order, the blueprints and the plan of the base changed): make anew before a step needs
   one (`docs/rocket-loop.md`, "Runs from a save").
-- No game in progress. Next round: checkpoint 4; its analyst starts at section 5 of that folder's `verdict.md`.
+- Round in progress: checkpoint 4a, folder `.claude/runs/2026-12-26-checkpoint-4/` (`analysis.md`, `plan.md`).
 
 ## Current blocker and checkpoints
 
@@ -25,11 +25,14 @@ recipes, not measured):
 | 1 | steel on a belt from its own block | +36 a minute over before, 10 min mean | reached; 7b84c97: +77 (98.9 at 243), falls after 245 but stays above the run before |
 | 2 | red circuits | 45 a minute, 10 min mean | reached; 7b84c97: 46.6 at 237 only; does not last |
 | 3 | first production pack in a lab | 1 | reached, 7b84c97: 129 made by machines, 112 into labs, the first round at 262; none made after 284 |
-| 4 | production packs at a rate | 8 a minute, 20 min mean | next; best 20 min so far 6.2 (ending 278); needs steel from its own ore (`own-ore.md`) |
+| 4a | production packs go on | from the first pack made, at least one made by machines in every 10 minutes for 60 minutes | next, this round; best run: first at about 261, none after 284 |
+| 4b | production packs at a rate (the old 4, unchanged) | 8 a minute, 20 min mean | after 4a; best 20 min so far 6.2 (ending 278); needs steel from its own ore (`own-ore.md`) |
 | 5 | first utility pack in a lab | 1 | |
 | 6 | `rocket-silo` | reached | |
 
-- Deadlines taken out 2026-12-25 (user: first the rocket, then speed). 2 and 4 are rates: a slower flow does too, if the packs still
+- 4 split in two (2026-12-26, the round's `plan.md`): 8 a minute is held by two separate lacks, red circuits and steel,
+  and one round clears one; this round's change is for the circuits.
+- Deadlines taken out 2026-12-25 (user: first the rocket, then speed). 2 and 4b are rates: a slower flow does too, if the packs still
   come before the run's limit (480 min). By the recipes `rocket-silo` takes about 5300 red circuits for its 1600 production packs.
 
 ### For the next rounds (`.claude/runs/2026-12-26-coal-join/verdict.md`, `watch-verdict.md`; one game)
@@ -91,7 +94,7 @@ cut, over 5 % as before; 5 passes in part (`history` not run); 6 not worse, exce
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current checkpoint (4): 0 of 3.
+- Rejected in a row at the current checkpoint (4a): 0 of 3.
 - Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2.
 
 ## Questions for the user
