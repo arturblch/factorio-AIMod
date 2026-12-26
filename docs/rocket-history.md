@@ -37,3 +37,10 @@ not checked: 1 by machines, 2, 3 "без дела", 4, 5, 6 excess (need a save)
 
 Attempt 10, seven rules: none worse; 1 passes by the order, 3 the block works; not checked: 1 by machines, 2,
 3 "без дела", 4, 5, 6 excess (need a save); 7's known failure stays.
+
+## Attempts 10-11
+
+| # | Hypothesis | Prediction | Result | Accepted |
+|---|---|---|---|---|
+| 10 | Checkpoint 1: `SteelFurnaceLine` off the second iron line, coal from a chest the bot stocks (`.claude/runs/2026-12-23-production-science/`) | 55 steel a minute; stage through 136-142; milestones noise | stage 115.7-121.7; 56 a minute in 122-132, about 14 from 141; 80.7 / 130.4 / 185.4 / 210.1; stalled 302.6 | yes, 4336045 (checkpoint 1) |
+| 11 | A belt may not cover another port of its own two blocks, so the iron pair rule passes (`.claude/runs/2026-12-24-belt-ports/`) | the pair rule passes, no planner map worse | planner only, no game: seed 42 loses 3 belts and 4 heads (none before); `keep-room.js` better in 6 of 20 cases, worse in 2; with 13 labs kept seeds 1 / 4 lose 1 / 3 belts | no (the user: revert) |
