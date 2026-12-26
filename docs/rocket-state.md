@@ -10,16 +10,17 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 - Best run: `.claude/runs/2026-12-26-checkpoint-4/`, accepted code b42945b. Saves of that game, minutes 60-310:
   `saves/` in that folder (their `made.txt` names fcb2556 plus the files since committed as b42945b).
 - How it ended: stalled at 404.0 in `land-mine`, a side research (military packs by hand, five at a time; last thing
-  built 384.1). The one research left on the way is `rocket-silo`, which needs 1000 utility packs nobody makes (5).
+  built 384.1). The one research left on the way is `rocket-silo`, which needs 1000 utility packs nobody makes (5a-5e).
 - `.claude/saves/` is stale (the order, the blueprints and the plan of the base changed): make anew before a step needs
   one (`docs/rocket-loop.md`, "Runs from a save"), or use the best run's.
-- No round in progress.
+- Round in progress: checkpoint 5a, folder `.claude/runs/2026-12-26-after-4a/` (`plan.md`; the watchman passed the plan,
+  `watch-plan.md`).
 
 ## Current blocker and checkpoints
 
 Production packs stand in the order and last, too slowly (723 made of 1600); nothing makes utility packs (1000 needed).
-To be built (user, 2026-12-23), production first. Checkpoints (seed 4, `-Scenario rocket`, from the start; 4-6 by
-recipes, not measured):
+To be built (user, 2026-12-23), production first. Checkpoints (seed 4, `-Scenario rocket`, from the start; in the order
+to be reached: a maker before its taker; among equals, the one that needs least that is new):
 
 | # | Checkpoint | Number | State |
 |---|---|---|---|
@@ -27,19 +28,30 @@ recipes, not measured):
 | 2 | red circuits | 45 a minute, 10 min mean | reached; b42945b: 48.9 at 277 |
 | 3 | first production pack in a lab | 1 | reached; b42945b: 723 made, 713 into labs |
 | 4a | production packs go on | from the first pack made, at least one made by machines in every 10 minutes for 60 minutes | reached, b42945b: first at 267, least in any 10 minutes of the next 60: 42; none without up to the end |
-| 4b | production packs at a rate (the old 4, unchanged) | 8 a minute, 20 min mean | open, next; b42945b: 7.95 (159 packs in 280-300), does not last (6.9 at 320, 6.0 at 340) |
-| 5 | first utility pack in a lab | 1 | |
+| 5a | **low density structure made by machines, its plastic brought by belt** | 1 | open, next, round in progress; new: plastic on a belt, a block with a steel chest, no new fluid |
+| 5b | processing unit made by machines | 1 | new: sulfuric acid by pipe from a shore plant; red circuits by belt to a third taker |
+| 5c | battery made by machines | 1 | new: a second taker on the acid |
+| 5d | lubricant in a tank, made by the base | 1 | new: advanced oil, water by pipe, two fluids into one blueprint, several out (`oil-mod-needs.txt`); may need splitting by its own planner |
+| 5e | first utility pack in a lab (the old 5) | 1 | new: green circuits on a belt (no blueprint yet), frames, `UtilityScienceLine` |
+| 4b | production packs, 8 a minute, 20 min mean | unchanged (the old 4) | open, later; b42945b: 7.95 (159 packs in 280-300), does not last (6.9 at 320, 6.0 at 340) |
+| 5f | utility packs go on | from the first pack made, one or more made by machines in every 10 minutes for 60 minutes | new: crude, copper, red circuits |
 | 6 | `rocket-silo` | reached | |
 
+- 4b is kept for later, not a gate (`plan.md`, section 1): at 0 utility packs a minute no rate of production packs reaches
+  `rocket-silo`; after minute 362 only `rocket-silo` takes production packs, and it waits for utility packs.
+- 4b is work again when a run shows production packs as the last to arrive (utility packs in the labs, production packs
+  short), or when a run is cut off by its limit with research going on. Until then it is not "the first checkpoint not
+  reached" (`watch-plan.md`).
 - 4 split in two (2026-12-26, the round's `plan.md`): 8 a minute is held by two separate lacks, red circuits and steel,
   and one round clears one; this round's change is for the circuits.
 - Deadlines taken out 2026-12-25 (user: first the rocket, then speed). 2 and 4b are rates: a slower flow does too, if the packs still
   come before the run's limit (480 min). By the recipes `rocket-silo` takes about 5300 red circuits for its 1600 production packs.
 
-### What holds 4b (`.claude/runs/2026-12-26-checkpoint-4/verdict.md`, `watch-verdict.md`; one game)
+### What holds 4b, for when it returns (`.claude/runs/2026-12-26-checkpoint-4/verdict.md`, `watch-verdict.md`; one game)
 
 - Plastic for the red circuits, minutes 295-350 (11 readings of the bot's): 74-76 a minute reach circuit machines that
-  want 250-261, the plastic plants stand with full output 31 %, the bot carries all of it to 8 of 8 machines. Start here.
+  want 250-261, the plastic plants stand with full output 31 %, the bot carries all of it to 8 of 8 machines. The plant
+  itself gives no more (`plan.md`): its one way out, a long-handed inserter, is 72 a minute. Start at it, then at crude.
   The second electric furnace on the belt starves of circuits (98 % at 337); the first is served.
 - Then iron ore for steel block 1 (355 on): iron block 1 short of ore 27 % while 14 of 30 iron drills stand with full
   output (385). Iron for the rail sticks held before plastic (275-290, delivery by the bot).
@@ -99,12 +111,16 @@ unchanged, the pack block 17 % cut, over 5 % as before; 5 passes in part (`histo
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current checkpoint (4b): 0 of 3.
+- Rejected in a row at the current checkpoint (5a): 0 of 3.
 - Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2.
 
 ## Questions for the user
 
-None open.
+Open, holds nothing yet:
+- The limit of 480 minutes (`plan.md`, section 7). Not reached: the last game stalled at 404. It will matter at 5f: 1000
+  utility packs from about minute 330 need 6.7 a minute, and the silo, the rocket parts and the launch come after them.
+  Once a run is cut off with packs still going into the labs: (a) keep 480 and raise the rates, (b) raise it, to 720 for
+  example, (c) no limit but the 20-minute stall. Recommended: (b), asked when it happens.
 
 Answered 2026-12-26:
 - Accept the round with two joins on seed 1? Yes ("Принять врезки"). With the power row on seed 4 that can't be
