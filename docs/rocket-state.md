@@ -5,16 +5,13 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 ## Where the bot stands
 
 - Minutes here are a record: since 2026-12-25 (user) they accept or reject nothing (`docs/rocket-loop.md`, "Goal").
-- Last milestone reached: `rocket-fuel`, minute 206.8; `utility-science-pack` 181.6, `processing-unit` 127.3,
+- Last milestone reached: `rocket-fuel`, minute 207.2; `utility-science-pack` 181.3, `processing-unit` 127.2,
   chemical 81.5 (seed 4, one game, `-Scenario rocket`, limit 480). `rocket-silo` not reached.
-- Best run: `.claude/runs/2026-12-26-checkpoint-4/`, accepted code b42945b. Saves of that game, minutes 60-310:
-  `saves/` in that folder (their `made.txt` names fcb2556 plus the files since committed as b42945b).
-- How it ended: stalled at 404.0 in `land-mine`, a side research (military packs by hand, five at a time; last thing
-  built 384.1). The one research left on the way is `rocket-silo`, which needs 1000 utility packs nobody makes (5a-5e).
-- `.claude/saves/` is stale (the order, the blueprints and the plan of the base changed): make anew before a step needs
-  one (`docs/rocket-loop.md`, "Runs from a save"), or use the best run's.
-- Round in progress: checkpoint 5a, folder `.claude/runs/2026-12-26-after-4a/` (`plan.md`; the watchman passed the plan,
-  `watch-plan.md`).
+- Best run: `.claude/runs/2026-12-26-after-4a/`, accepted code e943b28. Saves of that game, minutes 60-350:
+  `saves/` in that folder (their `made.txt` names 408800c plus the files since committed as e943b28).
+- How it ended: stalled at 400.3 in `land-mine`, the same end as the run before (military packs by hand). The one
+  research left on the way is `rocket-silo`, which needs 1000 utility packs nobody makes (5b-5e).
+- `.claude/saves/` is stale: make anew before a step needs one ("Runs from a save"), or use the best run's.
 
 ## Current blocker and checkpoints
 
@@ -28,8 +25,8 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 | 2 | red circuits | 45 a minute, 10 min mean | reached; b42945b: 48.9 at 277 |
 | 3 | first production pack in a lab | 1 | reached; b42945b: 723 made, 713 into labs |
 | 4a | production packs go on | from the first pack made, at least one made by machines in every 10 minutes for 60 minutes | reached, b42945b: first at 267, least in any 10 minutes of the next 60: 42; none without up to the end |
-| 5a | **low density structure made by machines, its plastic brought by belt** | 1 | open, next, round in progress; new: plastic on a belt, a block with a steel chest, no new fluid |
-| 5b | processing unit made by machines | 1 | new: sulfuric acid by pipe from a shore plant; red circuits by belt to a third taker |
+| 5a | low density structure made by machines, its plastic brought by belt | 1 | reached, e943b28: 108 made (first 79 at 300); then stands full, nobody takes it before 5e |
+| 5b | processing unit made by machines | 1 | open, next; new: sulfuric acid by pipe from a shore plant; red circuits by belt to a third taker |
 | 5c | battery made by machines | 1 | new: a second taker on the acid |
 | 5d | lubricant in a tank, made by the base | 1 | new: advanced oil, water by pipe, two fluids into one blueprint, several out (`oil-mod-needs.txt`); may need splitting by its own planner |
 | 5e | first utility pack in a lab (the old 5) | 1 | new: green circuits on a belt (no blueprint yet), frames, `UtilityScienceLine` |
@@ -47,22 +44,27 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 - Deadlines taken out 2026-12-25 (user: first the rocket, then speed). 2 and 4b are rates: a slower flow does too, if the packs still
   come before the run's limit (480 min). By the recipes `rocket-silo` takes about 5300 red circuits for its 1600 production packs.
 
+### What holds 5b and after (`.claude/runs/2026-12-26-after-4a/verdict.md`, `watch-verdict.md`; one game)
+
+- **Copper ore is the limit:** all 240 plates a minute are used, the 8 electric drills on the patch work all the time.
+  Before the change copper lay full on 50 % of its lanes, now it runs thin on 79 % (337). The module line already
+  starves (0.8 modules a minute against 2.0 in 362-399; 141 ready at 385). A processing unit takes 20 green circuits,
+  from the same copper: one unit may do for 5b; 5e, 5f and 4a going on need more ore.
+- **5f, gas:** the tanks are empty at about 404 at today's use (estimate), about 58 plastic a minute after that; then
+  the structures' belt takes from the circuits. Crude comes before the plant's inserter.
+- Rule 7 on seed 4, not worse (watchman): two rows lost their only long free side (4 old labs 60+ -> 12, red science
+  60+ -> 6; green science 9 -> 5). This **rests on no growth being due** for them: if `rocket-silo` gets a higher
+  rate, red and green must grow, and rule 7 is judged anew.
+- Seen, not repaired: at 82.6 a pole on a planned tile of `circuits#1` made the bot move the half-built block 9 tiles.
+
 ### What holds 4b, for when it returns (`.claude/runs/2026-12-26-checkpoint-4/verdict.md`, `watch-verdict.md`; one game)
 
-- Plastic for the red circuits, minutes 295-350 (11 readings of the bot's): 74-76 a minute reach circuit machines that
-  want 250-261, the plastic plants stand with full output 31 %, the bot carries all of it to 8 of 8 machines. The plant
-  itself gives no more (`plan.md`): its one way out, a long-handed inserter, is 72 a minute. Start at it, then at crude.
-  The second electric furnace on the belt starves of circuits (98 % at 337); the first is served.
-- Then iron ore for steel block 1 (355 on): iron block 1 short of ore 27 % while 14 of 30 iron drills stand with full
-  output (385). Iron for the rail sticks held before plastic (275-290, delivery by the bot).
-- From 362 only `rocket-silo` takes production packs, and it waits for utility packs: the makers fall short and nobody
-  takes them. At 6.3 a minute its 1000 production packs take about 160 minutes; the limit is 480.
-- Mended: the circuits are split (furnaces 210 in 20 min against 10, modules 210 against 410). No joins are left on any
-  of the four planner maps (the two accepted ones on seed 1 are gone, and seed 42's); `KNOWN` in `verdict.js` is empty.
-  Seed 42 still fails on `RedScienceAtColumn`.
-- Rule 7, told: the blue science row's free north end 32 -> 0 tiles (`production` stands there); its south end stays free
-  for 60+, so the check is not worse. A third blue block, if utility or the silo ask, has the south end only.
-- Not seen in a game: a turned belt end (seed 4 has none). Utility packs and the silo have nothing in the order.
+- Plastic for the red circuits, minutes 295-350: 74-76 a minute reach circuit machines that want 250-261, the plant's
+  one way out (a long-handed inserter) is 72 a minute. Start at it, then at crude.
+- Then iron ore for steel block 1 (355 on). From 362 only `rocket-silo` takes production packs, and it waits for
+  utility packs; at 6.3 a minute its 1000 take about 160 minutes, the limit is 480.
+- No joins left on the four planner maps (seed 42 fails on `RedScienceAtColumn`). Rule 7, told: the blue science row's
+  free north end 32 -> 0 tiles; its south end stays free for 60+.
 
 ## User decisions, 2026-12-24
 
@@ -87,16 +89,14 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 
 | # | Hypothesis | Prediction | Result | Accepted |
 |---|---|---|---|---|
-| 13 | Checkpoint 3: production science in the order, late stages placed last (`.claude/runs/2026-12-25-production-pack/`) | first pack in a lab; no milestone or checkpoint lost | checkpoint 3 shown (30 made, 12 in labs); checkpoint 1 lost (+22 steel a minute, 36 asked): coal of the new power row on the iron belt; same milestones, stalled 290.8 | no (the user: A), `change.patch` kept |
-| 14 | Checkpoint 3 again: attempt 13's patch, the power row's coal belt ending under its last inserter, a join check, a walk that ends in reach (`.claude/runs/2026-12-26-coal-join/`) | no coal on the iron belt; checkpoints 1 (at least 58 steel a minute), 2 and 3, no milestone lost | all true: 0 lanes with two items, steel +77, circuits 46.6, 112 packs in labs; milestones to `rocket-fuel`, stalled 300.5; rule 7 worse in 2 of 20, power row's free end 8 -> 0, two joins on seed 1 | yes, 7b84c97 (checkpoint 3; the user: accept) |
 | 15 | Checkpoint 4a: red circuits split to the electric furnaces, the module line wider, belt ends turned off foreign belts (`.claude/runs/2026-12-26-checkpoint-4/`) | packs go on for 60 min; 100 or more circuits into the furnaces in 20 min; 4-6 packs a minute, 4b probably not | 4a true; circuits 210, 205; 7.95 a minute; milestones as the best run, checkpoints 1-3 held, stalled 404.0; furnaces waiting for circuits under 20 % at first only | yes, b42945b (checkpoint 4a) |
+| 16 | Checkpoint 5a: a plastic plant with a belt out, a steel chest at the block, a wider search for late belts (`.claude/runs/2026-12-26-after-4a/`) | structures made by machines within 20 min of its stage, no milestone or checkpoint lost | true: 108; plastic by belt, none by the bot; milestones as the best run, 1 +84, 2 47.2, 3 686 packs, 4a least 48; copper now the limit; stalled 400.3 | yes, e943b28 (checkpoint 5a) |
 
-Attempts 1-12 and the seven rules of attempts 1-10 and 12: `docs/rocket-history.md`. Seven rules of 14: 1 passes by the
-order, not measured in a game; 2 passes on seed 4, seed 1 two joins (the user's word); 3 passes; 4 older blocks
-unchanged, the pack block 17 % cut, over 5 % as before; 5 passes in part (`history` not run); 6 not worse, excess
-11 -> 9 %, still over 3 %; 7 worse in 2 of 20 and the power row's free end 8 -> 0 (the user: accept). Of 15, none worse:
+Attempts 1-14 and the seven rules of attempts 1-10, 12 and 14: `docs/rocket-history.md`. Of 15, none worse:
 1 not worse (still not under 10 %); 2 passes; 3 passes; 4 not worse, over 5 % on shared belts as before; 5 passes in part
 (`history` not run); 6 not worse, excess 9 %, still over 3 %; 7 not worse, better in 2 of 20 planner cases (8 -> 10 stand).
+Of 16, none worse: 1 passes; 2 passes; 3 passes; 4 not worse, the new block 10 % cut (over 5 %, shared belts); 5 passes
+in part (`history` not run); 6 not worse, excess 9 %, still over 3 %; 7 not worse, 10 of 20 cases stand, the same ones.
 
 ## Rejected
 
@@ -111,7 +111,7 @@ unchanged, the pack block 17 % cut, over 5 % as before; 5 passes in part (`histo
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current checkpoint (5a): 0 of 3.
+- Rejected in a row at the current checkpoint (5b): 0 of 3.
 - Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2.
 
 ## Questions for the user

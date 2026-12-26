@@ -52,3 +52,14 @@ Attempt 10, seven rules: none worse; 1 passes by the order, 3 the block works; n
 | 12 | Checkpoint 2: red circuits for production science (`.claude/runs/2026-12-24-red-circuits/plan.md`), played with the bot's reading and the upkeep queue (`.claude/runs/2026-12-25-queue/`) | 45-48 circuits a minute, then about 40; `modules` through by 131 | 47.3 at most, 33-39 from 270; `modules` 224.8; milestones as the best run, stalled 301.3; rule 7 worse in 3 of 20 (the user: accept) | yes, e58d73d (checkpoint 2) |
 
 Attempt 12, seven rules: 1, 4, 6 not worse, 2 read, 3 passes, 5 not compared, 7 worse in 3 of 20 (the user: accept).
+
+## Attempts 13-14
+
+| # | Hypothesis | Prediction | Result | Accepted |
+|---|---|---|---|---|
+| 13 | Checkpoint 3: production science in the order, late stages placed last (`.claude/runs/2026-12-25-production-pack/`) | first pack in a lab; no milestone or checkpoint lost | checkpoint 3 shown (30 made, 12 in labs); checkpoint 1 lost (+22 steel a minute, 36 asked): coal of the new power row on the iron belt; same milestones, stalled 290.8 | no (the user: A), `change.patch` kept |
+| 14 | Checkpoint 3 again: attempt 13's patch, the power row's coal belt ending under its last inserter, a join check, a walk that ends in reach (`.claude/runs/2026-12-26-coal-join/`) | no coal on the iron belt; checkpoints 1 (at least 58 steel a minute), 2 and 3, no milestone lost | all true: 0 lanes with two items, steel +77, circuits 46.6, 112 packs in labs; milestones to `rocket-fuel`, stalled 300.5; rule 7 worse in 2 of 20, power row's free end 8 -> 0, two joins on seed 1 | yes, 7b84c97 (checkpoint 3; the user: accept) |
+
+Seven rules of 14: 1 passes by the order, not measured in a game; 2 passes on seed 4, seed 1 two joins (the user's word);
+3 passes; 4 older blocks unchanged, the pack block 17 % cut, over 5 % as before; 5 passes in part (`history` not run);
+6 not worse, excess 11 -> 9 %, still over 3 %; 7 worse in 2 of 20 and the power row's free end 8 -> 0 (the user: accept).
