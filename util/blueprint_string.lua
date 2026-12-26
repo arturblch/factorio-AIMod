@@ -558,9 +558,10 @@ function BlueprintString.parse(spec)
         end
         if(next(rest)) then wanted = rest; end
       end
-      -- (two chests at one machine, sulfur and iron at an acid plant: which holds what, the blueprint says)
+      -- (two chests at one machine, sulfur and iron at an acid plant: which holds what, the blueprint says; and of a chest
+      -- whose inserter puts it on a belt, the steel of the low density line, only the blueprint can say it)
       local said = (spec.stocks or {})[i];
-      if(said and wanted[said]) then wanted = {[said]=true}; end
+      if(said and (wanted[said] or not next(wanted))) then wanted = {[said]=true}; end
       local items = {};
       for item in pairs(wanted) do items[#items + 1] = item; end
       table.sort(items);

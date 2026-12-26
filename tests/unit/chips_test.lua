@@ -20,7 +20,7 @@ T.describe("The processing unit and low density blueprints", function()
     return list
   end
 
-  T.it("are in the library without errors, no chest on the belted ones", function()
+  T.it("are in the library without errors, no chest on the belted ones but the steel of the low density line", function()
     for _, name in ipairs({ "ProcessorLine", "AcidPlant", "LowDensityLine" }) do
       T.truthy(BlueprintLibrary.get(name), name .. " listed")
       T.same(BlueprintLibrary.checks(name).errors, {}, name .. " errors")
@@ -32,9 +32,38 @@ T.describe("The processing unit and low density blueprints", function()
     T.same(recipes(BlueprintLibrary.get("LowDensityLine")), { ["low-density-structure"] = 4 })
     for _, name in ipairs({ "ProcessorLine", "LowDensityLine" }) do
       local unit = BlueprintLibrary.get(name)
-      T.same(stocked(unit), {}, name .. ": no chest")
+      T.same(stocked(unit), name == "LowDensityLine" and { "18 steel-plate" } or {}, name .. ": its chests")
       T.same(unit.outputs, {}, name .. ": the product leaves by belt")
     end
+  end)
+
+  -- (2026-12-26) one head for steel and plastic would take one sender of both, and no block is: the steel is the bot's, by a chest whose
+  -- inserter puts it on the belt (`stocks` says what it holds), the plastic has a head of its own and joins that belt from the side
+  T.it("the low density line: copper and plastic at a head each, steel out of a chest onto the lane plastic does not take", function()
+    local unit, ports = BlueprintLibrary.get("LowDensityLine"), {}
+    for _, port in ipairs(unit.ports) do
+      T.eq(port.lane, nil, port.item .. ": a head or an end of its own")
+      local at = unit.buildings[port.index].position
+      ports[#ports + 1] = port.kind .. " " .. port.item .. " " .. at.x .. "," .. at.y
+    end
+    table.sort(ports)
+    T.same(ports, { "in copper-plate 0.5,4.5", "in plastic-bar 0.5,9.5", "out copper-plate 8.5,4.5", "out low-density-structure 8.5,11.5" })
+    local by_bot = {}
+    for _, input in ipairs(unit.inputs) do
+      if StockChests.serves(input) then by_bot[#by_bot + 1] = input.type
+      else T.eq(input.line, true, input.type .. " comes by belt") end
+    end
+    T.same(by_bot, { "steel-plate" }, "what rule stock_chests brings")
+    T.falsy(FeedAssemblers.worth(unit), "nothing is put into its machines by hand while the belts are empty")
+    local function at(x, y)
+      for _, b in ipairs(unit.buildings) do if b.position.x == x and b.position.y == y then return b end end
+    end
+    local direction = defines.direction
+    -- (an inserter puts things on the far lane of a belt across it: from the south that is the north one, the left of a belt east)
+    T.same({ at(0.5, 7.5).type, at(0.5, 6.5).type, at(0.5, 6.5).direction }, { "iron-chest", "inserter", direction.south })
+    T.same({ at(0.5, 5.5).direction, at(1.5, 5.5).direction }, { direction.east, direction.east })
+    -- (a belt from the south onto one that runs straight on fills its south lane alone)
+    T.eq(at(1.5, 6.5).type .. " " .. (at(1.5, 6.5).direction or 0), "transport-belt " .. direction.north)
   end)
 
   T.it("every belt that comes in goes on along its row, so copies stack", function()
@@ -44,6 +73,7 @@ T.describe("The processing unit and low density blueprints", function()
         (port.kind == "in" and heads or ends)[port.item] = unit.buildings[port.index].position.y
       end
       T.truthy(next(heads), name)
+      if name == "LowDensityLine" then heads["plastic-bar"] = nil end -- (it ends in the block, each copy has plastic of its own)
       for item, y in pairs(heads) do T.eq(ends[item], y, name .. " " .. item) end
     end
   end)

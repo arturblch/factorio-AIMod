@@ -41,7 +41,7 @@ T.describe("Build orders", function()
     local past = {}
     for i = #blue + 1, #silo do past[#past + 1] = silo[i] end
     T.same(past, { "Refinery", "AdvCircuitModules", "AdvCircuitModules", "ModuleLine", "SteelFurnaceLine",
-      "SteamPowerRow8", "StoneDrills", "BrickSmelter", "ProductionScienceLine" },
+      "SteamPowerRow8", "StoneDrills", "BrickSmelter", "ProductionScienceLine", "LowDensityLine" },
       "past the first blue research: production science and what it needs first, and nothing else")
     local built = {}
     for _, name in ipairs(oil) do built[name] = (built[name] or 0) + 1 end
@@ -68,10 +68,10 @@ T.describe("Build orders", function()
     end
   end)
 
-  T.it("tells the plan which stages are placed last (on_top), production science and its bricks alone", function()
+  T.it("tells the plan which stages are placed last (on_top): production science, its bricks and the low density structures alone", function()
     local late = {}
     for _, stage in ipairs(MilestoneGoalTask.stages("base")) do if stage.on_top then late[#late + 1] = stage.key end end
-    T.same(late, { "bricks", "production" })
+    T.same(late, { "bricks", "production", "structures" })
   end)
 
   T.it("researches what leads to a milestone, the earlier ones first", function()

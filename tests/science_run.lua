@@ -118,8 +118,8 @@ local PHASES = {
                 { x = 0.5, y = 1.5, items = { "copper-plate", "copper-plate" } },
                 { x = 0.5, y = 11.5, items = { "advanced-circuit", "advanced-circuit" }, rate = 39 } } },
   } },
-  -- processing units, their acid and low density structure (no stage builds them yet): one of each, and three stacked, of which
-  -- only the first is fed and only the last one's product belt emptied
+  -- processing units, their acid (no stage builds them yet) and low density structure: one of each, and three stacked, of which
+  -- only the first is fed (each low density line has plastic of its own, and a chest of steel) and only the last one's product belt emptied
   { name = "chips", research = "mining-productivity-1", ticks = 36000, bare_inserters = true, sites = {
     { name = "ProcessorLine 1 of 3", blueprint = "ProcessorLine", x = -38, y = -38,
       gas = { x = 0.5, y = 14.5, rate = 5, fluid = "sulfuric-acid" },
@@ -137,13 +137,16 @@ local PHASES = {
     { name = "AcidPlant", blueprint = "AcidPlant", x = 14, y = -25, water = { 9, 0, 12, 2 } },
     { name = "LowDensityLine 1 of 3", blueprint = "LowDensityLine", x = -38, y = 5,
       feeds = { { x = 0.5, y = 4.5, items = { "copper-plate", "copper-plate" } },
-                { x = 0.5, y = 5.5, items = { "steel-plate", "plastic-bar" } } } },
-    { name = "LowDensityLine 2 of 3", blueprint = "LowDensityLine", x = -31, y = 5 },
-    { name = "LowDensityLine 3 of 3", blueprint = "LowDensityLine", x = -24, y = 5, drain = { x = 6.5, y = 11.5 },
-      lanes = { { x = 6.5, y = 5.5, label = "steel and plastic end", left = "steel-plate", right = "plastic-bar" } } },
-    { name = "LowDensityLine", blueprint = "LowDensityLine", x = 4, y = 5, drain = { x = 6.5, y = 11.5 },
+                { x = 0.5, y = 9.5, items = { "plastic-bar", "plastic-bar" } } } },
+    { name = "LowDensityLine 2 of 3", blueprint = "LowDensityLine", x = -29, y = 5,
+      feeds = { { x = 0.5, y = 9.5, items = { "plastic-bar", "plastic-bar" } } } },
+    { name = "LowDensityLine 3 of 3", blueprint = "LowDensityLine", x = -20, y = 5, drain = { x = 8.5, y = 11.5 },
+      feeds = { { x = 0.5, y = 9.5, items = { "plastic-bar", "plastic-bar" } } },
+      lanes = { { x = 2.5, y = 5.5, label = "steel and plastic", left = "steel-plate", right = "plastic-bar" },
+                { x = 8.5, y = 5.5, label = "steel and plastic end", left = "steel-plate", right = "plastic-bar" } } },
+    { name = "LowDensityLine", blueprint = "LowDensityLine", x = 4, y = 5, drain = { x = 8.5, y = 11.5 },
       feeds = { { x = 0.5, y = 4.5, items = { "copper-plate", "copper-plate" } },
-                { x = 0.5, y = 5.5, items = { "steel-plate", "plastic-bar" } } } },
+                { x = 0.5, y = 9.5, items = { "plastic-bar", "plastic-bar" } } } },
   } },
   -- the end of the game (no stage builds it yet): rocket fuel, the silo's concrete, the silo on belts and on chests with a launch
   -- each (tests/lib/rocket_run.lua), and how the silo itself is crafted. No inserter bonus: the bot researches none
@@ -191,6 +194,20 @@ local PHASES = {
       drain = { { x = 3.5, y = 1.5 }, { x = 3.5, y = 0.5 } } },
     { name = "PlasticLine2", blueprint = "PlasticLine2", x = 12, y = -5, gas = { x = 0.5, y = 6.5, rate = 40 }, belts = { { 8, 1, "east" } },
       drain = { { x = 8.5, y = 1.5 }, { x = 7.5, y = 0.5 } }, feeds = { { x = 0.5, y = 0.5, items = { "coal", "coal" } } } },
+  } },
+  -- the plastic plant with a belt besides its chest against the one without, the chest emptied all the time (`empties`: the bot at his
+  -- best), its belt emptied, full, and on to a low density line, which it reaches on one lane. No inserter bonus: the bot researches none
+  { name = "plastic", research = "mining-productivity-1", ticks = 72000, measure = 10, bare_inserters = true, sites = {
+    { name = "PlasticPlant", blueprint = "PlasticPlant", x = -38, y = -38, gas = { x = 6.5, y = 0.5, rate = 20 }, empties = true, feeds = { { x = 9.5, y = 4.5, items = { "coal", "coal" } } } },
+    { name = "PlasticPlantBelt, its belt emptied", blueprint = "PlasticPlantBelt", x = -18, y = -38, gas = { x = 6.5, y = 0.5, rate = 20 },
+      empties = true, drain = { x = 0.5, y = 0.5 }, feeds = { { x = 9.5, y = 4.5, items = { "coal", "coal" } } } },
+    { name = "PlasticPlantBelt, its belt full", blueprint = "PlasticPlantBelt", x = 2, y = -38, gas = { x = 6.5, y = 0.5, rate = 20 }, empties = true, feeds = { { x = 9.5, y = 4.5, items = { "coal", "coal" } } } },
+    { name = "PlasticPlantBelt of the chain", blueprint = "PlasticPlantBelt", x = -30, y = -20, gas = { x = 6.5, y = 0.5, rate = 20 }, empties = true, feeds = { { x = 9.5, y = 4.5, items = { "coal", "coal" } } },
+      belts = { { -1, 0, "south" }, { -1, 1, "south" }, { -1, 2, "south" }, { -1, 3, "south" }, { -1, 4, "south" }, { -1, 5, "south" },
+                { -1, 6, "south" }, { -1, 7, "south" }, { -1, 8, "south" }, { -1, 9, "south" }, { -1, 10, "south" }, { -1, 11, "south" },
+                { -1, 12, "south" }, { -1, 13, "south" }, { -1, 14, "south" }, { -1, 15, "south" }, { -1, 16, "south" }, { -1, 17, "east" } } },
+    { name = "LowDensityLine of the chain", blueprint = "LowDensityLine", x = -30, y = -12, drain = { x = 8.5, y = 11.5 },
+      feeds = { { x = 0.5, y = 4.5, items = { "copper-plate", "copper-plate" } } } },
   } },
   -- utility science (no stage builds it yet). The fluid comes into a pipe the script puts outside the blueprint's port
   { name = "yellow", research = "mining-productivity-1", ticks = 72000, sites = {
@@ -641,6 +658,14 @@ local function feed(site)
     end
   end
   for _, chest in ipairs(site.chests) do top_up(chest.entity, chest.item, 50) end -- (rule stock_chests)
+  if site.spec.empties then -- (the bot at a chest the blueprint fills)
+    for _, chest in ipairs(site.filled) do
+      for _, c in ipairs(chest.get_inventory(defines.inventory.chest).get_contents()) do
+        local key = c.name .. " out of its chest"
+        site.drained[key] = (site.drained[key] or 0) + chest.remove_item({ name = c.name, count = c.count })
+      end
+    end
+  end
   for _, belt in ipairs(site.drains) do
     for lane = 1, 2 do
       local line = belt.get_transport_line(lane)

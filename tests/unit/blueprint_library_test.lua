@@ -511,6 +511,28 @@ T.describe("Steel and plastic that leave on belts", function()
     T.eq(#line.outputs, 0, "nothing for the bot to fetch: the steel leaves by belt")
   end)
 
+  -- (2026-12-26) a block of the order, its plastic for the low density structures: the bot's chest gets what it got, on the same ground
+  T.it("PlasticPlantBelt: PlasticPlant on the same tiles, with a belt of plastic besides the chest", function()
+    local old, new = BlueprintLibrary.get("PlasticPlant"), BlueprintLibrary.get("PlasticPlantBelt")
+    local checks = BlueprintLibrary.checks("PlasticPlantBelt")
+    T.same(checks.errors, {}, "errors")
+    T.same(checks.warnings, {}, "warnings")
+    T.eq(ports_of(new), "in coal, out plastic-bar")
+    T.eq(position_of(new, "in", "coal"), position_of(old, "in", "coal"))
+    T.eq(position_of(new, "out", "plastic-bar"), "0.5,0.5")
+    T.eq(new.fluid_in_at, old.fluid_in_at)
+    for i, building in ipairs(old.buildings) do
+      if building.type ~= "small-electric-pole" then
+        T.same({ new.buildings[i].type, new.buildings[i].position, new.buildings[i].direction, new.buildings[i].bar },
+          { building.type, building.position, building.direction, building.bar }, "building " .. i)
+      end
+    end
+    T.eq(count(new, "fast-inserter"), 0, "nothing researched later than the plastic")
+    T.eq(count(new, "inserter"), 1, "50 a minute onto the belt, beside the 72 of the long-handed one: 122 of the plant's 120")
+    local output = new.outputs[1]
+    T.same({ #new.outputs, output.type, new.buildings[output.building].type }, { 1, "plastic-bar", "wooden-chest" }, "the bot takes it out of the chest")
+  end)
+
   T.it("PlasticLine, PlasticLine2: coal in, coal and plastic out, the gas at the end of the pipe row", function()
     for name, plants in pairs({ PlasticLine = 1, PlasticLine2 = 2 }) do
       local line = BlueprintLibrary.get(name)

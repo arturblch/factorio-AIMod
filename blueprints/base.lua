@@ -130,7 +130,8 @@ return {
   -- Under utility-science-pack the tool would count the pair as blue's and drop circuits-2. The ground of modules is kept from
   -- engines-3: without it 950356627 has no way for iron to the pair; that of steel-line too: without it one steel block of
   -- seed 1 goes ahead of its coal (feed-order.js). bricks and production are on_top (user, 2026-12-26): placed with the rest they
-  -- moved nine older blocks of seed 1, the two blue ones among them (docs/build-order.md)
+  -- moved nine older blocks of seed 1, the two blue ones among them (docs/build-order.md). structures (2026-12-26): the first thing of
+  -- utility science, on plastic by belt (PlasticPlantBelt in the kit for it) and steel out of a chest
   goals = {
     {milestone = "logistic-science-pack", rate = 45, research = true, after = {R22 = "the labs take one stage's research at a time"}},
     {milestone = "oil-gathering", rate = 45},
@@ -149,7 +150,9 @@ return {
       {key = "bricks", build = {"StoneDrills", "BrickSmelter"}, on_top = true,
         after = {["power-silo"] = "9.6 of 10.8 MW were drawn at minute 245 without these blocks (seed 4)"}},
       {key = "production", build = {"ProductionScienceLine"}, on_top = true,
-        after = {modules = "its red circuits are the half the module machines are not given (takes_from)"}}}},
+        after = {modules = "its red circuits are the half the module machines are not given (takes_from)"}},
+      {key = "structures", build = {"LowDensityLine"}, on_top = true,
+        after = {production = "nothing takes the structures yet: what production science needs stands first"}}}},
   },
 
   kit = {
@@ -169,7 +172,7 @@ return {
     -- the bot carries sulfur, plastic and steel on into the chests of the lines below (rule stock_chests) and the blue packs
     -- into the labs (carry_packs): a trip in some minutes at this rate
     {key = "sulfur", item = "sulfur", build = {"SulfurPlant"}},
-    {key = "plastic", item = "plastic-bar", build = {"PlasticPlant"}},
+    {key = "plastic", item = "plastic-bar", build = {"PlasticPlantBelt"}},
     {key = "circuits", item = "advanced-circuit", build = {"AdvCircuitLine"}, together = true, proven = true},
     {key = "engines", item = "engine-unit", build = {"EngineLine"}, together = true, proven = true},
     {key = "blue", item = "chemical-science-pack", build = {"BlueScienceLine2"}, together = true, proven = true},

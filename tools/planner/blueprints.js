@@ -218,8 +218,8 @@ const Blueprints = (() => {
         const rest = new Set([...wanted].filter(item => !byBelt.has(item)));
         if (rest.size) { wanted.clear(); rest.forEach(item => wanted.add(item)); }
       }
-      const said = (spec.stocks || {})[i + 1]; // (which chest of two holds what)
-      if (said && wanted.has(said)) { wanted.clear(); wanted.add(said); }
+      const said = (spec.stocks || {})[i + 1]; // (which chest of two holds what, or what goes from it onto a belt)
+      if (said && (wanted.has(said) || !wanted.size)) { wanted.clear(); wanted.add(said); }
       const items = [...wanted].sort();
       if (items.length > 1) return { problem: p.name + ' ' + (i + 1) + ' would have to hold ' + items.join(', ') + ': one item a chest' };
       add(receives, i, items[0] || FUEL);

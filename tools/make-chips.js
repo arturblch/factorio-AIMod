@@ -11,7 +11,7 @@
 
     processor-line      9 x 17: three cable, two circuit and two processing unit machines, 9 a minute computed
     acid-plant          9 x 5 on the shore: a chemical plant on a pump of its own, sulfur and iron from chests, the acid in a tank
-    low-density-line    7 x 12: four machines on both sides of a pair of belts, 12 a minute computed
+    low-density-line    9 x 12: four machines on both sides of a pair of belts, 12 a minute computed; its steel from a chest
 
   Inserters by what they move, a second: inserter 0.83, long-handed 1.2, fast 2.31. A machine works at 0.75.
   Direction of an inserter = the side it takes from; of a pipe-to-ground = the side it is open to.
@@ -78,20 +78,31 @@ function acidPlant() {
 
 // ---- rows: machines 0-2; inserters 3; belts 4 (copper) and 5 (steel on the left lane, plastic on the right); inserters 6; machines
 //   7-9; inserters 10; the product's belt 11. The two belts dive under the middle three tiles, where the north machines put
-//   theirs on a belt down between the south ones, and the poles stand
+//   theirs on a belt down between the south ones, and the poles stand.
+//   Columns 0 and 1 (2026-12-26) make the pair belt: the steel, 24 a minute, comes out of a chest the bot stocks (50 a minute by its
+//   inserter, onto the far lane), and the plastic, on a head of its own, joins from the side one tile on and so fills the near lane
+//   whichever lane it came on. One head for both would want one sender of both (Floorplan.fills_head), and no block is. The pair
+//   belt ends in the block, turned into an inserter; copper and the product go on, so a copy beside it needs plastic of its own
 function lowDensityLine() {
-  const g = new Grid(), right = 6;
-  for (const y of [4, 5]) {
-    g.belt(0, y, 0, y, E);
-    underground(g, 1, y, E, 'input');
-    underground(g, 5, y, E, 'output');
-    g.belt(6, y, 6, y, E);
-  }
+  const g = new Grid(), right = 8;
+  g.belt(0, 4, 2, 4, E);                     // copper: first, a head takes the first item it can
+  underground(g, 3, 4, E, 'input');
+  underground(g, 7, 4, E, 'output');
+  g.belt(8, 4, 8, 4, E);
+  g.belt(0, 5, 2, 5, E);                     // the pair belt
+  underground(g, 3, 5, E, 'input');
+  underground(g, 7, 5, E, 'output');
+  g.belt(8, 5, 8, 5, S);
+  g.belt(0, 9, 0, 9, E);                     // plastic
+  g.belt(1, 9, 1, 6, N);
+  g.chest(0, 7);                             // steel
+  g.inserter(0, 6, S);
+  g.pole(0, 8);
   g.belt(0, 11, right, 11, E);
-  g.belt(2, 5, 2, 5, E);
-  g.belt(4, 5, 4, 5, W);
-  g.belt(3, 5, 3, 10, S);
-  for (const [x, near, m, out, last] of [[0, 1, 0, 2, 1], [6, 5, 4, 4, 4]]) {
+  g.belt(4, 5, 4, 5, E);
+  g.belt(6, 5, 6, 5, W);
+  g.belt(5, 5, 5, 10, S);
+  for (const [x, near, m, out, last] of [[2, 3, 2, 4, 3], [8, 7, 6, 6, 6]]) {
     g.machine(m, 0, 'low-density-structure');
     g.inserter(near, 3, S, FAST);            // copper, 1 a second
     g.long(x, 3, S);                         // steel and plastic, 0.35 a second
@@ -101,8 +112,8 @@ function lowDensityLine() {
     g.inserter(near, 6, N);                  // steel and plastic
     g.inserter(last, 10, N);                 // product
   }
-  for (const [x, y] of [[2, 4], [4, 4], [2, 10]]) g.pole(x, y);
-  return write('low-density-line', 'Low density structure: four machines on both sides of a belt of copper and one of steel and plastic (a lane each) that go on, the product on a belt that goes on',
+  for (const [x, y] of [[4, 4], [6, 4], [4, 10]]) g.pole(x, y);
+  return write('low-density-line', 'Low density structure: four machines on both sides of a belt of copper that goes on and one of steel and plastic, a lane each: steel from a chest, plastic by a belt that joins from the side; the product on a belt that goes on',
     'low-density-structure', g);
 }
 

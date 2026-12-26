@@ -142,6 +142,7 @@ const Chip = (() => {
       const k = this.key(x, y);
       if (this.water[k] || this.blocked[k]) return true;
       if (this.hold[k] && !n.wall) return true;
+      if (n.shut && n.shut.has(k)) return true;   // (Plan.keepHeads)
       const bld = this.bld[k];
       if (bld) for (const o of bld) if (overlaps(o, n)) return true;
       const prt = this.prt[k];
@@ -1144,24 +1145,26 @@ const Chip = (() => {
       return out;
     }
 
-    tryAt(s, c, nets) {
+    tryAt(s, c, nets, keep, wide) {
       s.at = { x: c.x, y: c.y, after: c.after, before: c.before };
       if (c.over) this.replace(s, c.over);
       this.put(s);
+      if (keep) this.keepHeads(s, nets);
       let sum = 0;
-      for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity); put(this.map, n); sum += routed(n); }
+      for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity, wide); put(this.map, n); sum += routed(n); }
       this.lost = nets.filter(n => !n.path); // (the second value of the mod's Plan:try_at)
-      for (const n of nets) { take(this.map, n); n.path = null; }
+      for (const n of nets) { take(this.map, n); n.path = null; n.shut = undefined; }
       this.take(s);
       if (c.over) this.unreplace(s);
       s.at = null;
       return sum;
     }
-    settle(s, c, nets) {
+    settle(s, c, nets, keep, wide) {
       s.at = { x: c.x, y: c.y, after: c.after, before: c.before };
       if (c.over) this.replace(s, c.over);
       this.put(s);
-      for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity); put(this.map, n); }
+      if (keep) this.keepHeads(s, nets);
+      for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity, wide); put(this.map, n); n.shut = undefined; }
     }
     // How many cells of s's stage after it stand one straight on the end of the one before from spot c of s.
     chainLinks(s, c) {
@@ -1607,7 +1610,7 @@ const Chip = (() => {
         top = looked;
       }
       top = top.slice(0, C.TOP);
-      let best = top[0];
+      let best = top[0], keep, wide;
       if (ins.length && top.length > 1) {
         let bc = Infinity;
         let open = false;
@@ -1615,23 +1618,41 @@ const Chip = (() => {
           const v = this.tryAt(s, c, ins) + c.score - c.est;
           if (v < bc) { bc = v; best = c; open = !this.lost.length; }
         }
-        // (on a finished base no belt makes way later: with none of these let through, the first spot past them that is; and
-        // with no such spot, all of them again with the lines that had no way from the best one laid first)
-        for (let round = 0; this.stages[s.from].on_top && !open && round < ins.length; round++) {
+        if (this.stages[s.from].on_top && !open) [best, keep, wide] = this.openSpot(s, ins, cands, best);
+      }
+      this.settle(s, best, ins, keep, wide);
+      for (const n of ins) this.nets.push(n);
+      return true;
+    }
+
+    // (floorplan.lua: Plan:open_spot) On a finished base no belt makes way later: with none of the first C.TOP spots letting
+    // every line through, the first spot past them that does; with no such spot, all of them again with the lines that had no way
+    // from the best one laid first. Then the same with each line kept off the tiles before the block's other heads
+    // (keepHeads), last in the wider window of layWide too. [the spot, whether the heads are kept, the window to lay it in]
+    openSpot(s, ins, cands, best) {
+      const was = [...ins];
+      for (const [keep, wide] of [[false], [true], [true, R.WIDE]]) {
+        ins.splice(0, ins.length, ...was);
+        for (let round = 0; round < ins.length; round++) {
           if (round) {
-            this.tryAt(s, best, ins);
+            this.tryAt(s, best, ins, keep, wide);
             const lost = this.lost;
             ins.sort((p, q) => lost.includes(q) - lost.includes(p));
           }
-          for (let i = round ? 0 : C.TOP; !open && i < cands.length; i++) {
-            this.tryAt(s, cands[i], ins);
-            if (!this.lost.length) { best = cands[i]; open = true; }
+          for (let i = round || keep ? 0 : C.TOP; i < cands.length; i++) {
+            this.tryAt(s, cands[i], ins, keep, wide);
+            if (!this.lost.length) return [cands[i], keep, wide];
           }
         }
       }
-      this.settle(s, best, ins);
-      for (const n of ins) this.nets.push(n);
-      return true;
+      return [best];
+    }
+
+    // (floorplan.lua: Plan:keep_heads) The tile before each head and end of cell s that a line of `nets` is for, closed to the others.
+    keepHeads(s, nets) {
+      const tile = n => { const e = ends(n); return e && !e.direct ? this.map.key(...(n.t === s ? e.g : e.s)) : null; };
+      const at = nets.map(tile);
+      nets.forEach((n, i) => { n.shut = new Set(at.filter(k => k !== null && k !== at[i])); });
     }
 
     // What whole plans are compared by, in a fixed order (user, 2026-12-18): first the nets with no way, then the belts.
@@ -2027,6 +2048,7 @@ const Chip = (() => {
       }
       if (C.BUS) this.layBus();
       this.reseat();
+      this.layWide();   // (the older belts first: a late block is not to take their way)
       this.placeOnTop();
       this.layWide();
       this.unstack();

@@ -569,6 +569,67 @@ T.describe("Floorplan.Plan place_on_top", function()
     T.same({ ins[1].item, ins[2].item, ins[3].item }, { "c", "a", "b" })
   end)
 
+  -- (seed 950356627, 2026-12-26: the way of the plastic lay past the usual window, and the copper ran over the tile before its head)
+  T.it("then keeps the tiles before the heads free, and looks in the wider window last", function()
+    local steps, open_at = {}, nil
+    local P = setmetatable({ try_at = function(self, s, c, nets, keep, wide)
+      local step = (keep and "keep" or "plain") .. (wide and " wide" or "")
+      if steps[#steps] ~= step then steps[#steps + 1] = step end
+      T.truthy(not wide or wide == Router.WIDE, "the window of lay_wide")
+      return 0, (step == open_at and c.n == 2) and {} or { nets[1] }
+    end }, Floorplan.Plan)
+    local cands = spots()
+    open_at = "keep"
+    local spot, keep, wide = P:open_spot({}, { { item = "a" }, { item = "b" } }, cands, cands[1])
+    T.eq(spot.n, 2)
+    T.eq(keep, true)
+    T.eq(wide, nil)
+    T.same(steps, { "plain", "keep" })
+    steps, open_at = {}, "keep wide"
+    spot, keep, wide = P:open_spot({}, { { item = "a" }, { item = "b" } }, cands, cands[1])
+    T.eq(spot.n, 2)
+    T.eq(keep, true)
+    T.eq(wide, Router.WIDE)
+    T.same(steps, { "plain", "keep", "keep wide" })
+  end)
+
+  T.it("a belt laid with the heads kept goes round the tile before the block's other head, and leaves no mark", function()
+    Lab.reset()
+    local map = SiteMap.scan(Lab.surface(), game.forces.player, { x0 = -30, y0 = -30, x1 = 30, y1 = 30 })
+    local function cell(id, x, y, ports) return { id = id, at = { x = x, y = y }, from = 0, till = math.huge,
+      shape = { ports = ports } } end
+    local s = cell("s", 10, 0, { out = {}, ["in"] = { a = { x = 0, y = 0, d = 1 }, b = { x = 0, y = 5, d = 1 } } })
+    local south = cell("south", 9, 20, { out = { a = { x = 0, y = 0, d = 0 } }, ["in"] = {} })
+    local north = cell("north", 9, -20, { out = { b = { x = 0, y = 0, d = 2 } }, ["in"] = {} })
+    local function net(o, item) return { id = item, o = o, t = s, item = item, w = 1, from = 0, till = math.huge, ug = true } end
+    local a, b = net(south, "a"), net(north, "b")
+    local P = setmetatable({ map = map, put = function() end }, Floorplan.Plan)
+    local function over() -- (does a's belt run over the tile before the head of b)
+      for _, t in ipairs(a.path.tiles) do if t[1] == 9 and t[2] == 5 then return true end end
+      return false
+    end
+    P:settle(s, { x = 10, y = 0 }, { a, b })
+    T.eq(over(), true, "without it the first belt runs over the other's tile")
+    T.eq(b.path, nil, "which then has no way")
+    for _, n in ipairs({ a, b }) do Router.take(map, n); n.path = nil end
+    P:settle(s, { x = 10, y = 0 }, { a, b }, true)
+    T.eq(over(), false, "round it")
+    T.truthy(b.path, "both have a way")
+    T.eq(a.shut or b.shut, nil, "no mark left")
+  end)
+
+  T.it("looks for the older belts in the wider window before the late blocks are placed, and for the late ones after", function()
+    local order, was = {}, {}
+    for _, name in ipairs({ "lay_wide", "place_on_top" }) do
+      was[name] = Floorplan.Plan[name]
+      Floorplan.Plan[name] = function(self) order[#order + 1] = name; return was[name](self) end
+    end
+    local ok, err = pcall(plan, with{ key = "C", build = { "StoneDrills", "BrickSmelter" }, on_top = true })
+    for name, f in pairs(was) do Floorplan.Plan[name] = f end
+    T.truthy(ok, err)
+    T.same(order, { "lay_wide", "place_on_top", "lay_wide" })
+  end)
+
   T.it("keeps the cheapest spot when no order of the belts helps", function()
     local cands, ins = spots(), { { item = "a" }, { item = "b" } }
     local P = chooser(function(c, nets) return { nets[1] } end)

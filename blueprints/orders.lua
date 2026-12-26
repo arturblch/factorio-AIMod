@@ -111,7 +111,7 @@ return {
     {milestone = "chemical-science-pack",
       research = {"oil-processing", "plastics", "advanced-circuit", "sulfur-processing", "chemical-science-pack"},
       spare = {"research-speed-1", "research-speed-2", "military-science-pack"},
-      power = 9406,
+      power = 9411,
       stages = {
         {key = "crude-1",
           build = {"Pumpjack", "OilPort"},
@@ -126,7 +126,7 @@ return {
           build = {"SulfurPlant"},
           needs = {researched = {"sulfur-processing"}, stages = {"gas-1"}}},
         {key = "plastic-1",
-          build = {"PlasticPlant"},
+          build = {"PlasticPlantBelt"},
           needs = {researched = {"plastics"}, stages = {"gas-1"}}},
         {key = "circuits",
           build = {"AdvCircuitLine"},
@@ -194,6 +194,10 @@ return {
           build = {"ProductionScienceLine"},
           on_top = true,
           needs = {researched = {"fast-inserter", "production-science-pack"}, stages = {"bricks"}}},
+        {key = "structures",
+          build = {"LowDensityLine"},
+          on_top = true,
+          needs = {researched = {"logistics", "fast-inserter", "low-density-structure"}, stages = {"production"}}},
       }},
   },
 };

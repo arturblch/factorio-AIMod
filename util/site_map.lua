@@ -85,6 +85,7 @@ function SiteMap:closed(n, x, y)
   local k = key(x, y);
   if(self.water[k] or self.blocked[k]) then return true; end
   if(self.hold[k] and not n.wall) then return true; end
+  if(n.shut and n.shut[k]) then return true; end -- (Plan:keep_heads)
   for i, o in ipairs(self.bld[k] or EMPTY) do
     if(overlaps(o, n)) then return true; end
   end

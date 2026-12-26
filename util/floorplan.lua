@@ -1476,31 +1476,34 @@ end
 
 -- The routed cost of cell s's nets with s at spot c (others closed to them), s left out again.
 -- What the belts of `nets` cost with s at spot c, and those of them that have no way from there.
-function Plan:try_at(s, c, nets)
+function Plan:try_at(s, c, nets, keep, wide)
   s.at = {x=c.x, y=c.y, after=c.after, before=c.before};
   if(c.over) then self:replace(s, c.over); end
   self:put(s);
+  if(keep) then self:keep_heads(s, nets); end
   local sum, lost = 0, {};
   for i, n in ipairs(nets) do
-    n.path = Router.route(self.map, n, ends(n), INF);
+    n.path = Router.route(self.map, n, ends(n), INF, wide);
     Router.put(self.map, n);
     sum = sum + routed(n);
     if(not n.path) then lost[#lost + 1] = n; end
   end
-  for i, n in ipairs(nets) do Router.take(self.map, n); n.path = nil; end
+  for i, n in ipairs(nets) do Router.take(self.map, n); n.path, n.shut = nil, nil; end
   self:take(s);
   if(c.over) then self:unreplace(s); end
   s.at = nil;
   return sum, lost;
 end
 
-function Plan:settle(s, c, nets)
+function Plan:settle(s, c, nets, keep, wide)
   s.at = {x=c.x, y=c.y, after=c.after, before=c.before};
   if(c.over) then self:replace(s, c.over); end
   self:put(s);
+  if(keep) then self:keep_heads(s, nets); end
   for i, n in ipairs(nets) do
-    n.path = Router.route(self.map, n, ends(n), INF);
+    n.path = Router.route(self.map, n, ends(n), INF, wide);
     Router.put(self.map, n);
+    n.shut = nil;
   end
 end
 
@@ -2124,7 +2127,7 @@ function Plan:place(s)
     top = looked;
   end
   while(#top > C.TOP) do table.remove(top); end
-  local best = top[1];
+  local best, keep, wide = top[1], nil, nil;
   if(#ins > 0 and #top > 1) then
     local bc, open = INF, false;
     for i, c in ipairs(top) do
@@ -2132,9 +2135,9 @@ function Plan:place(s)
       local v = cost + c.score - c.est;
       if(v < bc) then bc, best, open = v, c, #lost == 0; end
     end
-    if(self:on_top(s) and not open) then best = self:open_spot(s, ins, cands, best); end
+    if(self:on_top(s) and not open) then best, keep, wide = self:open_spot(s, ins, cands, best); end
   end
-  self:settle(s, best, ins);
+  self:settle(s, best, ins, keep, wide);
   for i, n in ipairs(ins) do self.nets[#self.nets + 1] = n; end
   return true;
 end
@@ -2145,22 +2148,46 @@ function Plan:on_top(s) return self.stages[s.from].on_top == true; end
 -- A spot of `cands` for cell s of a stage placed last that lets every belt of `ins` through, when none of the first C.TOP
 -- does (`best` is the cheapest of those): on a finished base no belt makes way later. The first spot past them that does;
 -- with no such spot, all of them again with the belts that had no way from the best one laid first (`ins` is put in that
--- order). `best` when nothing helps.
+-- order). Then the same with each belt kept off the tiles before the block's other heads (keep_heads), last in the wider
+-- window of lay_wide too (seed 950356627, 2026-12-26: the ground held for the furnaces lay across the way of the plastic, and
+-- the copper over the tile before its head). `best` when nothing helps. Returns the spot, whether the heads
+-- are kept and the window to lay it in.
 function Plan:open_spot(s, ins, cands, best)
-  for round = 0, #ins - 1 do
-    if(round > 0) then
-      local sum, lost = self:try_at(s, best, ins);
-      local first, rest = {}, {};
-      for i, n in ipairs(ins) do table.insert(has(lost, n) and first or rest, n); end
-      for i, n in ipairs(rest) do first[#first + 1] = n; end
-      for i, n in ipairs(first) do ins[i] = n; end
-    end
-    for i = round > 0 and 1 or C.TOP + 1, #cands do
-      local sum, lost = self:try_at(s, cands[i], ins);
-      if(#lost == 0) then return cands[i]; end
+  local was = {};
+  for i, n in ipairs(ins) do was[i] = n; end
+  for step = 1, 3 do
+    local keep, wide = step > 1, step == 3 and Router.WIDE or nil;
+    for i, n in ipairs(was) do ins[i] = n; end
+    for round = 0, #ins - 1 do
+      if(round > 0) then
+        local sum, lost = self:try_at(s, best, ins, keep, wide);
+        local first, rest = {}, {};
+        for i, n in ipairs(ins) do table.insert(has(lost, n) and first or rest, n); end
+        for i, n in ipairs(rest) do first[#first + 1] = n; end
+        for i, n in ipairs(first) do ins[i] = n; end
+      end
+      for i = (round > 0 or keep) and 1 or C.TOP + 1, #cands do
+        local sum, lost = self:try_at(s, cands[i], ins, keep, wide);
+        if(#lost == 0) then return cands[i], keep, wide; end
+      end
     end
   end
   return best;
+end
+
+-- The tile before each head and end of cell s that a belt of `nets` is for, closed to the others of them (SiteMap:closed;
+-- n.shut, until they are laid).
+function Plan:keep_heads(s, nets)
+  local at = {};
+  for i, n in ipairs(nets) do
+    local e = ends(n);
+    local t = e and not e.direct and (n.t == s and e.g or e.s);
+    at[i] = t and key(t[1], t[2]) or false;
+  end
+  for i, n in ipairs(nets) do
+    n.shut = {};
+    for j, k in ipairs(at) do if(k and k ~= at[i]) then n.shut[k] = true; end end
+  end
 end
 
 -- The cells of the stages placed last (`on_top`; user, 2026-12-26): one by one, columns first, when the rest of the base
@@ -2752,6 +2779,7 @@ function Plan:place_all()
   end
   if(C.BUS) then self:lay_bus(); end
   self:reseat();
+  self:lay_wide(); -- (the older belts first: a late block is not to take their way)
   self:place_on_top();
   self:lay_wide();
   self:unstack();
