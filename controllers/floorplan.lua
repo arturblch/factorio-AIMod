@@ -10,7 +10,7 @@ local log = Logger.makeLogger("Floorplan");
    - cells: {[slot] = {x=, y= (the corner), name=, from=, till= (stage
      indices, till nil: for good), after= (the item of a head straight at a
      sender's end, Floorplan.ALL: every head, a copy of a stack), before= (the items of its ends straight on a
-     taker's head, "a|b")}}; a slot is "<stage key>#<n>" or, a fill pair's,
+     taker's head, "a|b"), kept= (a power row's: the tile keys past its coal belt)}}; a slot is "<stage key>#<n>" or, a fill pair's,
      "<stage key>#f<pair>.<n>" (StageTask:slot_of);
    - nets: {{o=, t= (slots), item=, w=, from=, till=, tiles={{x, y, dir 0..3,
      kind "b"|"i"|"o"}} or nil (no way), and on the coal bus: tap={x=, y=, d=
@@ -21,7 +21,7 @@ local log = Logger.makeLogger("Floorplan");
      up (connect_belts)}};
    - row_y: the height of the furnace row;
    - fills: {[stage key] = pairs placed}, stage_index: {[stage key] = i};
-   - reserved: {[tile key] = {{id=, from=, till=}}}: the ground of every cell
+   - reserved: {[tile key] = {{id=, from=, till=, port=, kept=}}}: the ground of every cell
      and planned belt, kept from anything else that stands at the same time
      (Floorplan.covers).
   A cell whose spot the game no longer takes is placed anew (Floorplan.replan:
@@ -61,12 +61,13 @@ local function plan_of(player, fp, sections)
 end
 
 -- Holds the tiles of `keys` for id (a cell's buildings, the tiles ahead of
--- its ends and behind its heads (`port`), a net's belt).
-local function reserve(fp, id, keys, from, till, port)
+-- its ends and behind its heads (`port`), the tile past a power row's coal belt
+-- (`kept`), a net's belt).
+local function reserve(fp, id, keys, from, till, port, kept)
   for i, k in ipairs(keys) do
     local list = fp.reserved[k];
     if(not list) then list = {}; fp.reserved[k] = list; end
-    list[#list + 1] = {id=id, from=from, till=till, port=port};
+    list[#list + 1] = {id=id, from=from, till=till, port=port, kept=kept};
   end
 end
 local function unreserve(fp, id)
@@ -85,6 +86,7 @@ local function store_cell(fp, c)
     over=c.over and true or nil, -- (burner drills go for it)
     tail=c.tail and true or nil, -- (its blueprint's tail, carrying on a row)
     orient=c.orient, -- (turned otherwise than the base: a power row)
+    kept=c.bp.power and c.bp.reserved and c.kept_keys or nil, -- (past its coal belt: free once it is built too)
     reserve=c.reserve and true or nil}; -- (ground kept, never built: release_unbuilt leaves it)
   reserve(fp, c.id, c.bld_keys or {}, c.from, finite(c.till));
   reserve(fp, c.id, c.prt_keys or {}, c.from, finite(c.till), true);
@@ -176,7 +178,8 @@ end
 -- What holds tile (x, y) in the plan for something other than `slot`
 -- standing at the same time as it (a slot not in the plan: from stage `from`
 -- on, or from the start): the id of the cell or belt, or nil. A head in line
--- (`in_line`, BuildBlueprintTask) stands on the tile ahead of a sender's end.
+-- (`in_line`, BuildBlueprintTask) stands on the tile ahead of a sender's end, a
+-- tail's first belt (`in_line.joint`: its tile key) on the one the row before keeps.
 function Floorplan.held_by(player, x, y, slot, from, in_line)
   local fp = Floorplan.get(player);
   local tx, ty = floor(x), floor(y);
@@ -186,7 +189,8 @@ function Floorplan.held_by(player, x, y, slot, from, in_line)
   local a_from, a_till = me and me.from or from or 0, me and me.till or INF;
   local here = in_line and in_line[tx .. "," .. ty];
   for i, r in ipairs(list) do
-    if(r.id ~= slot and r.from < a_till and a_from < (r.till or INF) and not (r.port and here)) then return r.id; end
+    if(r.id ~= slot and r.from < a_till and a_from < (r.till or INF) and not (r.port and here)
+        and not (r.kept and in_line and in_line.joint == tx .. "," .. ty)) then return r.id; end
   end
   return nil;
 end
@@ -195,12 +199,15 @@ function Floorplan.covers(player, x, y, slot, from, in_line)
 end
 
 -- Slot's blueprint stands (BuildBlueprintTask has its buildings placed): its
--- ground is what stands on it from now on, the plan lets it go.
+-- ground is what stands on it from now on, the plan lets it go, but for the tile
+-- past a power row's coal belt: nothing stands there, and nothing is to but a tail.
 function Floorplan.built(player, slot)
   local fp = Floorplan.get(player);
   if(fp and slot and fp.cells[slot]) then
+    local cell = fp.cells[slot];
     unreserve(fp, slot);
-    fp.cells[slot].built = true;
+    if(cell.kept) then reserve(fp, slot, cell.kept, cell.from, cell.till, nil, true); end
+    cell.built = true;
   end
 end
 

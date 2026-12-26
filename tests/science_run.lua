@@ -87,25 +87,22 @@ local PHASES = {
       lanes = { { x = 8.5, y = 4.5, label = "iron belt end", left = "iron-plate", right = "iron-plate" },
                 { x = 8.5, y = 5.5, label = "circuit belt end", left = "advanced-circuit", right = "advanced-circuit" } } },
   } },
-  -- production science and its modules (no stage builds them yet)
+  -- production science and its modules (the chests, of modules, of iron plates and of the bricks' coal, are kept up like the bot does)
   { name = "purple", research = "mining-productivity-1", ticks = 36000, sites = {
     -- the bricks at full work: what leaves is taken off the end of the belt
     { name = "BrickSmelter", blueprint = "BrickSmelter", x = -32, y = 0, pole = { x = -1.5, y = 3.5 }, drain = { x = 0.5, y = 12.5 },
-      feeds = { { x = 1.5, y = 0.5, items = { "stone", "stone" } }, { x = 6.5, y = 0.5, items = { "coal", "coal" } } } },
+      feeds = { { x = 1.5, y = 0.5, items = { "stone", "stone" } } } },
     -- from the ore to the packs: drills, furnaces right under them, and the science line on the furnaces' belt
     { name = "StoneDrills", blueprint = "StoneDrills", x = 13, y = -38, ore = { "stone", 0, 0, 9, 16 } },
     { name = "BrickSmelter on the drills", blueprint = "BrickSmelter", x = 16, y = -21, pole = { x = -1.5, y = 3.5 },
-      feeds = { { x = 6.5, y = 0.5, items = { "coal", "coal" } } },
       belts = { { 0, 13, "south" }, { 0, 14, "south" }, { 0, 15, "east" } } },
     { name = "ProductionScienceLine on the bricks", blueprint = "ProductionScienceLine", x = 17, y = -7,
       feeds = { { x = 0.5, y = 0.5, items = { "steel-plate", "steel-plate" } },
-                { x = 0.5, y = 15.5, items = { "iron-plate", "iron-plate" } },
                 { x = 0.5, y = 16.5, items = { "advanced-circuit", "advanced-circuit" } } },
       lanes = { { x = 10.5, y = 1.5, label = "stone belt end", left = "stone", right = "stone-brick" } } },
     { name = "ProductionScienceLine", blueprint = "ProductionScienceLine", x = -38, y = -38,
       feeds = { { x = 0.5, y = 0.5, items = { "steel-plate", "steel-plate" } },
                 { x = 0.5, y = 1.5, items = { "stone", "stone-brick" } },
-                { x = 0.5, y = 15.5, items = { "iron-plate", "iron-plate" } },
                 { x = 0.5, y = 16.5, items = { "advanced-circuit", "advanced-circuit" } } },
       lanes = { { x = 10.5, y = 1.5, label = "stone belt end", left = "stone", right = "stone-brick" } } },
     -- a copy right after it, fed by the belts of the first alone

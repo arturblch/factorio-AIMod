@@ -239,6 +239,158 @@ T.describe("A power row carried on", function()
   end)
 end)
 
+-- 2026-12-26: a tail's coal belt ran one tile past its last inserter, onto the iron belt of the engine block (seed 4)
+T.describe("The end of a power row's coal belt", function()
+  local STEP = { [defines.direction.north] = { 0, -1 }, [defines.direction.east] = { 1, 0 },
+    [defines.direction.south] = { 0, 1 }, [defines.direction.west] = { -1, 0 } }
+  local KEPT = { "SteamPowerRow", "SteamPowerRow4", "SteamPowerRow8", "SteamPowerTail4", "SteamPowerTail8" }
+
+  -- A plan of `rows` (their names in the order) on land with no water but what the first row's pump needs, the first
+  -- turned by `orient`, each later one put at its end by Plan:append; more stages after them.
+  local function line(rows, orient, more)
+    local stages = {}
+    for i, name in ipairs(rows) do stages[i] = { key = "R" .. i, build = { name } } end
+    for _, stage in ipairs(more or {}) do stages[#stages + 1] = stage end
+    local map = SiteMap.new{ x0 = -90, y0 = -90, x1 = 89, y1 = 89 }
+    local P = Floorplan.new{ map = map, stages = stages, library = BlueprintLibrary.get, seed = 1, landing = { 0, 0 } }
+    local first = P.cell["R1#1"]
+    P:turn(first, orient)
+    first.at = { x = 0, y = 0 }
+    for _, p in ipairs(first.shape.parts) do
+      for _, w in ipairs(p.water or {}) do map.water[SiteMap.key(w.x, w.y)] = true end
+    end
+    P:put(first)
+    for i = 2, #rows do
+      local cell = P.cell["R" .. i .. "#1"]
+      T.truthy(P:append(cell), rows[i] .. " " .. i .. " finds the end, " .. Orientation.key(orient))
+      P:put(cell)
+      T.truthy(cell.res.ok, "and stands there")
+    end
+    return P, map
+  end
+  -- The tile cell `c` keeps past its belt: x, y.
+  local function kept(c)
+    for _, p in ipairs(c.shape.parts) do if p.kept then return c.at.x + p.x0, c.at.y + p.y0 end end
+  end
+
+  T.it("is the belt under the last inserter, and one tile past it is kept, not built", function()
+    for _, name in ipairs(KEPT) do
+      for _, orient in ipairs(Orientation.all(0)) do
+        local what = name .. " " .. Orientation.key(orient)
+        local row = BlueprintLibrary.get(name, orient)
+        T.eq(#row.reserved, 1, what .. ": one tile kept")
+        T.eq(row.reserved[1].type, "transport-belt", what)
+        local last = row.buildings[1]
+        for _, b in ipairs(row.buildings) do if b.type == "transport-belt" then last = b end end
+        local step = STEP[last.direction or defines.direction.north]
+        T.same({ last.position.x + step[1], last.position.y + step[2] }, { row.reserved[1].position.x, row.reserved[1].position.y }, what .. ": ahead of the end")
+        local taken = false
+        for _, input in ipairs(row.inputs) do taken = taken or (input.via and row.buildings[input.via] == last) end
+        T.truthy(taken, what .. ": a boiler's inserter takes off the last belt")
+      end
+    end
+  end)
+
+  T.it("goes on through one tail and two with no gap, any way round", function()
+    for _, orient in ipairs(Orientation.all(0)) do
+      for _, rows in ipairs({ { "SteamPowerRow8", "SteamPowerRow8", "SteamPowerRow8" }, { "SteamPowerRow", "SteamPowerRow4" },
+          { "SteamPowerRow4", "SteamPowerRow8", "SteamPowerRow4" }, { "SteamPowerRow", "SteamPowerRow8" } }) do
+        local what = table.concat(rows, ", ") .. " " .. Orientation.key(orient)
+        local P = line(rows, orient)
+        local belts, count, x, y = {}, 0, nil, nil
+        for _, c in ipairs(P.cells) do
+          for i, b in ipairs(c.bp.buildings) do
+            if b.type == "transport-belt" then
+              local bx, by = math.floor(c.at.x + b.position.x), math.floor(c.at.y + b.position.y)
+              T.falsy(belts[bx .. "," .. by], what .. ": two belts on a tile")
+              belts[bx .. "," .. by] = b.direction or defines.direction.north
+              count = count + 1
+              if c == P.cells[1] and i == c.bp.ports[1].index then x, y = bx, by end
+            end
+          end
+        end
+        local walked = 0
+        while belts[x .. "," .. y] do
+          local step = STEP[belts[x .. "," .. y]]
+          walked, x, y = walked + 1, x + step[1], y + step[2]
+        end
+        T.eq(walked, count, what .. ": from the head over every belt")
+        T.same({ x, y }, { kept(P.cells[#P.cells]) }, what .. ": to the tile the last one keeps")
+      end
+    end
+  end)
+
+  T.it("keeps that tile from other blocks and lines, and lets the tail's first belt alone onto it", function()
+    local P, map = line({ "SteamPowerRow8" }, { turns = 0, mirror = false },
+      { { key = "G", build = { "GearAssembler" } }, { key = "T", build = { "SteamPowerRow8" } } })
+    local row, gears, tail = P.cell["R1#1"], P.cell["G#1"], P.cell["T#1"]
+    local x, y = kept(row)
+    -- (every spot of the gear block with a building on the tile and none on the row's own)
+    local part = gears.shape.parts[1]
+    local X, Y = x - part.x1, y - part.y0
+    T.falsy(P:check(gears, X, Y).ok, "another block")
+    T.truthy(map:closed({ o = gears, t = gears, from = 1, till = math.huge }, x, y), "a line")
+    P:take(row)
+    T.truthy(P:check(gears, X, Y).ok, "free with the row gone")
+    P:put(row)
+    -- a tail goes on it at the row's end, not where it carries on nothing
+    T.truthy(P:append(tail), "the tail")
+    T.truthy(P:check(tail, tail.at.x, tail.at.y).ok)
+    local tx, ty = tail.at.x, tail.at.y
+    row.bp = setmetatable({ buildings = {} }, { __index = row.bp })
+    T.falsy(P:check(tail, tx, ty).ok, "no boiler of the row at its anchor: refused")
+  end)
+
+  T.it("keeps it in the game too once the row is built, but for a tail", function()
+    local saved = storage.floorplan
+    local fp = { cells = { row = { from = 1, kept = { SiteMap.key(5, 5) }, x = 0, y = 0 }, tail = { from = 2, tail = true, x = 0, y = 0 } },
+      nets = {}, stage_index = {}, reserved = { [SiteMap.key(5, 5)] = { { id = "row", from = 1 } }, [SiteMap.key(4, 5)] = { { id = "row", from = 1 } } } }
+    storage.floorplan = { [1] = fp }
+    local player = { index = 1 }
+    Floorplan.built(player, "row")
+    local got = { Floorplan.held_by(player, 4, 5, "other", 3) or false, Floorplan.held_by(player, 5, 5, "other", 3) or false,
+      Floorplan.held_by(player, 5, 5, "tail", 2, { joint = "5,5" }) or false, Floorplan.held_by(player, 5, 5, "tail", 2, { joint = "6,5" }) or false,
+      Floorplan.avoid(player)(5, 5) }
+    storage.floorplan = saved
+    T.same(got, { false, "row", false, "row", true })
+  end)
+
+  T.it("lets the bot build the planned row, and the planned tail with its first belt on the kept tile", function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    local tiles = {}
+    for x = 30, 38 do for y = -12, 12 do tiles[#tiles + 1] = { name = "water", position = { x, y } } end end
+    Lab.surface().set_tiles(tiles)
+    local player = Fakes.player{ surface = Lab.surface(), position = { x = 20, y = 0 } }
+    local stages, chunks, when, plan, order = MilestoneGoalTask.stages, Floorplan.CHUNKS, FloorplanRule.when, storage.floorplan, storage.floorplan_order
+    local boilers = Floorplan.C.ROW_BOILERS
+    -- (the lab surface is too small for a whole line of 24, but along its edge)
+    FloorplanRule.when, Floorplan.CHUNKS, Floorplan.C.ROW_BOILERS = nil, 1, 8
+    MilestoneGoalTask.stages = function()
+      return { { key = "A", build = { "SteamPowerRow4" } }, { key = "B", build = { "SteamPowerRow4" } } }
+    end
+    local ok, why = pcall(function()
+      storage.floorplan = nil
+      Floorplan.compute(player, "test")
+      local fp = Floorplan.get(player)
+      T.truthy(fp.cells["B#1"] and fp.cells["B#1"].tail, "the second is a tail")
+      for _, slot in ipairs({ "A#1", "B#1" }) do
+        local task = BuildBlueprintTask:new{ blueprint = BlueprintLibrary.get("SteamPowerRow4"), slot = slot }
+        local location = task:findLocation(player)
+        T.same({ location and math.floor(location.x), location and math.floor(location.y) }, { fp.cells[slot].x, fp.cells[slot].y }, slot .. " where planned")
+        T.eq(task.blueprint.name, slot == "A#1" and "SteamPowerRow4" or "SteamPowerTail4")
+        local blueprint = task.blueprint:instantiate()
+        place(blueprint, location)
+        storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = blueprint })
+        Floorplan.built(player, slot)
+      end
+    end)
+    MilestoneGoalTask.stages, Floorplan.CHUNKS, FloorplanRule.when, storage.floorplan, storage.floorplan_order = stages, chunks, when, plan, order
+    Floorplan.C.ROW_BOILERS = boilers
+    if not ok then error(why, 0) end
+  end)
+end)
+
 T.describe("Placing a turned building", function()
   T.it("takes its collision box turned with it", function()
     local box = PlaceBuildingTask.box(prototypes.entity["boiler"], defines.direction.east)

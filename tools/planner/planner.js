@@ -240,7 +240,7 @@ const occAdd = (x, y, e) => { const k = x + ',' + y; if (!occ.has(k)) occ.set(k,
 function newPlan(pairs) {
   const map = new Chip.SiteMap(MAP.box, WATER_TILES, ORE_TILES, BLOCKED_TILES);
   const stages = STAGES.map(st => ({
-    key: st.id, build: st.build, fill: st.fill, reserve: st.reserve, remove: st.remove, needs: st.needs, milestone: st.milestone,
+    key: st.id, build: st.build, fill: st.fill, reserve: st.reserve, remove: st.remove, on_top: st.on_top, needs: st.needs, milestone: st.milestone,
     fill_max: pairs ? Math.max(st.fill_max || Chip.C.FILL_MAX, plan.fills[st.id] || 0) : st.fill_max,
   }));
   const kept = Object.keys(plan.patches || {}).length;   // (the one thing the mod has not)
@@ -1038,6 +1038,54 @@ function report(o, m) {
 //               building but a mining one on ore
 //   belts       every pair of blueprints that exchange an item has a belt between them
 //   heads       every head that takes an item by belt has a belt feeding it
+
+// (asked by verdict.js beside verdict(), its rule `joins`) The belts of the finished plan, a blueprint's or a laid one, that hand on to a belt of another one which is not
+// meant to carry an item that comes: [{at, items, from, to, into}]. An end counts whether it is declared (`sends`) or not.
+// What a belt is meant to carry is told by its own blueprint (`carries` of blueprints.js) or its own line, never by
+// what the join would put on it: a line from an end that sends two items (`lanes`) carries both, and a copy stacked on
+// the one before takes that one's products on the belt it puts its own on (Floorplan.carry_tiles).
+function joins() {
+  const all = [], tiles = new Map(), out = [];
+  const lay = (who, s, x, y, d, kind, items, leads) => {
+    const b = { who, s, x, y, d, kind, items, leads };
+    all.push(b);
+    const k = x + ',' + y;
+    if (!tiles.has(k)) tiles.set(k, []);
+    tiles.get(k).push(b);
+  };
+  for (const s of SLOTS) {
+    const a = plan.at[s.id], bp = a && modBp(s);
+    // (ground kept for nobody is never built)
+    if (!bp || s.reserve) continue;
+    bp.buildings.forEach((b, i) => {
+      const proto = Blueprints.ENTITY[b.type];
+      if (!bp.carries[i]) return;
+      const t = Blueprints.footprint(proto, [b.x, b.y], b.direction);
+      const kind = proto.type === 'splitter' ? 's' : proto.type === 'underground-belt' ? (b.belt_end === 'input' ? 'i' : 'o') : 'b';
+      for (let x = t.x0; x <= t.x1; x++) for (let y = t.y0; y <= t.y1; y++) lay(s.id, s, a.x + x, a.y + y, b.direction || 0, kind, bp.carries[i], bp.leads[i]);
+    });
+  }
+  // (a tap's first tile is the other half of its splitter: it stands in the line it leaves)
+  for (const b of BELTS) {
+    const outs = b.o.id && plan.at[b.o.id] ? Object.entries(portsOf(shapeOf(b.o)).out) : [], own = (outs.find(([item]) => item === b.item) || [])[1];
+    const items = own ? outs.filter(([, p]) => p[0] === own[0] && p[1] === own[1]).map(([item]) => item) : [b.item];
+    for (const [x, y, d, kind] of b.tiles) lay(b.id, b, x, y, d * 4, kind, items);
+  }
+  for (const b of all) {
+    if (b.kind === 'i') continue;   // (it hands on to its own exit)
+    const x = b.x + DIRV[b.d][0], y = b.y + DIRV[b.d][1];
+    for (const to of tiles.get(x + ',' + y) || []) {
+      if (to.who === b.who || !overlaps(b.s, to.s)) continue;
+      // (from the front nothing goes on, a splitter takes from behind only, an exit from its sides only)
+      const turn = (to.d - b.d + 16) % 16;
+      if (turn === 8 || (to.kind === 's' && turn !== 0) || (to.kind === 'o' && turn === 0)) continue;
+      const copy = turn === 0 && b.s.name && b.s.name === to.s.name && to.leads && b.leads ? to.leads : [];
+      const items = b.items.filter(item => !to.items.includes(item) && !copy.includes(item));
+      if (items.length) out.push({ at: [b.x, b.y], items, from: b.who, to: to.who, into: to.items });
+    }
+  }
+  return out;
+}
 function verdict() {
   const last = STAGES.length - 1, fails = [], fail = (rule, what) => fails.push({ rule, what });
   // blueprints

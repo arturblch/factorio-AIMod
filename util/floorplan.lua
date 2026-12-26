@@ -34,6 +34,7 @@ require 'util/orientation'
   The red science that stands against a burner column goes beside it as that
   column is placed (Plan:attach); other cells with no belt and no ore or water
   (labs) are left to the bot's search when they are built.
+  The blocks of a stage `on_top` are placed last, when the rest is finished, and move nothing of it (Plan:place_on_top).
 ]]
 Floorplan = Floorplan or {};
 
@@ -192,7 +193,11 @@ function Floorplan.shape(bp)
   for i, b in ipairs(bp.reserved or EMPTY) do
     local proto = prototypes.entity[b.type];
     local t = BlueprintString.footprint(proto, b.position, b.direction or defines.direction.north);
-    sh.parts[#sh.parts + 1] = {index=#bp.buildings + i, name=b.type, kind=proto.type, x0=t.x0, y0=t.y0, x1=t.x1, y1=t.y1};
+    sh.parts[#sh.parts + 1] = {index=#bp.buildings + i, name=b.type, kind=proto.type, x0=t.x0, y0=t.y0, x1=t.x1, y1=t.y1, kept=true};
+  end
+  -- (a power tail's first belt closes the gap to the row's, on the tile the row keeps: `carries_on`)
+  for i, p in ipairs(bp.anchors and sh.parts or EMPTY) do
+    if(p.kind == "transport-belt") then p.joint = true; break; end
   end
   for i, g in ipairs(bp.geometry) do
     sh.w, sh.h = max(sh.w, g.position.x + 1), max(sh.h, g.position.y + 1);
@@ -301,7 +306,7 @@ end
 
 --[[
   A plan to lay out: o.map (a SiteMap), o.stages (MilestoneGoalTask.stages:
-  {key=, build=, fill=, fill_max=, remove=, needs=}), o.library(name) the
+  {key=, build=, fill=, fill_max=, remove=, needs=, on_top=}), o.library(name) the
   parsed blueprint or nil, o.variants(name) its layouts (BlueprintLibrary.variants),
   o.seed, o.turns (the base's orientation), o.landing ({x, y}, the bot's start), o.row_y (the height of the
   furnace row of a plan made before), o.sections (the copies of a stack as cells of their own, for a plan
@@ -599,6 +604,21 @@ local function spiral()
 end
 
 -- ---------------------------------------------------------------- what stands where
+-- Whether tail c with its corner at X, Y carries on the power row of cell o, and tile x, y is the one that row keeps
+-- past its coal belt (`reserve`): there the tail's first belt goes, and nothing else.
+local function carries_on(c, X, Y, o, x, y)
+  if(not (o.at and o.bp and o.bp.power and o.bp.reserved)) then return false; end
+  local kept = false;
+  for i, p in ipairs(o.shape.parts) do
+    kept = kept or (p.kept and x == o.at.x + p.x0 and y == o.at.y + p.y0);
+  end
+  local a = c.bp.anchors[1];
+  for i, b in ipairs(kept and o.bp.buildings or EMPTY) do
+    if(b.type == a.type and o.at.x + b.position.x == X + a.position.x and o.at.y + b.position.y == Y + a.position.y) then return true; end
+  end
+  return false;
+end
+
 --[[
   Cell c at corner X, Y (`in_line`: the item of a head straight at a sender's
   end): {ok=, skip={index=true}, placed=, blocked=}. As
@@ -617,11 +637,11 @@ function Plan:check(c, X, Y, in_line, before)
   local skip, placed, blocked, ok = {}, 0, false, true;
   local far = c.from and c.from <= self.far_upto and self:far_set() or nil;
   local held = not smelts(c);
-  local function taken(k)
+  local function taken(k, x, y) -- (x, y: given for a tail's first belt)
     if(map.blocked[k]) then return true; end
     if(held and map.hold[k]) then return true; end
     for i, o in ipairs(map.bld[k] or EMPTY) do
-      if(o ~= c and overlaps(o, c)) then return true; end
+      if(o ~= c and overlaps(o, c) and not (x and carries_on(c, X, Y, o, x, y))) then return true; end
     end
     for i, n in ipairs(map.use[k] or EMPTY) do
       if(overlaps(n, c)) then return true; end
@@ -645,7 +665,7 @@ function Plan:check(c, X, Y, in_line, before)
           local k = key(x, y);
           if(far and far[k]) then bad = true; end   -- (the far ore is not gone to yet)
           if(map.water[k]) then bad = true; end   -- (a pump too stands on land, its front over water)
-          if(taken(k) or port_at(k)) then bad = true; why = true; end
+          if(taken(k, p.joint and x, y) or port_at(k)) then bad = true; why = true; end
           if((bp.power or not bp.resource) and not bp.shared and map.ore[k]) then bad = true; end
         end
       end
@@ -696,7 +716,7 @@ function Plan:put(c)
     return;
   end
   c.res = self:check(c, c.at.x, c.at.y, c.at.after, c.at.before);
-  c.own, c.bld_keys, c.prt_keys = {}, {}, {};
+  c.own, c.bld_keys, c.prt_keys, c.kept_keys = {}, {}, {}, {};
   for i, p in ipairs(sh.parts) do
     if(not c.res.skip[p.index]) then
       for x = c.at.x + p.x0, c.at.x + p.x1 do
@@ -704,7 +724,9 @@ function Plan:put(c)
           local k = key(x, y);
           SiteMap.add(map.bld, k, c);
           c.own[#c.own + 1] = k;
-          c.bld_keys[#c.bld_keys + 1] = k;
+          -- (a tail's first belt stands on the ground of the row, which keeps it)
+          if(not p.joint) then c.bld_keys[#c.bld_keys + 1] = k; end
+          if(p.kept) then c.kept_keys[#c.kept_keys + 1] = k; end
         end
       end
     end
@@ -881,7 +903,8 @@ function Plan:pick_sender(s, item, want)
   local best;
   for i, o in ipairs(self.cells) do
     if(o ~= s and o.at and overlaps(o, s) and o.shape.ports.out[item] and fills_head(o.shape, s.shape, item)
-        and (not s.bp.fed_by or o.name == s.bp.fed_by) and (o.name == s.name or not has(o.bp.keeps, item))) then
+        and (not s.bp.fed_by or o.name == s.bp.fed_by)
+        and o.name == ((s.bp.takes_from or EMPTY)[item] or o.name) and (o.name == s.name or not has(o.bp.keeps, item))) then
       local free = true;
       for j, n in ipairs(self.nets) do
         if(n.o == o and (n.item == item or same_port(o.shape, "out", n.item, item))) then free = false; end
@@ -2103,15 +2126,51 @@ function Plan:place(s)
   while(#top > C.TOP) do table.remove(top); end
   local best = top[1];
   if(#ins > 0 and #top > 1) then
-    local bc = INF;
+    local bc, open = INF, false;
     for i, c in ipairs(top) do
-      local v = self:try_at(s, c, ins) + c.score - c.est;
-      if(v < bc) then bc, best = v, c; end
+      local cost, lost = self:try_at(s, c, ins);
+      local v = cost + c.score - c.est;
+      if(v < bc) then bc, best, open = v, c, #lost == 0; end
     end
+    if(self:on_top(s) and not open) then best = self:open_spot(s, ins, cands, best); end
   end
   self:settle(s, best, ins);
   for i, n in ipairs(ins) do self.nets[#self.nets + 1] = n; end
   return true;
+end
+
+-- Whether cell s is of a stage placed last (`on_top`).
+function Plan:on_top(s) return self.stages[s.from].on_top == true; end
+
+-- A spot of `cands` for cell s of a stage placed last that lets every belt of `ins` through, when none of the first C.TOP
+-- does (`best` is the cheapest of those): on a finished base no belt makes way later. The first spot past them that does;
+-- with no such spot, all of them again with the belts that had no way from the best one laid first (`ins` is put in that
+-- order). `best` when nothing helps.
+function Plan:open_spot(s, ins, cands, best)
+  for round = 0, #ins - 1 do
+    if(round > 0) then
+      local sum, lost = self:try_at(s, best, ins);
+      local first, rest = {}, {};
+      for i, n in ipairs(ins) do table.insert(has(lost, n) and first or rest, n); end
+      for i, n in ipairs(rest) do first[#first + 1] = n; end
+      for i, n in ipairs(first) do ins[i] = n; end
+    end
+    for i = round > 0 and 1 or C.TOP + 1, #cands do
+      local sum, lost = self:try_at(s, cands[i], ins);
+      if(#lost == 0) then return cands[i]; end
+    end
+  end
+  return best;
+end
+
+-- The cells of the stages placed last (`on_top`; user, 2026-12-26): one by one, columns first, when the rest of the base
+-- stands. Nothing of the rest moves for them, no belt of it is laid anew; what finds no spot or no way is told as for any other.
+function Plan:place_on_top()
+  local cells = {};
+  for i, c in ipairs(self.cells) do if(c.kind and not c.at and self:on_top(c)) then cells[#cells + 1] = c; end end
+  for i, kind in ipairs({"column", "net"}) do
+    for j, s in ipairs(cells) do if(s.kind == kind) then self:place(s); end end
+  end
 end
 
 -- What whole plans are compared by, in a fixed order (user, 2026-12-18): first the nets with no way, then the belts.
@@ -2542,7 +2601,7 @@ function Plan:place_all()
   local groups = {burner={}, column={}, power={}, net={}, attached={}};
   -- (labs are placed in the order of the cells, among the nets: their ground is not left to what comes later)
   for i, c in ipairs(self.cells) do
-    if(c.kind) then table.insert(groups[c.kind == "lab" and "net" or c.kind], c); end
+    if(c.kind and not self:on_top(c)) then table.insert(groups[c.kind == "lab" and "net" or c.kind], c); end
   end
   -- (one cell standing against burner buildings put beside each host as it is
   -- placed, so the next host leaves it room)
@@ -2582,7 +2641,7 @@ function Plan:place_all()
   for i, s in ipairs(later) do if(not s.at) then self:place(s); end end
   -- (a stack with no room as one block: its copies each on a spot of its own)
   local loose = {};
-  for i, s in ipairs(self.cells) do if(s.ids and not s.at) then loose[#loose + 1] = s; end end
+  for i, s in ipairs(self.cells) do if(s.ids and not s.at and not self:on_top(s)) then loose[#loose + 1] = s; end end
   for i, s in ipairs(loose) do
     self:unstack(s);
     for k, p in ipairs(s.parts) do self:place(p); end
@@ -2616,6 +2675,7 @@ function Plan:place_all()
   end
   if(C.BUS) then self:lay_bus(); end
   self:reseat();
+  self:place_on_top();
   self:unstack();
   self:in_line_now();
   local placed, failed = 0, 0;

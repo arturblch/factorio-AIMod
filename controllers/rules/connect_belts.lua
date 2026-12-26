@@ -258,7 +258,10 @@ end
 
 -- Whether `taker`'s head may be joined to `sender`'s end: a blueprint fed by
 -- one of its own (blueprint.fed_by) takes from no other; its coal, from any.
+-- An item named in blueprint.takes_from comes from that blueprint's end only.
 function ConnectBelts.fits(sender, taker)
+  local from = (taker.blueprint.takes_from or {})[taker.item];
+  if(from and sender.name ~= from) then return false; end
   local fed_by = taker.blueprint.fed_by;
   return fed_by == nil or sender.name == fed_by or taker.item == "coal";
 end

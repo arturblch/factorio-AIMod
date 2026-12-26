@@ -22,7 +22,8 @@
     rate is one the kit has no blueprints for yet: nothing is built for it. research = true: a stage that feeds the labs.
     stages: stages of the goal's own, as those of the start, for what the kit cannot be worked back to yet; kept_from = <stage>:
     the ground of its blueprints is kept from that stage on (its `reserve`), so that what comes between does not close their belts'
-    way
+    way. on_top = true: the plan of the base places its blueprints last, when the rest is finished, and moves nothing for them
+    (Plan:place_on_top); not for a block with coal on a belt, power, labs or burners, nor with kept_from (make-order.js refuses it)
   kit: what gives an item, one unit of it, in the order wanted. A unit is added while the goal's rate takes more of `item`
     than what stands makes (or it is built of what nothing makes); it goes into the phase before its goal's when
     everything it takes is researched there, so that the bot builds it while the labs work, after what that phase's own goal asks for.
@@ -124,8 +125,12 @@ return {
   -- modules: a pair of circuit lines that feed the module line alone, 30 red circuits a minute; one more line of the kit's instead
   -- ends in nothing and leaves blue science 15 of its 18 (planner). gas-2: the plastic of 45 circuits a minute takes a second
   -- refinery. steel-line: the steel on a belt, on what the second iron line has left; it passes no iron on, so it stays last on
-  -- that belt, behind the modules. Under utility-science-pack the tool would count the pair as blue's and drop circuits-2. The
-  -- ground of modules is kept from engines-3: without it 950356627 has no way for iron to the pair
+  -- that belt, behind the modules. power-silo, bricks, production (2026-12-26): the first production packs, still without a rate.
+  -- The iron of their sticks comes out of a chest: at minute 245 none got to the end of the second iron line.
+  -- Under utility-science-pack the tool would count the pair as blue's and drop circuits-2. The ground of modules is kept from
+  -- engines-3: without it 950356627 has no way for iron to the pair; that of steel-line too: without it one steel block of
+  -- seed 1 goes ahead of its coal (feed-order.js). bricks and production are on_top (user, 2026-12-26): placed with the rest they
+  -- moved nine older blocks of seed 1, the two blue ones among them (docs/build-order.md)
   goals = {
     {milestone = "logistic-science-pack", rate = 45, research = true, after = {R22 = "the labs take one stage's research at a time"}},
     {milestone = "oil-gathering", rate = 45},
@@ -138,7 +143,13 @@ return {
         tech = {["processing-unit"] = "built sooner it held circuits-2 up by 5 minutes, and that research by 8 (seed 4)"}},
       {key = "modules", build = {"AdvCircuitModules", "AdvCircuitModules", "ModuleLine"}, 
         tech = {["processing-unit"] = "as gas-2, which goes first"}, kept_from = "engines-3"},
-      {key = "steel-line", build = {"SteelFurnaceLine"}}}},
+      {key = "steel-line", build = {"SteelFurnaceLine"}, kept_from = "engines-3"},
+      {key = "power-silo", build = {"SteamPowerRow8"}, optional = true,
+        after = {["steel-line"] = "the blocks that keep blue science and the modules going stand first", ["gas-2"] = "as steel-line"}},
+      {key = "bricks", build = {"StoneDrills", "BrickSmelter"}, on_top = true,
+        after = {["power-silo"] = "9.6 of 10.8 MW were drawn at minute 245 without these blocks (seed 4)"}},
+      {key = "production", build = {"ProductionScienceLine"}, on_top = true,
+        after = {["blue-2"] = "the red circuits come past it (takes_from)"}}}},
   },
 
   kit = {

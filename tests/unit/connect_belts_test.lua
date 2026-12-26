@@ -110,6 +110,15 @@ T.describe("Plates from the furnace blocks to the assemblers", function()
     storage.connect_belts_check = nil
   end
 
+  T.it("joins an item of takes_from to that blueprint's end only, the other items to any", function()
+    local pack = BlueprintLibrary.get("ProductionScienceLine")
+    T.same(pack.takes_from, { ["advanced-circuit"] = "BlueScienceLine2" })
+    local function fits(name, item) return ConnectBelts.fits({ name = name }, { blueprint = pack, item = item }) end
+    T.eq(fits("AdvCircuitLine", "advanced-circuit"), false)
+    T.eq(fits("BlueScienceLine2", "advanced-circuit"), true)
+    T.eq(fits("SteelFurnaceLine", "steel-plate"), true)
+  end)
+
   T.it("a furnace block takes ore at one belt and sends plates from another", function()
     local furnaces = BlueprintLibrary.get("IronFurnaces")
     T.truthy(furnaces.port_in ~= furnaces.port_out, "two belts")

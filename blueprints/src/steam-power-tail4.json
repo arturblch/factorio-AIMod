@@ -138,7 +138,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 11.5,
+     "x": 12.5,
      "y": 9.5
     },
     "direction": 12,
@@ -147,7 +147,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 10.5,
+     "x": 11.5,
      "y": 9.5
     },
     "direction": 12,
@@ -156,7 +156,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 9.5,
+     "x": 10.5,
      "y": 9.5
     },
     "direction": 12,
@@ -165,7 +165,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 8.5,
+     "x": 9.5,
      "y": 9.5
     },
     "direction": 12,
@@ -174,7 +174,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 7.5,
+     "x": 8.5,
      "y": 9.5
     },
     "direction": 12,
@@ -183,7 +183,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 6.5,
+     "x": 7.5,
      "y": 9.5
     },
     "direction": 12,
@@ -192,7 +192,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 5.5,
+     "x": 6.5,
      "y": 9.5
     },
     "direction": 12,
@@ -201,7 +201,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 4.5,
+     "x": 5.5,
      "y": 9.5
     },
     "direction": 12,
@@ -210,7 +210,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 3.5,
+     "x": 4.5,
      "y": 9.5
     },
     "direction": 12,
@@ -219,7 +219,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 2.5,
+     "x": 3.5,
      "y": 9.5
     },
     "direction": 12,
@@ -228,7 +228,7 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 1.5,
+     "x": 2.5,
      "y": 9.5
     },
     "direction": 12,
@@ -237,11 +237,20 @@
    {
     "name": "transport-belt",
     "position": {
-     "x": 0.5,
+     "x": 1.5,
      "y": 9.5
     },
     "direction": 12,
     "entity_number": 27
+   },
+   {
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 9.5
+    },
+    "direction": 12,
+    "entity_number": 28
    },
    {
     "name": "boiler",
@@ -249,7 +258,7 @@
      "x": 13.5,
      "y": 7
     },
-    "entity_number": 28
+    "entity_number": 29
    }
   ]
  }

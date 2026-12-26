@@ -101,10 +101,11 @@ end
             character can never get close to.
    - accuracy: number; (Optional) how near the target the walk ends (times
             sqrt 2), ACCURACY without
-   - near: {x=, y=, distance=}; (Optional) the walk also ends once the
+   - near: {x=, y=, distance=, reach=}; (Optional) the walk also ends once the
             character is within `distance` of that point (a building to place
             there: the route goes on to the target, the character stops as
-            soon as the spot is in reach)
+            soon as the spot is in reach), or within `reach` when the
+            pathfinder knows no route on
   Walking is done by steering (feelers dodge trees and rocks). When that gets
   stuck (buildings, water, cliffs) the game's pathfinder is asked for a
   route, which is then followed waypoint by waypoint. If that gets stuck as
@@ -249,6 +250,10 @@ function MoveToPointTask:followPath(player)
     elseif(self.wide and not self.narrow) then
       self.narrow = true;
       self:requestPath(player);
+    elseif(self.near and self.near.reach and util.distance(player.position, self.near) <= self.near.reach) then
+      -- (stays: the last engine of a power row has no way to it, and trying every way out led out of its reach,
+      -- five walks a time: seed 4, 2026-12-26)
+      self.stuck = true;
     elseif(not self.escaped and self:startEscape(player)) then
       return true;
     elseif(not self.wiggled) then

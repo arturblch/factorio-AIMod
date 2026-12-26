@@ -38,10 +38,19 @@ T.describe("The production science blueprints", function()
   T.it("two pack machines, the rails and furnaces made beside them; the bot brings the modules and takes the packs", function()
     local unit = BlueprintLibrary.get("ProductionScienceLine")
     T.same(recipes(unit), { ["production-science-pack"] = 2, rail = 1, ["iron-stick"] = 1, ["electric-furnace"] = 2 })
-    T.same(stocked(unit), { "productivity-module", "productivity-module" }, "a chest each, and nothing else")
+    local chests = stocked(unit)
+    table.sort(chests)
+    T.same(chests, { "iron-plate", "productivity-module", "productivity-module" }, "modules, a chest each, the plates of the sticks, and nothing else")
     T.same(types(unit.outputs), { "production-science-pack", "production-science-pack" })
+    -- the chest of plates is the stick machine's, under it, those of the modules the pack machines'
+    for _, input in ipairs(unit.inputs) do
+      if input.slot == "chest" then
+        T.eq(unit.buildings[input.building].position.y, input.type == "iron-plate" and 15.5 or 11.5, input.type)
+      end
+    end
+    for _, port in ipairs(unit.ports) do T.truthy(port.item ~= "iron-plate", "no belt of iron, in or out") end
     -- a second, two machines at 0.75 of 21 s a craft
-    local rates = { ["steel-plate"] = 1.786, stone = 1.071, ["stone-brick"] = 0.714, ["iron-plate"] = 0.536, ["advanced-circuit"] = 0.357 }
+    local rates = { ["steel-plate"] = 1.786, stone = 1.071, ["stone-brick"] = 0.714, ["advanced-circuit"] = 0.357 }
     for item, rate in pairs(rates) do T.near(unit:portRate("in", item), rate, 0.01, item) end
   end)
 
@@ -90,10 +99,13 @@ T.describe("The production science blueprints", function()
     T.eq(heads, 3, "iron, copper, red circuits")
   end)
 
-  T.it("the brick smelter: stone and coal at a head each, bricks and the stone left over out at one end, a lane each", function()
+  T.it("the brick smelter: stone at its one head, coal out of a chest, bricks and the stone left over out at one end, a lane each", function()
     local unit, at = BlueprintLibrary.get("BrickSmelter"), {}
     for _, port in ipairs(unit.ports) do at[port.kind .. " " .. port.item] = port end
-    T.truthy(at["in stone"].index ~= at["in coal"].index, "two heads")
+    T.truthy(at["in stone"], "stone by belt")
+    T.eq(at["in coal"], nil, "no belt of coal")
+    T.eq(at["out coal"], nil, "and none sent on")
+    T.same(stocked(unit), { "coal" })
     T.eq(at["out stone"].index, at["out stone-brick"].index, "one end")
     T.eq(at["out stone"].lane, "left")
     T.eq(at["out stone-brick"].lane, "right")

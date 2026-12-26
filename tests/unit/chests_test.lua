@@ -81,6 +81,18 @@ T.describe("Chests", function()
     T.same({ low, full }, { 25, 100 })
   end)
 
+  T.it("fills the chests of production science, each with its own: modules, and the plates of the sticks", function()
+    stand("ProductionScienceLine", -30, -30)
+    player.get_main_inventory().insert{ name = "iron-plate", count = 500 }
+    player.get_main_inventory().insert{ name = "productivity-module", count = 200 }
+    local given = {}
+    for _, task in ipairs(StockChests:run{ player = player }) do
+      if task.building then given[#given + 1] = task.item .. " " .. task.amount .. " at " .. task.building.position.y end
+    end
+    table.sort(given)
+    T.same(given, { "iron-plate 100 at 15.5", "productivity-module 50 at 11.5", "productivity-module 50 at 11.5" })
+  end)
+
   T.it("fills a coal chest with what there is, not with what is reserved", function()
     stand("SteelFurnaceLine", -30, -30)
     player.get_main_inventory().insert{ name = "coal", count = 90 }
@@ -104,7 +116,7 @@ T.describe("Chests", function()
     T.eq(amount(Pickup.FREE_SLOTS), 50, "one stack is always tried")
   end)
 
-  T.it("SteelFurnaceLine is the one blueprint of the order with a coal chest", function()
+  T.it("SteelFurnaceLine and BrickSmelter are the blueprints of the order with a coal chest", function()
     local with = {}
     for _, phase in ipairs(MilestoneGoalTask.ORDERS.base) do
       for _, stage in ipairs(phase.stages) do
@@ -117,7 +129,7 @@ T.describe("Chests", function()
         end
       end
     end
-    T.same(with, { SteelFurnaceLine = true })
+    T.same(with, { SteelFurnaceLine = true, BrickSmelter = true })
   end)
 
   local function machine_making(blueprint, recipe)

@@ -382,6 +382,15 @@ const Chip = (() => {
     return [back, own];
   }
 
+  // Whether tail c with its corner at X, Y carries on the power row of cell o, and tile x, y is the one that row keeps
+  // past its coal belt (`reserve`): there the tail's first belt goes, and nothing else.
+  function carriesOn(c, X, Y, o, x, y) {
+    if (!(o.at && o.bp && o.bp.power && o.bp.reserved)) return false;
+    if (!o.shape.parts.some(p => p.kept && x === o.at.x + p.x0 && y === o.at.y + p.y0)) return false;
+    const a = c.bp.anchors[0];
+    return o.bp.buildings.some(b => b.type === a.type && o.at.x + b.x === X + a.x && o.at.y + b.y === Y + a.y);
+  }
+
   class Plan {
     /* o: map (a SiteMap), stages ([{key, build, fill, fill_max, remove, needs, milestone}]), library(name, orient)
        the parsed blueprint or null, variants(name), shape(bp), seed, turns (the base's), landing, replace,
@@ -576,11 +585,11 @@ const Chip = (() => {
       const far = c.from <= this.farUpto ? this.farSet() : null;
       const fault = (x, y, why) => { if (report) { report.bad.push([x, y]); report.why.add(why); } };
       const held = !smelts(c);
-      const taken = k => {
+      const taken = (k, x, y) => {   // (x, y: given for a tail's first belt)
         if (map.blocked[k]) return 'blocked';
         if (held && map.hold[k]) return 'wall';
         const bld = map.bld[k];
-        if (bld) for (const o of bld) if (o !== c && overlaps(o, c)) return 'building';
+        if (bld) for (const o of bld) if (o !== c && overlaps(o, c) && !(x !== undefined && carriesOn(c, X, Y, o, x, y))) return 'building';
         const use = map.use[k];
         if (use) for (const n of use) if (overlaps(n, c)) return 'belt';
         return null;
@@ -601,7 +610,7 @@ const Chip = (() => {
             const k = map.key(x, y);
             if (far && far.has(k)) fail(x, y, 'far');   // (the far ore is not gone to yet)
             if (map.water[k]) fail(x, y, 'water');      // (a pump too stands on land, its front over water)
-            const t = taken(k), q = portAt(k);
+            const t = p.joint ? taken(k, x, y) : taken(k), q = portAt(k);
             if (t || q) { fail(x, y, t || 'port'); why = true; }
             if ((bp.power || !bp.resource) && !bp.shared && map.ore[k]) fail(x, y, 'on-ore');
           }
@@ -663,7 +672,7 @@ const Chip = (() => {
           for (let y = c.at.y + p.y0; y <= c.at.y + p.y1; y++) {
             map.add(map.bld, x, y, c);
             c.own.push([x, y]);
-            c.bldKeys.push([x, y]);
+            if (!p.joint) c.bldKeys.push([x, y]);   // (that one is the row's ground)
           }
         }
       }
@@ -757,6 +766,7 @@ const Chip = (() => {
       let best = null;
       for (const o of this.cells) {
         if (!(o !== s && o.at && overlaps(o, s) && o.shape.ports.out[item] && fillsHead(o.shape, s.shape, item) && (!s.bp.fed_by || o.name === s.bp.fed_by))) continue;
+        if (s.bp.takes_from && s.bp.takes_from[item] && o.name !== s.bp.takes_from[item]) continue;
         // (the ends a blueprint keeps feed only copies of it)
         if (o.name !== s.name && has(o.bp.keeps, item)) continue;
         let free = true;
@@ -1600,9 +1610,23 @@ const Chip = (() => {
       let best = top[0];
       if (ins.length && top.length > 1) {
         let bc = Infinity;
+        let open = false;
         for (const c of top) {
           const v = this.tryAt(s, c, ins) + c.score - c.est;
-          if (v < bc) { bc = v; best = c; }
+          if (v < bc) { bc = v; best = c; open = !this.lost.length; }
+        }
+        // (on a finished base no belt makes way later: with none of these let through, the first spot past them that is; and
+        // with no such spot, all of them again with the lines that had no way from the best one laid first)
+        for (let round = 0; this.stages[s.from].on_top && !open && round < ins.length; round++) {
+          if (round) {
+            this.tryAt(s, best, ins);
+            const lost = this.lost;
+            ins.sort((p, q) => lost.includes(q) - lost.includes(p));
+          }
+          for (let i = round ? 0 : C.TOP; !open && i < cands.length; i++) {
+            this.tryAt(s, cands[i], ins);
+            if (!this.lost.length) { best = cands[i]; open = true; }
+          }
         }
       }
       this.settle(s, best, ins);
@@ -1888,6 +1912,12 @@ const Chip = (() => {
       }
       return free[0].x;
     }
+    // The cells of the stages placed on top (`on_top`): one by one, columns first, when the rest of the base stands. Nothing
+    // of the rest moves for them, no belt of it is laid anew; what finds no spot or no way is told as for any other.
+    placeOnTop() {
+      const cells = this.cells.filter(c => c.kind && !c.at && this.stages[c.from].on_top);
+      for (const kind of ['column', 'net']) for (const s of cells) if (s.kind === kind) this.place(s);
+    }
     level() {
       const ys = this.cells.filter(c => c.at && smelts(c)).map(c => c.at.y).sort((a, b) => a - b);
       return ys.length ? ys[ys.length >> 1] : null;
@@ -1903,7 +1933,8 @@ const Chip = (() => {
       this.slots = undefined;
       const groups = { burner: [], column: [], power: [], net: [], attached: [] };
       // (labs are placed in the order of the cells, among the nets: their ground is not left to what comes later)
-      for (const c of this.cells) if (c.kind) groups[c.kind === 'lab' ? 'net' : c.kind].push(c);
+      const onTop = c => !!this.stages[c.from].on_top;
+      for (const c of this.cells) if (c.kind && !onTop(c)) groups[c.kind === 'lab' ? 'net' : c.kind].push(c);
       // (one cell standing against burner buildings put beside each host as it is placed)
       const attachTo = host => { for (const c of groups.attached) if (!c.at && this.attach(c, host)) return; };
       // (what a column alone feeds, fed_by, is placed with it)
@@ -1930,7 +1961,7 @@ const Chip = (() => {
       }
       for (const s of later) if (!s.at) this.place(s);
       // (a stack with no room as one block: its copies each on a spot of its own)
-      for (const s of this.cells.filter(c => c.ids && !c.at)) {
+      for (const s of this.cells.filter(c => c.ids && !c.at && !onTop(c))) {
         this.unstack(s);
         for (const p of s.parts) this.place(p);
       }
@@ -1955,6 +1986,7 @@ const Chip = (() => {
       }
       if (C.BUS) this.layBus();
       this.reseat();
+      this.placeOnTop();
       this.unstack();
       this.inLineNow();
       return {

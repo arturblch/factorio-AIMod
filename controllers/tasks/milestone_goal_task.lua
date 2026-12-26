@@ -75,7 +75,7 @@ function MilestoneGoalTask.stages(name, milestone)
     for j, stage in ipairs(section.stages) do
       result[#result + 1] = {id=stage.id, key=stage.id or stage.key or (section.milestone .. "/" .. j),
         build=stage.build or {}, research=stage.research,
-        needs=stage.needs, at=stage.at, fill=stage.fill, fill_max=stage.fill_max, reserve=stage.reserve, optional=stage.optional, remove=stage.remove, expedition=stage.expedition, proof=stage.proof,
+        needs=stage.needs, at=stage.at, fill=stage.fill, fill_max=stage.fill_max, reserve=stage.reserve, optional=stage.optional, on_top=stage.on_top, remove=stage.remove, expedition=stage.expedition, proof=stage.proof,
         milestone=section.milestone};
     end
     if(section.milestone == milestone) then

@@ -315,6 +315,18 @@ T.describe("Floorplan.Plan pick_sender", function()
     end)
   end
 
+  T.it("gives an item of takes_from that blueprint's end only, however free the others are", function()
+    local item, circuits, blue = "advanced-circuit", cell("circuits", "AdvCircuitLine", 1), cell("blue", "BlueScienceLine2", 2)
+    local second, pack = cell("second", "AdvCircuitLine", 3), cell("pack", "ProductionScienceLine", 4)
+    local plan = setmetatable({ cells = { circuits, blue, second, pack }, nets = { { o = circuits, t = blue, item = item, w = 1 } } }, Floorplan.Plan)
+    for _, reseating in ipairs{ false, true } do
+      plan.reseating = reseating
+      T.eq(plan:pick_sender(pack, item).o.id, "blue")
+    end
+    blue.at = nil
+    T.eq(plan:pick_sender(pack, item), nil, "rather none than the circuits blue science is to have")
+  end)
+
   local STAGES = {
     { key = "A", build = { "EngineLine" } }, { key = "B", build = { "BlueScienceLine2" } },
     { key = "C", build = { "EngineLine" } }, { key = "D", build = { "BlueScienceLine2" } },
@@ -361,5 +373,98 @@ T.describe("Floorplan.Plan pick_sender", function()
     Floorplan.Plan.reseat = reseat
     if not ok then error(err, 0) end
     T.truthy(before and before:find("B#1>D#1|engine-unit", 1, true), "it was fed by the block that passes the engines on")
+  end)
+end)
+
+-- A stage `on_top` (user, 2026-12-26): its blocks are placed last, when the rest of the base is finished, and move nothing of it.
+T.describe("Floorplan.Plan place_on_top", function()
+  local BASE = { { key = "A", build = { "IronDrills", "IronFurnaces" } }, { key = "B", build = { "GearAssembler" } } }
+  local function with(late)
+    local out = { BASE[1], BASE[2] }
+    out[3] = late
+    return out
+  end
+  -- the plan of `stages`, its stats and the ids of the cells in the order they were placed
+  local function plan(stages)
+    Lab.reset()
+    Lab.patch("iron-ore", -30, -36, -12, -6)
+    Lab.patch("stone", 10, -36, 28, -10)
+    local P = Floorplan.new{ map = SiteMap.scan(Lab.surface(), game.forces.player, { x0 = -40, y0 = -40, x1 = 39, y1 = 39 }),
+      stages = stages, library = BlueprintLibrary.get, variants = BlueprintLibrary.variants, seed = 1, landing = { 0, 0 } }
+    local placed = {}
+    P.place = function(self, s)
+      if not self.scouting then placed[#placed + 1] = s.id end
+      return Floorplan.Plan.place(self, s)
+    end
+    return P, P:place_all(), placed
+  end
+  -- where the cells of BASE stand and every tile of the belts between them
+  local function old(P)
+    local out = {}
+    for _, c in ipairs(P.cells) do
+      if c.key ~= "C" then out[#out + 1] = { c.id, c.at and c.at.x, c.at and c.at.y, c.at and c.at.after, c.at and c.at.before } end
+    end
+    for _, n in ipairs(P.nets) do
+      if n.t.key ~= "C" then out[#out + 1] = { n.id, n.path and n.path.tiles } end
+    end
+    return out
+  end
+
+  T.it("places the late stage's blocks after all others, and leaves the others and their belts on their tiles", function()
+    local before = old(plan(BASE))
+    local P, stats, placed = plan(with{ key = "C", build = { "StoneDrills", "BrickSmelter" }, on_top = true })
+    T.eq(placed[#placed - 1], "C#1", "the drills last but one")
+    T.eq(placed[#placed], "C#2", "what they feed last")
+    T.eq(stats.placed, 5, "all placed")
+    T.eq(stats.no_way, 0, "every belt has a way")
+    T.same(old(P), before, "the earlier blocks and belts")
+    for _, c in ipairs(P.cells) do T.truthy(c.res.ok, c.id .. " fits") end
+  end)
+
+  T.it("without the mark the late drills go before the older belt-fed blocks", function()
+    local P, stats, placed = plan(with{ key = "C", build = { "StoneDrills", "BrickSmelter" } })
+    local at = {}
+    for i, id in ipairs(placed) do at[id] = at[id] or i end
+    T.truthy(at["C#1"] < at["B#1"], "drill columns first, whatever their stage")
+  end)
+
+  T.it("tells a late block with no spot as any other, the rest as it was", function()
+    local before = old(plan(BASE))
+    local P, stats = plan(with{ key = "C", build = { "CopperDrills" }, on_top = true }) -- (no copper here)
+    T.eq(P.cell["C#1"].at, nil)
+    T.eq(stats.placed, 3)
+    T.same(old(P), before)
+  end)
+
+  -- open_spot asks try_at only: here a belt is lost where `shut(spot, order)` names it
+  local function chooser(shut)
+    local tried = {}
+    local P = setmetatable({ try_at = function(self, s, c, nets)
+      tried[#tried + 1] = c.n .. nets[1].item
+      return 0, shut(c, nets)
+    end }, Floorplan.Plan)
+    return P, tried
+  end
+  local TOP = Floorplan.C.TOP
+  local function spots() local out = {}; for i = 1, TOP + 2 do out[i] = { n = i } end return out end
+
+  T.it("takes the first spot past the cheapest ones that lets every belt through", function()
+    local cands, ins = spots(), { { item = "a" }, { item = "b" } }
+    local P, tried = chooser(function(c, nets) return c.n == TOP + 2 and {} or { nets[1] } end)
+    T.eq(P:open_spot({}, ins, cands, cands[1]).n, TOP + 2)
+    T.same(tried, { TOP + 1 .. "a", TOP + 2 .. "a" }, "the cheapest ones are not tried again")
+  end)
+
+  T.it("with no such spot tries all again, the belts that had no way laid first, the others in their order", function()
+    local cands, ins = spots(), { { item = "a" }, { item = "b" }, { item = "c" } }
+    local P = chooser(function(c, nets) return (nets[1].item == "c" and c.n == 2) and {} or { ins[3].item == "c" and ins[3] or nets[1] } end)
+    T.eq(P:open_spot({}, ins, cands, cands[1]).n, 2)
+    T.same({ ins[1].item, ins[2].item, ins[3].item }, { "c", "a", "b" })
+  end)
+
+  T.it("keeps the cheapest spot when no order of the belts helps", function()
+    local cands, ins = spots(), { { item = "a" }, { item = "b" } }
+    local P = chooser(function(c, nets) return { nets[1] } end)
+    T.eq(P:open_spot({}, ins, cands, cands[3]), cands[3])
   end)
 end)

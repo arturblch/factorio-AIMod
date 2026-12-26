@@ -12,7 +12,7 @@
 
     steam-power-row8   an offshore pump at the east end, four boilers, a burner inserter under each off a coal belt that
                        runs west; over each boiler an engine, a pipe and the second engine
-    steam-power-tail8  the same with no pump, carrying on a standing row at its free end. The last boiler of the string
+    steam-power-tail8  the same with no pump and one belt more in front, carrying on a standing row at its free end. The last boiler of the string
                        (east) is that end, not built (`anchor = 1` in the library)
 
   The tile between the two engines holds the poles: a small pole reaches 2.5 tiles, the engines of neighbouring boilers
@@ -33,7 +33,9 @@ function row(tail) {
   if (!tail) g.put('offshore-pump', 12, 12, 1, 1, E);
   for (const x of [9, 3]) g.pole(x, 5);
   for (const x of BOILERS) g.inserter(x + 1, 13, S, 'burner-inserter');
-  g.belt(11, 14, 0, 14, W);                  // coal
+  // coal; the last tile is past the last inserter: ground kept, not built (`reserve = 1` in the library), so that the end
+  // hands on to nothing. A tail lays it first, as the belt that joins the row's to its own
+  g.belt(tail ? 12 : 11, 14, 0, 14, W);
   if (tail) g.put('boiler', 12, 11, 3, 2);   // the row's end
   return g;
 }

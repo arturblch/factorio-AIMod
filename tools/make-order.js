@@ -76,6 +76,17 @@ const byHand = recipe => N.recipes[recipe].categories.includes('crafting');   //
 const MACHINES = { ...N.machines };
 const parsed = Blueprints.library(LIBRARY, N.recipes);
 
+// Why stage `s` can't be placed last by the plan of the base (`on_top`, Plan:place_on_top of util/floorplan.lua), or null
+function notOnTop(s) {
+  if (s.fill || s.reserve || s.reserve_for || s.kept_from) return 'it fills or keeps ground';
+  for (const name of list(s.build)) {
+    const e = LIBRARY[name] || {};
+    if ([e.takes, e.sends, e.carries].some(v => list(v).includes('coal'))) return name + ' has coal on a belt, and the coal lines are laid before';
+    if (e.power || e.lab || e.shared || (e.resource && !e.partial)) return name + ' is no drill column or belt-fed block';
+  }
+  return null;
+}
+
 // `change`: {from, to}: the block with its machines replaced on their tiles
 function blockOf(name, change) {
   const entry = LIBRARY[name], bp = parsed.get(name, null);
@@ -193,7 +204,8 @@ function materials(cost, out = {}, seen = 0) {
 // a stage that would have to stand before itself
 class Loop extends Error {}
 
-function makeOrder(plan, { swap = {}, upgrade = null } = {}) {
+// `choosing`: the units of the kit are still being picked (design), so a stage may name one in `after` that is not there yet
+function makeOrder(plan, { swap = {}, upgrade = null, choosing = false } = {}) {
   const real = name => swap[name] || name;
   const cache = new Map();
   const block = name => { if (!cache.has(name)) cache.set(name, blockOf(real(name))); return cache.get(name); };
@@ -208,6 +220,7 @@ function makeOrder(plan, { swap = {}, upgrade = null } = {}) {
     if (!s.key) throw new Error(`a stage of ${phases[s.phase].milestone} has neither id nor key`);
     if (byKey.has(s.key)) throw new Error('two stages named ' + s.key);
     byKey.set(s.key, s);
+    if (s.on_top && notOnTop(s)) throw new Error(`${s.key} can't be on_top: ${notOnTop(s)}`);
     s.entries = [...list(s.build), ...list(s.fill)];
   }
 
@@ -305,6 +318,7 @@ function makeOrder(plan, { swap = {}, upgrade = null } = {}) {
       if (node && node !== s && !done.has(node)) hard(node, 'research ' + t);
     }
     for (const [key, reason] of Object.entries(s.after || {})) {
+      if (choosing && !byKey.has(key)) continue;
       if (!byKey.has(key)) throw new Error(`${s.key}: after ${key}, which is no stage`);
       hard(byKey.get(key), 'after: ' + reason);
     }
@@ -381,7 +395,10 @@ function makeOrder(plan, { swap = {}, upgrade = null } = {}) {
         else if (a.by === 'belt' && by === 'hand') note(s, `${a.item}: ${(s.by_hand || {})[a.item] ? 'by hand until its belt comes (' + s.by_hand[a.item] + ')' : 'no belt brings it yet, by hand'}`);
       }
       for (const item of Object.keys(materials(e.cost)).sort()) {
-        if (!supply(item, 'any', 0, `built of ${item}`) && order.length) note(s, `${item} to build it: nothing makes it, smelted by hand`);
+        let ok = false;
+        // (a maker that goes after this stage can't be waited for: no loop, the bot has the material by hand)
+        try { ok = supply(item, 'any', 0, `built of ${item}`); } catch (e) { if (!(e instanceof Loop)) throw e; }
+        if (!ok && order.length) note(s, `${item} to build it: nothing makes it, smelted by hand`);
       }
       if (e.draw > 0) supply('power', null, e.draw, 'power');
       mine.push({ ...e, stage: s });
@@ -470,7 +487,7 @@ function write(plans) {
         const f = [s.id ? `id = ${lua(s.id)}` : `key = ${lua(s.key)}`];
         if (s.at) f.push(`at = ${s.at}`);
         if (s.replaces) f.push(`remove = ${lua(s.replaces)}`);
-        for (const k of ['build', 'fill', 'fill_max', 'optional']) if (s[k]) f.push(`${k} = ${lua(s[k])}`);
+        for (const k of ['build', 'fill', 'fill_max', 'optional', 'on_top']) if (s[k]) f.push(`${k} = ${lua(s[k])}`);
         if (s.techs) f.push(`research = ${lua(s.techs)}`);
         if (Object.keys(s.needs).length) f.push(`needs = ${lua(s.needs)}`);
         for (const k of ['reserve', 'expedition', 'proof']) if (s[k]) f.push(`${k} = ${lua(s[k])}`);
@@ -758,14 +775,15 @@ function design({ start, goals, kit, lines }) {
       if (!host) continue;   // (the units are still being chosen)
       const n = {};
       for (const b of list(s.build)) n[b] = (n[b] || 0) + 1;
-      host.reserve = Object.entries(n).map(([name, k]) => ({ name, serves: { [s.key]: k } }));
+      // (two stages may keep ground from one host)
+      host.reserve = [...list(host.reserve).filter(r => !(r.serves && r.serves[s.key])), ...Object.entries(n).map(([name, k]) => ({ name, serves: { [s.key]: k } }))];
     }
     return phases.map(p => ({ milestone: p.milestone, stages: p.stages }));
   }
   // (short: by more than OVER, as in the sort; of power: of POWER_OVER times what the rate draws, which the mod's stage check asks for too)
   // the first unit of the kit the goal `q` is short of, and why
   function lacking(q) {
-    const r = makeOrder(lay()), leg = tempo(r, pace)[q], packs = Object.keys(leg.packs);
+    const r = makeOrder(lay(), { choosing: true }), leg = tempo(r, pace)[q], packs = Object.keys(leg.packs);
     const standing = leg.standing, built = {};
     for (const p of r.phases.slice(0, q + 1)) for (const s of p.stages) for (const e of s.nets) Object.assign(built, materials(e.cost));
     for (const u of kit) {
@@ -906,6 +924,12 @@ function selftest(base) {
     ['every phase listed backwards: every maker first', !unfed(r).length, unfed(r).join(', ')],
     ['listed backwards: science after its plates, blue after its parts', before(r, 'R27', 'steel-processing/5') && before(r, 'engines', 'blue') && before(r, 'circuits', 'blue') && before(r, 'gas-1', 'plastic-1'), sequence(r).join(' ')],
     refused('a loop of hand-written edges', p => { stage(p, 'R14').after = { R17: 'x' }; stage(p, 'R17').after = { R14: 'x' }; }, /a loop: R14 -> R17 -> R14/),
+    ['a stage after a unit of the kit: waits for it, though the unit is chosen later', before(as, 'blue-2', 'production') && waits('production').has('blue-2'), sequence(as).join(' ')],
+    ['two stages keep ground from one host: a cell for each blueprint of both', keptStages.length > 1 && new Set(keptStages.map(s => s.kept_from)).size < keptStages.length, 'no such stages'],
+    refused('a stage placed last by the plan, with coal on a belt', p => { stage(p, 'steel-1').on_top = true; }, /steel-1 can't be on_top: \w+ has coal on a belt/),
+    refused('a stage placed last by the plan, of power', p => { stage(p, 'power-silo').on_top = true; }, /power-silo can't be on_top/),
+    refused('a stage placed last by the plan, with its ground kept', p => { stage(p, 'production').kept_from = 'engines-3'; }, /production can't be on_top: it fills or keeps ground/),
+    refused('a stage after one that is nowhere', p => { stage(p, 'R14').after = { nowhere: 'x' }; }, /no stage/),
     refused('a stage after one of a later phase', p => { stage(p, 'R14').after = { 'steel-1': 'x' }; }, /later phase/),
     refused('an update that takes away what nothing else gives', p => { stage(p, 'plastic-1').replaces = ['SteelSmelter']; }, /nothing gives its steel-plate/),
     refused('an update under a block that stands on it', p => { stage(p, 'R39').replaces = ['CoalRing4', 'IronColumn4']; }, /stands on it/),

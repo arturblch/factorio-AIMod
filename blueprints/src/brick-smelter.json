@@ -1,6 +1,6 @@
 {
  "blueprint": {
-  "label": "Brick smelter: four stone furnaces between a belt of stone and one of coal that goes on; bricks (right lane) and the stone left over (left lane) out on one belt",
+  "label": "Brick smelter: four stone furnaces on a belt of stone, coal out of a chest; bricks (right lane) and the stone left over (left lane) out on one belt",
   "item": "blueprint",
   "icons": [
    {
@@ -220,21 +220,19 @@
    },
    {
     "entity_number": 24,
-    "name": "transport-belt",
+    "name": "iron-chest",
     "position": {
      "x": 6.5,
      "y": 0.5
-    },
-    "direction": 8
+    }
    },
    {
     "entity_number": 25,
-    "name": "transport-belt",
+    "name": "inserter",
     "position": {
      "x": 6.5,
      "y": 1.5
-    },
-    "direction": 8
+    }
    },
    {
     "entity_number": 26,
@@ -306,37 +304,18 @@
      "x": 6.5,
      "y": 9.5
     },
-    "direction": 8
+    "direction": 12
    },
    {
     "entity_number": 34,
-    "name": "transport-belt",
+    "name": "small-electric-pole",
     "position": {
-     "x": 6.5,
-     "y": 10.5
-    },
-    "direction": 8
+     "x": 5.5,
+     "y": 1.5
+    }
    },
    {
     "entity_number": 35,
-    "name": "transport-belt",
-    "position": {
-     "x": 6.5,
-     "y": 11.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 36,
-    "name": "transport-belt",
-    "position": {
-     "x": 6.5,
-     "y": 12.5
-    },
-    "direction": 8
-   },
-   {
-    "entity_number": 37,
     "name": "stone-furnace",
     "position": {
      "x": 4,
@@ -344,7 +323,7 @@
     }
    },
    {
-    "entity_number": 38,
+    "entity_number": 36,
     "name": "inserter",
     "position": {
      "x": 2.5,
@@ -353,7 +332,7 @@
     "direction": 12
    },
    {
-    "entity_number": 39,
+    "entity_number": 37,
     "name": "long-handed-inserter",
     "position": {
      "x": 2.5,
@@ -362,16 +341,16 @@
     "direction": 4
    },
    {
-    "entity_number": 40,
+    "entity_number": 38,
     "name": "inserter",
     "position": {
      "x": 5.5,
-     "y": 1.5
+     "y": 2.5
     },
     "direction": 4
    },
    {
-    "entity_number": 41,
+    "entity_number": 39,
     "name": "stone-furnace",
     "position": {
      "x": 4,
@@ -379,7 +358,7 @@
     }
    },
    {
-    "entity_number": 42,
+    "entity_number": 40,
     "name": "inserter",
     "position": {
      "x": 2.5,
@@ -388,7 +367,7 @@
     "direction": 12
    },
    {
-    "entity_number": 43,
+    "entity_number": 41,
     "name": "long-handed-inserter",
     "position": {
      "x": 2.5,
@@ -397,7 +376,7 @@
     "direction": 4
    },
    {
-    "entity_number": 44,
+    "entity_number": 42,
     "name": "inserter",
     "position": {
      "x": 5.5,
@@ -406,7 +385,7 @@
     "direction": 4
    },
    {
-    "entity_number": 45,
+    "entity_number": 43,
     "name": "stone-furnace",
     "position": {
      "x": 4,
@@ -414,7 +393,7 @@
     }
    },
    {
-    "entity_number": 46,
+    "entity_number": 44,
     "name": "inserter",
     "position": {
      "x": 2.5,
@@ -423,7 +402,7 @@
     "direction": 12
    },
    {
-    "entity_number": 47,
+    "entity_number": 45,
     "name": "long-handed-inserter",
     "position": {
      "x": 2.5,
@@ -432,7 +411,7 @@
     "direction": 4
    },
    {
-    "entity_number": 48,
+    "entity_number": 46,
     "name": "inserter",
     "position": {
      "x": 5.5,
@@ -441,7 +420,7 @@
     "direction": 4
    },
    {
-    "entity_number": 49,
+    "entity_number": 47,
     "name": "stone-furnace",
     "position": {
      "x": 4,
@@ -449,7 +428,7 @@
     }
    },
    {
-    "entity_number": 50,
+    "entity_number": 48,
     "name": "inserter",
     "position": {
      "x": 2.5,
@@ -458,7 +437,7 @@
     "direction": 12
    },
    {
-    "entity_number": 51,
+    "entity_number": 49,
     "name": "long-handed-inserter",
     "position": {
      "x": 2.5,
@@ -467,7 +446,7 @@
     "direction": 4
    },
    {
-    "entity_number": 52,
+    "entity_number": 50,
     "name": "inserter",
     "position": {
      "x": 5.5,
@@ -476,7 +455,7 @@
     "direction": 4
    },
    {
-    "entity_number": 53,
+    "entity_number": 51,
     "name": "small-electric-pole",
     "position": {
      "x": 3.5,
@@ -484,7 +463,7 @@
     }
    },
    {
-    "entity_number": 54,
+    "entity_number": 52,
     "name": "small-electric-pole",
     "position": {
      "x": 3.5,

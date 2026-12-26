@@ -150,6 +150,53 @@ T.describe("MoveToPointTask", function()
     T.eq(player.walking_state.direction, defines.direction.north, "walks there")
   end)
 
+  -- seed 4, minute 33.6 (2026-12-26): the last engine of the tail of R32 is a hole among its neighbours; the bot stood
+  -- 8.7 tiles from it, in reach, and walked off trying every way out, until the tail was given up
+  T.it("stays where a building is in reach when there is no route closer to it", function()
+    Lab.reset()
+    local function walk_from(y)
+      local player = Fakes.player{ surface = Lab.surface(), position = { x = 0, y = y } }
+      storage.path_results = { [7] = { path = nil } }
+      local task = walk_to(0, -3, { near = { x = 0, y = 0, distance = 6, reach = 9 }, path_requested = true, request_id = 7 })
+      T.falsy(task:achieved{ player = player }, "walks on while there may be a way")
+      task:tick{ player = player, machine = GoalMachine:new() }
+      return task, player
+    end
+    local task, player = walk_from(8.7)
+    T.truthy(task:achieved{ player = player }, "in reach: ends there")
+    T.falsy(task.squeeze or task.escape or task.wiggle, "tries no way out")
+    T.falsy(player.walking_state.walking, "stands")
+    task, player = walk_from(9.5)
+    T.falsy(task:achieved{ player = player }, "out of reach: goes on")
+    T.truthy(task.squeeze or task.escape or task.wiggle, "tries a way out")
+  end)
+
+  T.it("puts the last engine of a power tail into its hole from beside the tail", function()
+    local s = Lab.reset()
+    local DX, DY = -50, -40 -- (the tail of R32 on seed 4, moved to the lab's ground)
+    local function put(name, x, y)
+      s.create_entity{ name = name, position = { x + DX, y + DY }, direction = defines.direction.east, force = "player" }
+    end
+    for _, y in ipairs({ 34.5, 37.5, 40.5, 43.5 }) do
+      put("steam-engine", 47.5, y); put("boiler", 57, y); put("pipe", 50.5, y)
+      if y ~= 37.5 then put("steam-engine", 53.5, y) end
+    end
+    local player = Fakes.player{ surface = s, position = { x = 44.5 + DX, y = 38.5 + DY }, items = { ["steam-engine"] = 1 } }
+    local task = PlaceBuildingTask:new{ type = "steam-engine", position = { x = 53.5 + DX, y = 37.5 + DY }, direction = defines.direction.east }
+    local machine = GoalMachine:new()
+    task:tick{ player = player, machine = machine }
+    local walk = Fakes.goals(machine)[1]
+    T.truthy(walk and walk.near, "walks nearer first")
+    -- where the bot stood in the game, and the pathfinder's answer there
+    player.position = { x = 49.1 + DX, y = 45 + DY }
+    storage.path_results = { [7] = { path = nil } }
+    walk.path_requested, walk.request_id = true, 7
+    walk:tick{ player = player, machine = machine }
+    T.truthy(walk:achieved{ player = player }, "the walk ends in reach")
+    task:tick{ player = player, machine = machine }
+    T.truthy(task.placed and task.placed.valid, "the engine stands")
+  end)
+
   -- seed 4, minute 22.5 (2026-12-18): a power row's engines 3 apart leave
   -- half-tile slits; steering went into one from the boilers' side, to its
   -- end at a chest of the mall beside it, and the pathfinder saw no way out

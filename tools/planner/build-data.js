@@ -42,7 +42,7 @@ for (const section of Object.values(orders[PLAN])) {
     const id = s.key || s.id || `${section.milestone}/${place + 1}`;
     stages.push({
       id, own: !s.id, build: s.build || [], fill: s.fill || [], fill_max: s.fill_max || null, remove: s.remove || [], research: s.research || [],
-      reserve: s.reserve || [], optional: !!s.optional, at: s.at || null, needs: s.needs || null, replay: described[s.id] || null,
+      reserve: s.reserve || [], optional: !!s.optional, on_top: !!s.on_top, at: s.at || null, needs: s.needs || null, replay: described[s.id] || null,
     });
   });
   sections.push({ milestone: section.milestone, stages });

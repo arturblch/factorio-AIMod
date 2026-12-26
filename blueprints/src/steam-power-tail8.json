@@ -195,7 +195,7 @@
     "entity_number": 23,
     "name": "transport-belt",
     "position": {
-     "x": 11.5,
+     "x": 12.5,
      "y": 14.5
     },
     "direction": 12
@@ -204,7 +204,7 @@
     "entity_number": 24,
     "name": "transport-belt",
     "position": {
-     "x": 10.5,
+     "x": 11.5,
      "y": 14.5
     },
     "direction": 12
@@ -213,7 +213,7 @@
     "entity_number": 25,
     "name": "transport-belt",
     "position": {
-     "x": 9.5,
+     "x": 10.5,
      "y": 14.5
     },
     "direction": 12
@@ -222,7 +222,7 @@
     "entity_number": 26,
     "name": "transport-belt",
     "position": {
-     "x": 8.5,
+     "x": 9.5,
      "y": 14.5
     },
     "direction": 12
@@ -231,7 +231,7 @@
     "entity_number": 27,
     "name": "transport-belt",
     "position": {
-     "x": 7.5,
+     "x": 8.5,
      "y": 14.5
     },
     "direction": 12
@@ -240,7 +240,7 @@
     "entity_number": 28,
     "name": "transport-belt",
     "position": {
-     "x": 6.5,
+     "x": 7.5,
      "y": 14.5
     },
     "direction": 12
@@ -249,7 +249,7 @@
     "entity_number": 29,
     "name": "transport-belt",
     "position": {
-     "x": 5.5,
+     "x": 6.5,
      "y": 14.5
     },
     "direction": 12
@@ -258,7 +258,7 @@
     "entity_number": 30,
     "name": "transport-belt",
     "position": {
-     "x": 4.5,
+     "x": 5.5,
      "y": 14.5
     },
     "direction": 12
@@ -267,7 +267,7 @@
     "entity_number": 31,
     "name": "transport-belt",
     "position": {
-     "x": 3.5,
+     "x": 4.5,
      "y": 14.5
     },
     "direction": 12
@@ -276,7 +276,7 @@
     "entity_number": 32,
     "name": "transport-belt",
     "position": {
-     "x": 2.5,
+     "x": 3.5,
      "y": 14.5
     },
     "direction": 12
@@ -285,7 +285,7 @@
     "entity_number": 33,
     "name": "transport-belt",
     "position": {
-     "x": 1.5,
+     "x": 2.5,
      "y": 14.5
     },
     "direction": 12
@@ -294,13 +294,22 @@
     "entity_number": 34,
     "name": "transport-belt",
     "position": {
-     "x": 0.5,
+     "x": 1.5,
      "y": 14.5
     },
     "direction": 12
    },
    {
     "entity_number": 35,
+    "name": "transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 14.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 36,
     "name": "boiler",
     "position": {
      "x": 13.5,

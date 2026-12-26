@@ -314,11 +314,20 @@ const Blueprints = (() => {
       useAt(sentFrom, tail, lane);
       ports.push({ index: tail, item, kind: 'out', lane });
     }
+    // what the belts on from belt i carry in the end: what its own line adds further on belongs on it too
+    const leads = i => {
+      const seen = new Set([i]), todo = [i], items = new Set();
+      while (todo.length) { const j = todo.pop(); for (const item of carries.get(j) || []) items.add(item); for (const k of parts[j].next) if (!seen.has(k)) { seen.add(k); todo.push(k); } }
+      return [...items];
+    };
     return {
       blueprint: {
         name: spec.name, label: layout.label || '', resource: spec.resource || null, power, generates: power && buildings.some(b => ENTITY[b.type].type === 'generator'), partial: spec.partial ? { min_drills: spec.partial } : null,
-        takes: itemsOf(spec.takes), sends: itemsOf(spec.sends), lanes: spec.lanes || null, fed_by: spec.fed_by || null, keeps: itemsOf(spec.keeps), shared: null,
-        tail: spec.tail || null, carried: !!spec.carried, lab: !!spec.lab, buildings, ports, w, h, orientation: normal(o),
+        takes: itemsOf(spec.takes), sends: itemsOf(spec.sends), lanes: spec.lanes || null, fed_by: spec.fed_by || null, takes_from: spec.takes_from || null, keeps: itemsOf(spec.keeps), shared: null,
+        tail: spec.tail || null, carried: !!spec.carried, lab: !!spec.lab, buildings, ports, w, h,
+        carries: parts.map((p, i) => p.next ? [...carries.get(i) || []] : null),   // (what each belt is meant to carry, and what its line has at its end: `joins` of planner.js)
+        leads: parts.map((p, i) => p.next ? leads(i) : null),
+        orientation: normal(o),
       },
     };
   }
@@ -354,6 +363,8 @@ const Blueprints = (() => {
     const t = tailFrom(bp, n, 'nothing but the bay');
     if (t.why) return t.why;
     bp.buildings = bp.buildings.slice(t.first);
+    bp.carries = bp.carries.slice(t.first);
+    bp.leads = bp.leads.slice(t.first);
     bp.ports = []; bp.takes = []; bp.sends = []; bp.fed_by = null; bp.keeps = [];
     bp.bay_of = host;
     return null;
@@ -445,8 +456,10 @@ const Blueprints = (() => {
     (bp.reserved || []).forEach((b, k) => {
       const proto = ENTITY[b.type];
       const t = footprint(proto, [b.x, b.y], b.direction);
-      sh.parts[bp.buildings.length + k] = { index: bp.buildings.length + k, name: b.type, kind: proto.type, x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1 };
+      sh.parts[bp.buildings.length + k] = { index: bp.buildings.length + k, name: b.type, kind: proto.type, x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1, kept: true };
     });
+    // (a power tail's first belt closes the gap to the row's, on the tile the row keeps: carriesOn of chip.js)
+    if (bp.anchors) sh.parts.find(p => p.kind === 'transport-belt').joint = true;
     const onBelt = new Set();
     for (const b of bp.buildings) {
       const proto = ENTITY[b.type];

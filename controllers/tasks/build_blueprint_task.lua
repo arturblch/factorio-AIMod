@@ -769,11 +769,18 @@ function BuildBlueprintTask:findAtTail(player)
           local position = {x=math.floor(spot.x - anchor.position.x + 0.5) + 0.5,
             y=math.floor(spot.y - anchor.position.y + 0.5) + 0.5};
           self.blueprint, self.reusing = tail, {[entity.unit_number]=true};
+          -- (its first belt goes on the tile the row keeps past its own)
+          for j, b in ipairs(tail.buildings) do
+            if(prototypes.entity[b.type].type == "transport-belt") then
+              self.in_line = {joint=math.floor(position.x + b.position.x - 0.5) .. "," .. math.floor(position.y + b.position.y - 0.5)};
+              break;
+            end
+          end
           local fits = not self:isBadSpot(position) and self:canBuildAtPosition(player, position);
           if(not fits and spot.orient) then
             log("No room to carry on the row at " .. spot.x .. ", " .. spot.y .. ": " .. Floorplan.why(player, self, position), "INFO");
           end
-          self.reusing = nil;
+          self.reusing, self.in_line = nil, nil;
           if(fits) then
             self.full = full;
             return position;

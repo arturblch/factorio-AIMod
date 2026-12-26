@@ -92,7 +92,7 @@ function readLibrary(root) {
       name: entry.name, source: keys.join(', '), resource: entry.resource || null, product: entry.product || null,
       sends: asList(entry.sends), takes: asList(entry.takes), carries: asList(entry.carries), passes: asList(entry.passes), lanes: entry.lanes || null, stocks: entry.stocks || null,
       fluid_in: entry.fluid_in || null, fluid_out: entry.fluid_out || null, port_of: entry.port_of || null,
-      shared: entry.shared || null, fed_by: entry.fed_by || null, keeps: asList(entry.keeps),
+      shared: entry.shared || null, fed_by: entry.fed_by || null, takes_from: entry.takes_from || null, keeps: asList(entry.keeps),
       tail: entry.tail || null, anchor: entry.anchor || null, // a power row's tail (Plan:append)
       reserve: entry.reserve || null, bay_of: entry.bay_of || null, // a bay beside a line (Plan:bayOf)
       lab: !!entry.lab,  // labs, planned and put where the bot has the packs near (Plan:origin)

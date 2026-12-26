@@ -168,7 +168,8 @@ function PlaceBuildingTask:tick (args)
     local stand = self.outside and PlaceBuildingTask.sideSpot(player, self.position, self.outside, self.walk_attempts)
       or PlaceBuildingTask.standSpot(player.surface, self.position, box, self.walk_attempts);
     -- off the spot or out of the area first: the walk goes all the way
-    local near = not (standing_on_spot or self.outside) and {x=self.position.x, y=self.position.y, distance=NEAR} or nil;
+    local near = not (standing_on_spot or self.outside) and {x=self.position.x, y=self.position.y, distance=NEAR,
+      reach=PlaceBuildingTask.reach(player)} or nil;
     args.machine:pushSingle(MoveToPointTask:new{x=stand.x, y=stand.y, accuracy=stand.accuracy,
       near=near})
   else

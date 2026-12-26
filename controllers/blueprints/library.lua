@@ -83,7 +83,7 @@ local function anchor(data, n)
 end
 
 -- An entry with `reserve` = n keeps the ground of its last n buildings, which another entry (`bay_of` it: the
--- same string, only those n) builds later beside it: they leave `buildings` for `reserved` ({type=, position=,
+-- same string, only those n) builds later beside it, or a row's tail its first belt on (a power row): they leave `buildings` for `reserved` ({type=, position=,
 -- direction=}); their tiles stay in the geometry and the plan keeps them free (Floorplan.shape).
 local function reserve(data, n)
   local first, why = tail_from(data, n, "nothing but the reserve");
@@ -112,7 +112,7 @@ local function keep(data, n, host)
     end
     data[list] = data[list] and kept;
   end
-  data.ports, data.port_in, data.port_out, data.takes, data.sends, data.fed_by, data.keeps = nil, nil, nil, nil, nil, nil, nil;
+  data.ports, data.port_in, data.port_out, data.takes, data.sends, data.fed_by, data.keeps, data.takes_from = nil, nil, nil, nil, nil, nil, nil, nil;
   -- the geometry is the bay's own tiles too (in the host's frame, which they keep): the whole string's would have the
   -- build task's check (canBuildAtPosition) find the host's belts on the spot, built long before, and send the bay
   -- to some other place (seed 4, 2026-12-17: "no longer fits (ours: transport-belt at 6, -15)")
@@ -155,6 +155,7 @@ local function make(entry, layout, orientation)
     passes=entry.passes,
     fed_by=entry.fed_by,
     keeps=entry.keeps,
+    takes_from=entry.takes_from,
     lanes=entry.lanes,
     stocks=entry.stocks,
     shared=entry.shared,

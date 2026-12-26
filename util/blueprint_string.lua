@@ -255,6 +255,8 @@ end
    - keeps: items; (optional) the ends of these feed only copies of the same
      blueprint (the gears at the end of a science column), kept as
      data.keeps: no other block takes from them
+   - takes_from: {item = name}; (optional) the one blueprint whose end that item comes from, kept as
+     data.takes_from (the red circuits of production science: what blue science leaves)
    - fed_by: string; (optional) the name of the one blueprint whose end its
      head is joined to (a furnace line by its drills), kept as data.fed_by;
      its coal comes from any end
@@ -970,7 +972,7 @@ function BlueprintString.parse(spec)
     fluid_in_at=spec.fluid_in_at,
     fluid_out=spec.fluid_out, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs, stock=#stock > 0 and stock or nil,
           partial=spec.partial, tail=spec.tail, carried=spec.carried, lab=spec.lab,
-          sends=spec.sends, takes=spec.takes, fed_by=spec.fed_by, keeps=spec.keeps, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,
+          sends=spec.sends, takes=spec.takes, fed_by=spec.fed_by, takes_from=spec.takes_from, keeps=spec.keeps, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,
           power=power or nil, generates=generates, powered=powered or nil, packs=#pack_list > 0 and pack_list or nil,
           turns=orientation.turns, mirror=orientation.mirror,
           label=blueprint.label}, nil, {errors=errors, warnings=warnings, flows=flows};
