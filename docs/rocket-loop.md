@@ -118,11 +118,16 @@ Without `-Commit` it is the code of the folder. A change that puts up no block (
    the share of time its machines work, or the bot's rounds in 10 minutes) and the milestone or checkpoint it is to reach. No minutes
    of milestones. "From" is measured, not recalled; "by minute" is when to look, not a deadline. Also what the change adds for the bot to carry: machines and rounds.
    It checks that the change is neither among the rejected in the state nor in "Tried and dropped".
+   It decides and writes; it does not build: no code in a copy, no blueprint edits, no stand, no search over placement variants. 15 minutes
+   in all. It may run the reading tools and at most one planner check (`verdict.js` or `keep-room.js`) of the tree as it is. What only a
+   trial can settle (where a block fits, which belts are lost, rule 7) goes into the plan as "open for the implementer", with what to try
+   first. (2026-12-25: a planner took 111 minutes of command time, about 15 rounds of a search for an order that leaves rule 7 no worse.)
 3a. WATCHMAN, gate "plan", from `analysis.md`, `plan.md` and the state, `watch-plan.md`: section "The watchman". PASS: step 4.
    RETURN: a new planner (a new analyst first, if it is the cause that fails) with `watch-plan.md`, then the watchman again.
 4. IMPLEMENTER (the only one who writes code), from `plan.md`: if the change touches the order, the kit, a blueprint,
    the plan of the base or belt routing, first the checks of step 5 as they are before the change, `before.md`; then the
-   change and a unit test for it, `change.md` with the list of files changed.
+   change and a unit test for it, `change.md` with the list of files changed. Placement: at most 3 variants, the plan's first; then the
+   best of them goes to the checker with what is worse named in `change.md`. No blind search over orders.
 5. CHECKER, from `change.md`, `before.md`, the diff and the rules only, `check.md`: always `-Unit`. For a change of the
    kinds named in step 4 also `make-order.js --check` and `--selftest`, `feed-order.js`, `verdict.js`, `keep-room.js`,
    and for a new block the stand (`-Science`). The seven rules: passes / worse / not checked, each against `before.md`.
@@ -257,6 +262,8 @@ the game from the start only.
 - What a subagent found goes into its file, not into its answer: conclusion, numbers, paths. No retelling of what it did.
 - Edit files in place; do not rewrite a whole file for a small change.
 - No text between tool calls unless something blocks the work.
+- A subagent silent for 20 minutes: the coordinator looks at the times of the files it writes (the round's folder, its scratch folder),
+  not at the size of its output file, which stays 0 while it works. New files: it works. None: stop it, start a new one from what it left.
 - Keep the state file under 150 lines: move old attempts to `docs/rocket-history.md`. Rejected attempts keep one line
   each in the state file, with the numbers.
 
