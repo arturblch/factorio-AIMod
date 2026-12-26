@@ -122,7 +122,7 @@ return {
   -- are at processing-unit. Not more: 22.5 takes a second refinery too, and on seed 1 the third engine line gets no iron
   -- (planner, 2026-12-23); at 15 the third circuit line comes after the engines and gets no copper on two of them
   -- rocket-silo (2026-12-24): what production science needs first; no unit of the kit makes that pack yet, so no rate asks for it.
-  -- modules: a pair of circuit lines that feed the module line alone, 30 red circuits a minute; one more line of the kit's instead
+  -- modules: a pair of circuit lines that feed the module line and, past it, production alone, 30 red circuits a minute; one more line of the kit's instead
   -- ends in nothing and leaves blue science 15 of its 18 (planner). gas-2: the plastic of 45 circuits a minute takes a second
   -- refinery. steel-line: the steel on a belt, on what the second iron line has left; it passes no iron on, so it stays last on
   -- that belt, behind the modules. power-silo, bricks, production (2026-12-26): the first production packs, still without a rate.
@@ -149,7 +149,7 @@ return {
       {key = "bricks", build = {"StoneDrills", "BrickSmelter"}, on_top = true,
         after = {["power-silo"] = "9.6 of 10.8 MW were drawn at minute 245 without these blocks (seed 4)"}},
       {key = "production", build = {"ProductionScienceLine"}, on_top = true,
-        after = {["blue-2"] = "the red circuits come past it (takes_from)"}}}},
+        after = {modules = "its red circuits are the half the module machines are not given (takes_from)"}}}},
   },
 
   kit = {

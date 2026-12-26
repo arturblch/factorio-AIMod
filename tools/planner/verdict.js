@@ -31,17 +31,11 @@ const RULES = ['blueprints', 'placed', 'faults', 'overlap', 'terrain', 'belts', 
 /*
   The joins there are, by map (lines south, not mirrored): the belt that runs out, the one it runs into, what comes, what
   belongs there. All of one cause, "gap B": SiteMap:closed (closed of chip.js) opens to a line every end and head of the
-  two blocks it joins, not only its own. Closing that was tried and taken back (docs/rocket-state.md, attempt 11).
+  two blocks it joins, not only its own. Closing that was tried and taken back (docs/rocket-state.md, attempt 11);
+  since 2026-12-26 the end is turned aside instead (turnEnds of chip.js), and none is left.
   Nothing is put here to make a map pass: a new join is a fault. One that is gone is said, and is to be taken off.
 */
-const KNOWN = {
-  1: [
-    ['engines-3#1', 'belt:engines-3#1>modules#1|iron-plate', 'engine-unit', 'iron-plate', 'gap B'],
-    ['production#1', 'belt:steel-line#1>production#1|steel-plate', 'stone, stone-brick', 'steel-plate', 'gap B'],
-    ['production#1', 'belt:steel-line#1>production#1|steel-plate', 'advanced-circuit', 'steel-plate', 'gap B'],
-  ],
-  42: [['modules#3', 'belt:modules#2>modules#3|copper-plate', 'advanced-circuit', 'copper-plate', 'gap B']],
-};
+const KNOWN = {};
 // verdict() and the joins of the base placed in `ctx`, those on the list `listed` apart: {ok, fails, by, known, gone}.
 function judge(ctx, listed) {
   const v = JSON.parse(vm.runInContext('JSON.stringify(verdict())', ctx));

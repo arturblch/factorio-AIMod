@@ -317,13 +317,15 @@ T.describe("Floorplan.Plan pick_sender", function()
 
   T.it("gives an item of takes_from that blueprint's end only, however free the others are", function()
     local item, circuits, blue = "advanced-circuit", cell("circuits", "AdvCircuitLine", 1), cell("blue", "BlueScienceLine2", 2)
-    local second, pack = cell("second", "AdvCircuitLine", 3), cell("pack", "ProductionScienceLine", 4)
-    local plan = setmetatable({ cells = { circuits, blue, second, pack }, nets = { { o = circuits, t = blue, item = item, w = 1 } } }, Floorplan.Plan)
+    local second, blue2 = cell("second", "AdvCircuitLine", 3), cell("blue2", "BlueScienceLine2", 4)
+    local modules, pack = cell("modules", "ModuleLine", 5), cell("pack", "ProductionScienceLine", 6)
+    local plan = setmetatable({ cells = { circuits, blue, second, blue2, modules, pack }, nets = { { o = circuits, t = blue, item = item, w = 1 },
+      { o = second, t = modules, item = item, w = 1 } } }, Floorplan.Plan)
     for _, reseating in ipairs{ false, true } do
       plan.reseating = reseating
-      T.eq(plan:pick_sender(pack, item).o.id, "blue")
+      T.eq(plan:pick_sender(pack, item).o.id, "modules")
     end
-    blue.at = nil
+    modules.at = nil
     T.eq(plan:pick_sender(pack, item), nil, "rather none than the circuits blue science is to have")
   end)
 
@@ -373,6 +375,111 @@ T.describe("Floorplan.Plan pick_sender", function()
     Floorplan.Plan.reseat = reseat
     if not ok then error(err, 0) end
     T.truthy(before and before:find("B#1>D#1|engine-unit", 1, true), "it was fed by the block that passes the engines on")
+  end)
+end)
+
+-- The end of a block no line goes on from, against a laid belt of another item (user, 2026-12-26).
+T.describe("Floorplan.Plan turn_ends", function()
+  local INF = math.huge
+  local DXY = Router.DXY
+  -- the pack block alone at (0, 0), and a line of `item` over the tile its end of stone and bricks points at
+  local function against(item, way)
+    Lab.reset()
+    local unit = BlueprintLibrary.get("ProductionScienceLine")
+    local map = SiteMap.scan(Lab.surface(), game.forces.player, { x0 = -30, y0 = -30, x1 = 39, y1 = 39 })
+    local P = Floorplan.new{ map = map, stages = { { key = "A", build = { "ProductionScienceLine" } } },
+      library = BlueprintLibrary.get, variants = BlueprintLibrary.variants, seed = 1, landing = { 0, 0 } }
+    local c = P.cell["A#1"]
+    c.at = { x = 0, y = 0 }
+    P:put(c)
+    local e = c.shape.ports.out.stone
+    local d = (e.d + way) % 4
+    local out = { [item] = { x = 0, y = 0, d = 0 } }
+    if item == "stone" then out["stone-brick"] = out.stone end -- (a line of both, a lane each)
+    local from = { id = "other", from = 0, till = INF, shape = { ports = { out = out } } }
+    local n = { id = "other>A#1|" .. item, o = from, t = c, item = item, w = 1, from = 0, till = INF,
+      path = { tiles = { { e.x + DXY[e.d][1], e.y + DXY[e.d][2], d, "b" } }, ug = 0, ug_at = {} } }
+    P.nets = { n }
+    Router.put(map, n)
+    return P, c, e, unit
+  end
+
+  T.it("turns the last belt aside onto an empty tile, which it then holds", function()
+    local P, c, e, unit = against("steel-plate", 1)
+    P:turn_ends()
+    T.eq(#(c.turned or {}), 1, "one end, of stone and bricks")
+    local turned = c.turned[1]
+    local at = unit.buildings[turned.index].position
+    T.eq(math.floor(at.x) .. "," .. math.floor(at.y), e.x .. "," .. e.y, "the end's last belt")
+    T.eq((turned.d - e.d) % 2, 1, "to a side")
+    local k = SiteMap.key(e.x + DXY[turned.d][1], e.y + DXY[turned.d][2])
+    T.falsy(P.map.bld[k], "no building there")
+    T.falsy(P.map.use[k], "no belt")
+    T.eq(P.map.prt[k][1].cell, c, "kept as the end's own")
+    T.eq(c.prt_keys[#c.prt_keys], k, "in the stored plan too")
+  end)
+
+  T.it("leaves it where nothing foreign would get on, or a line goes on from it", function()
+    for _, case in ipairs{ { "stone", 1, "its own items" }, { "steel-plate", 2, "a belt coming head on" } } do
+      local P, c = against(case[1], case[2])
+      P:turn_ends()
+      T.eq(c.turned, nil, case[3])
+    end
+    local P, c = against("steel-plate", 1)
+    P.nets[2] = { id = "A#1>B#1|stone-brick", o = c, t = P.nets[1].o, item = "stone-brick", from = 0, till = INF }
+    P:turn_ends()
+    T.eq(c.turned, nil, "the line on from the end, by its other lane")
+  end)
+
+  T.it("leaves it with neither side empty", function()
+    local P, c, e = against("steel-plate", 1)
+    for _, side in ipairs{ 1, 3 } do
+      local d = (e.d + side) % 4
+      P.map.blocked[SiteMap.key(e.x + DXY[d][1], e.y + DXY[d][2])] = true
+    end
+    P:turn_ends()
+    T.eq(c.turned, nil)
+  end)
+
+  T.it("the game builds the block with that belt turned, the library's own as it was", function()
+    local unit = BlueprintLibrary.get("ProductionScienceLine")
+    local index
+    for _, port in ipairs(unit.ports) do if port.kind == "out" and port.item == "stone" then index = port.index end end
+    local was = unit.buildings[index].direction
+    Lab.reset()
+    local player = Fakes.player{ surface = Lab.surface() }
+    storage.floorplan = { [player.index] = { cells = { ["A#1"] = { x = 0, y = 0, name = unit.name, from = 1,
+      turned = { { index = index, d = 2 } } } }, nets = {}, fills = {}, stage_index = { A = 1 }, reserved = {} } }
+    local task = BuildBlueprintTask:new{ blueprint = unit, slot = "A#1" }
+    T.truthy(Floorplan.spot(player, task), "its spot")
+    storage.floorplan = nil
+    T.eq(task.blueprint.buildings[index].direction, defines.direction.south)
+    T.eq(task.blueprint:instantiate().buildings[index].direction, defines.direction.south, "in the copy that is built")
+    T.eq(unit.buildings[index].direction, was)
+    for i, b in ipairs(unit.buildings) do
+      if i ~= index then T.eq(task.blueprint.buildings[i].direction, b.direction) end
+    end
+  end)
+end)
+
+T.describe("Floorplan.Plan lay_wide", function()
+  T.it("finds a way round what is wider than the router's window, and leaves the laid belts", function()
+    Lab.reset()
+    local map = SiteMap.scan(Lab.surface(), game.forces.player, { x0 = -60, y0 = -60, x1 = 60, y1 = 60 })
+    for y = -50, 50 do for x = 0, 5 do map.blocked[SiteMap.key(x, y)] = true end end -- (past an underground's reach)
+    local function cell(id, x, d) return { id = id, at = { x = x, y = 0 }, from = 0, till = math.huge,
+      shape = { ports = { out = { coal = { x = 0, y = 0, d = d } }, ["in"] = { coal = { x = 0, y = 0, d = d } } } } } end
+    local a, b = cell("a", -10, 1), cell("b", 15, 1)
+    local n = { id = "a>b|coal", o = a, t = b, item = "coal", w = 1, from = 0, till = math.huge, ug = true }
+    local laid = { id = "laid", path = { tiles = {}, ug = 0, ug_at = {} } }
+    local P = setmetatable({ map = map, nets = { laid, n } }, Floorplan.Plan)
+    T.eq(Router.route(map, n, Floorplan.ends(n), math.huge), nil, "none in the usual window")
+    local path = laid.path
+    P:lay_wide()
+    T.truthy(n.path, "a way")
+    T.truthy(#n.path.tiles > 100, "round the end")
+    T.eq(map.use[SiteMap.key(-9, 0)][1], n, "on the map")
+    T.eq(laid.path, path)
   end)
 end)
 

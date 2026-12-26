@@ -72,6 +72,52 @@ T.describe("The production science blueprints", function()
     T.same(types(unit.outputs), { "productivity-module", "productivity-module" })
   end)
 
+  T.it("the module line sends its red circuits on from the splitter's other side, where no inserter takes any", function()
+    local unit, at = BlueprintLibrary.get("ModuleLine"), {}
+    for i, building in ipairs(unit.buildings) do
+      local x, y = building.position.x, building.position.y
+      if building.type == "splitter" then
+        at[math.floor(x) .. "," .. (y - 1)], at[math.floor(x) .. "," .. y] = i, i
+      else
+        at[math.floor(x) .. "," .. math.floor(y)] = i
+      end
+    end
+    local head, tail
+    for _, port in ipairs(unit.ports) do
+      if port.item == "advanced-circuit" then
+        if port.kind == "in" then head = port.index else tail = port.index end
+      end
+    end
+    -- the tiles from the head east on each side of the splitter
+    local function run(y)
+      local belts, x = {}, 2
+      while at[x .. "," .. y] and unit.buildings[at[x .. "," .. y]].type == "transport-belt" do
+        belts[#belts + 1] = at[x .. "," .. y]
+        x = x + 1
+      end
+      return belts
+    end
+    local on, own = run(11), run(12)
+    T.eq(at["0,11"], head)
+    T.eq(unit.buildings[at["1,11"]].type, "splitter")
+    T.eq(at["1,11"], at["1,12"], "a side each")
+    T.eq(on[#on], tail, "the end is on the side that goes on")
+    local taken = {} -- belt index -> how many inserters take from it
+    for _, building in ipairs(unit.buildings) do
+      local proto = prototypes.entity[building.type]
+      if proto.type == "inserter" then
+        local reach = building.type == "long-handed-inserter" and 2 or 1
+        local step = ({ [defines.direction.north] = { 0, -1 }, [defines.direction.east] = { 1, 0 },
+          [defines.direction.south] = { 0, 1 }, [defines.direction.west] = { -1, 0 } })[building.direction or defines.direction.north]
+        local from = at[math.floor(building.position.x + step[1] * reach) .. "," .. math.floor(building.position.y + step[2] * reach)]
+        if from then taken[from] = (taken[from] or 0) + 1 end
+      end
+    end
+    local function takers(belts) local n = 0 for _, i in ipairs(belts) do n = n + (taken[i] or 0) end return n end
+    T.eq(takers(on), 0, "none takes from it")
+    T.eq(takers(own), 2, "a module machine each on the other")
+  end)
+
   T.it("the circuit line of the modules is the circuit line, and the module line takes everything from it", function()
     local unit, line, own = BlueprintLibrary.get("ModuleLine"), BlueprintLibrary.get("AdvCircuitLine"), BlueprintLibrary.get("AdvCircuitModules")
     T.same(BlueprintLibrary.checks("AdvCircuitModules").errors, {}, "errors")

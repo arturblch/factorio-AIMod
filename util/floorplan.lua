@@ -2297,6 +2297,83 @@ function Plan:reseat()
   end
 end
 
+-- The nets the finished plan has no way for, the heaviest first, looked for once more in a window Router.WIDE times as wide
+-- (seed 42, 2026-12-26: the way round four coal columns lay past the usual one). Nothing laid moves for them.
+function Plan:lay_wide()
+  local lost = {};
+  for i, n in ipairs(self.nets) do if(not n.path) then lost[#lost + 1] = n; end end
+  table.sort(lost, Router.heaviest_first);
+  for i, n in ipairs(lost) do
+    n.path = Router.route(self.map, n, ends(n), INF, Router.WIDE);
+    Router.put(self.map, n);
+  end
+end
+
+-- Whether some entry of a layer's `list` stands at the same time as c.
+local function any_with(list, c)
+  for i, e in ipairs(list or EMPTY) do if(overlaps(e.cell or e, c)) then return true; end end
+  return false;
+end
+
+-- The last belt of an end no line goes on from, turned aside where it would run into a laid belt that carries something
+-- else (user, 2026-12-26: SiteMap:closed lets a line past the ends of its own two blocks). Only onto an empty tile, which
+-- is held as the end's own from then on; with neither side empty it stays. (Not a power row: its tail
+-- may carry it on.) c.turned: {{index= (the building), d= (0..3)}}.
+function Plan:turn_ends()
+  local map = self.map;
+  local function goes_on(c, item)
+    for i, n in ipairs(self.nets) do
+      if(n.o == c and not n.tap and same_port(c.shape, "out", n.item, item)) then return true; end
+    end
+    return false;
+  end
+  -- (does net n, laid over tile (x, y), take from an end of c that sends `mine` and faces way d what it does not carry)
+  local function takes_foreign(n, c, x, y, d, mine)
+    if(not n.path or not overlaps(n, c)) then return false; end
+    for i, t in ipairs(n.path.tiles) do
+      if(t[1] == x and t[2] == y) then
+        if(t[3] == (d + 2) % 4) then return false; end
+        for j, item in ipairs(mine) do
+          if(item ~= n.item and not same_port(n.o.shape, "out", n.item, item)) then return true; end
+        end
+        return false;
+      end
+    end
+    return false;
+  end
+  for i, c in ipairs(self.cells) do
+    c.turned = nil;
+    for j, item in ipairs(c.at and not c.reserve and not c.bp.power and c.shape.sends or EMPTY) do
+      local p = c.shape.ports.out[item];
+      local index;
+      for k, part in ipairs(p and not goes_on(c, item) and c.shape.parts or EMPTY) do
+        if(part.kind == "transport-belt" and not part.kept and part.x0 == p.x and part.y0 == p.y) then index = part.index; break; end
+      end
+      for k, e in ipairs(c.turned or EMPTY) do if(e.index == index) then index = nil; end end
+      if(index) then
+        local x, y = c.at.x + p.x, c.at.y + p.y;
+        local ax, ay = x + DXY[p.d][1], y + DXY[p.d][2];
+        local mine, into = {}, false;
+        for k, other in ipairs(c.shape.sends) do if(same_port(c.shape, "out", other, item)) then mine[#mine + 1] = other; end end
+        for k, n in ipairs(map.use[key(ax, ay)] or EMPTY) do into = into or takes_foreign(n, c, ax, ay, p.d, mine); end
+        for k, side in ipairs(into and {1, 3} or EMPTY) do
+          local d = (p.d + side) % 4;
+          local bx, by = x + DXY[d][1], y + DXY[d][2];
+          local b = key(bx, by);
+          if(map:inside(bx, by) and not map.water[b] and not map.blocked[b] and not any_with(map.bld[b], c)
+              and not any_with(map.use[b], c) and not any_with(map.prt[b], c)) then
+            c.turned = c.turned or {};
+            c.turned[#c.turned + 1] = {index=index, d=d};
+            SiteMap.add(map.prt, b, {cell=c, item=item, out=true});
+            c.own[#c.own + 1], c.prt_keys[#c.prt_keys + 1] = b, b;
+            break;
+          end
+        end
+      end
+    end
+  end
+end
+
 -- Each cell's head in line as the plan stands now (a taker placed before its sender, or a sender moved, made it
 -- otherwise than at its spot's choosing): the item of a head straight on its sender's end, ALL when every head of
 -- one taking more than one is, or none; a copy of a stack after the first keeps ALL. Its `before` likewise.
@@ -2676,8 +2753,10 @@ function Plan:place_all()
   if(C.BUS) then self:lay_bus(); end
   self:reseat();
   self:place_on_top();
+  self:lay_wide();
   self:unstack();
   self:in_line_now();
+  self:turn_ends();
   local placed, failed = 0, 0;
   for i, n in ipairs(self.nets) do if(not n.path) then failed = failed + 1; end end
   for i, c in ipairs(self.cells) do if(c.at) then placed = placed + 1; end end

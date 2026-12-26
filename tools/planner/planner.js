@@ -498,6 +498,7 @@ function keepRoutes(nets) {
 const atOf = c => ({
   x: c.at.x, y: c.at.y, v: c.layout || 0,
   ...(c.at.after ? { after: c.at.after } : {}), ...(c.orient ? { o: c.orient } : {}), ...(c.tail ? { tail: true } : {}),
+  ...(c.turned ? { turned: c.turned } : {}),   // (an end's last belt turned aside: Plan.turnEnds)
 });
 let CHIPSTAT = null;
 // The whole order planned at once, as the game does when the bot is set up (Plan:place_all).
@@ -1060,9 +1061,10 @@ function joins() {
     bp.buildings.forEach((b, i) => {
       const proto = Blueprints.ENTITY[b.type];
       if (!bp.carries[i]) return;
+      const turned = (a.turned || []).find(e => e.index === i);
       const t = Blueprints.footprint(proto, [b.x, b.y], b.direction);
       const kind = proto.type === 'splitter' ? 's' : proto.type === 'underground-belt' ? (b.belt_end === 'input' ? 'i' : 'o') : 'b';
-      for (let x = t.x0; x <= t.x1; x++) for (let y = t.y0; y <= t.y1; y++) lay(s.id, s, a.x + x, a.y + y, b.direction || 0, kind, bp.carries[i], bp.leads[i]);
+      for (let x = t.x0; x <= t.x1; x++) for (let y = t.y0; y <= t.y1; y++) lay(s.id, s, a.x + x, a.y + y, turned ? turned.d * 4 : b.direction || 0, kind, bp.carries[i], bp.leads[i]);
     });
   }
   // (a tap's first tile is the other half of its splitter: it stands in the line it leaves)

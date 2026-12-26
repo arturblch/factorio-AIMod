@@ -111,6 +111,12 @@ local PHASES = {
       feeds = { { x = 0.5, y = 0.5, items = { "iron-plate", "iron-plate" } },
                 { x = 0.5, y = 1.5, items = { "copper-plate", "copper-plate" } },
                 { x = 0.5, y = 11.5, items = { "advanced-circuit", "advanced-circuit" } } } },
+    -- the same with its end emptied, and fewer red circuits than both sides could take (39 a minute; the module
+    -- machines take 30): half goes to the modules, half on
+    { name = "ModuleLine, half sent on", blueprint = "ModuleLine", x = -10, y = -20, drain = { x = 9.5, y = 11.5 },
+      feeds = { { x = 0.5, y = 0.5, items = { "iron-plate", "iron-plate" } },
+                { x = 0.5, y = 1.5, items = { "copper-plate", "copper-plate" } },
+                { x = 0.5, y = 11.5, items = { "advanced-circuit", "advanced-circuit" }, rate = 39 } } },
   } },
   -- processing units, their acid and low density structure (no stage builds them yet): one of each, and three stacked, of which
   -- only the first is fed and only the last one's product belt emptied
@@ -552,7 +558,7 @@ local function make_site(spec)
   for _, feed in ipairs(spec.feeds or {}) do
     local belt = belt_at(spec.x + feed.x, spec.y + feed.y)
     if belt then
-      site.feeds[#site.feeds + 1] = { belt = belt, items = feed.items }
+      site.feeds[#site.feeds + 1] = { belt = belt, items = feed.items, rate = feed.rate, due = 0, lane = 1 }
     else
       fail(spec.name .. ": no belt to feed at " .. feed.x .. ", " .. feed.y)
     end
@@ -616,7 +622,12 @@ local function feed(site)
     end
   end
   for _, f in ipairs(site.feeds) do
-    if f.belt.valid then
+    if f.belt.valid and f.rate then -- so many a minute, on one lane and the other in turn
+      f.due = f.due + f.rate * 4 / 3600
+      if f.due >= 1 and f.belt.get_transport_line(f.lane).insert_at_back({ name = f.items[f.lane], count = 1 }) then
+        f.due, f.lane = f.due - 1, 3 - f.lane
+      end
+    elseif f.belt.valid then
       for lane = 1, 2 do
         local line = f.belt.get_transport_line(lane)
         for _ = 1, 2 do line.insert_at_back({ name = f.items[lane], count = 1 }) end

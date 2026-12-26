@@ -112,10 +112,11 @@ T.describe("Plates from the furnace blocks to the assemblers", function()
 
   T.it("joins an item of takes_from to that blueprint's end only, the other items to any", function()
     local pack = BlueprintLibrary.get("ProductionScienceLine")
-    T.same(pack.takes_from, { ["advanced-circuit"] = "BlueScienceLine2" })
+    T.same(pack.takes_from, { ["advanced-circuit"] = "ModuleLine" })
     local function fits(name, item) return ConnectBelts.fits({ name = name }, { blueprint = pack, item = item }) end
     T.eq(fits("AdvCircuitLine", "advanced-circuit"), false)
-    T.eq(fits("BlueScienceLine2", "advanced-circuit"), true)
+    T.eq(fits("BlueScienceLine2", "advanced-circuit"), false)
+    T.eq(fits("ModuleLine", "advanced-circuit"), true)
     T.eq(fits("SteelFurnaceLine", "steel-plate"), true)
   end)
 

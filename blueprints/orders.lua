@@ -178,7 +178,7 @@ return {
           needs = {researched = {"processing-unit"}, stages = {"crude-1"}}},
         {key = "modules",
           build = {"AdvCircuitModules", "AdvCircuitModules", "ModuleLine"},
-          needs = {researched = {"fast-inserter", "productivity-module", "processing-unit"}, stages = {"engines-3"}}},
+          needs = {researched = {"logistics", "fast-inserter", "productivity-module", "processing-unit"}, stages = {"engines-3"}}},
         {key = "steel-line",
           build = {"SteelFurnaceLine"},
           needs = {stages = {"modules"}}},
@@ -193,7 +193,7 @@ return {
         {key = "production",
           build = {"ProductionScienceLine"},
           on_top = true,
-          needs = {researched = {"fast-inserter", "production-science-pack"}, stages = {"blue-2", "bricks"}}},
+          needs = {researched = {"fast-inserter", "production-science-pack"}, stages = {"bricks"}}},
       }},
   },
 };

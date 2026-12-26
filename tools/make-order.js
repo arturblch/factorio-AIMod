@@ -903,6 +903,8 @@ function selftest(base) {
   const keptStages = Object.values(base.goals).flatMap(g => Object.values(g.stages || {})).filter(s => s.kept_from);
   const keeps = s => { const host = stage(made.phases, s.kept_from); return host && list(host.reserve).reduce((n, r) => n + ((r.serves || {})[s.key] || 0), 0) === list(s.build).length && before(as, s.kept_from, s.key); };
   const ownStages = Object.values(base.goals).flatMap(g => Object.values(g.stages || {}).map(s => [g.milestone, s.key]));
+  // (no stage of the base is written so now: production once more, after the second blue block)
+  const later = makeOrder(design({ ...base, goals: Object.values(base.goals).map(g => ({ ...g, stages: g.stages && Object.values(g.stages).map(s => s.key === 'production' ? { ...s, after: { 'blue-2': 'x' } } : s) })) }).phases);
   const cases = [
     ['the goals: enough of everything for their packs', !lacks.length, lacks.join(', ')],
     ['the goals: no unit they would not miss', !idle.length, idle.join(', ')],
@@ -924,7 +926,7 @@ function selftest(base) {
     ['every phase listed backwards: every maker first', !unfed(r).length, unfed(r).join(', ')],
     ['listed backwards: science after its plates, blue after its parts', before(r, 'R27', 'steel-processing/5') && before(r, 'engines', 'blue') && before(r, 'circuits', 'blue') && before(r, 'gas-1', 'plastic-1'), sequence(r).join(' ')],
     refused('a loop of hand-written edges', p => { stage(p, 'R14').after = { R17: 'x' }; stage(p, 'R17').after = { R14: 'x' }; }, /a loop: R14 -> R17 -> R14/),
-    ['a stage after a unit of the kit: waits for it, though the unit is chosen later', before(as, 'blue-2', 'production') && waits('production').has('blue-2'), sequence(as).join(' ')],
+    ['a stage after a unit of the kit: waits for it, though the unit is chosen later', before(later, 'blue-2', 'production') && later.byKey.get('production').needs.stages.includes('blue-2'), sequence(later).join(' ')],
     ['two stages keep ground from one host: a cell for each blueprint of both', keptStages.length > 1 && new Set(keptStages.map(s => s.kept_from)).size < keptStages.length, 'no such stages'],
     refused('a stage placed last by the plan, with coal on a belt', p => { stage(p, 'steel-1').on_top = true; }, /steel-1 can't be on_top: \w+ has coal on a belt/),
     refused('a stage placed last by the plan, of power', p => { stage(p, 'power-silo').on_top = true; }, /power-silo can't be on_top/),

@@ -22,7 +22,7 @@ require 'util/site_map'
   the others closed, the lighter net giving way.
   A net is {id=, o=, t= (its cells), w=, from=, till=, ug=, path=}.
 ]]
-Router = {TURN=1.5, ORE=3, UG_PEN=4, UG_MAX=5, MARGIN=40, ITERS=8, VISITS=200000, LOOP=12};
+Router = {TURN=1.5, ORE=3, UG_PEN=4, UG_MAX=5, MARGIN=40, ITERS=8, VISITS=200000, LOOP=12, WIDE=2};
 
 local key = SiteMap.key;
 local DXY = {[0]={0, -1}, {1, 0}, {0, 1}, {-1, 0}};
@@ -30,12 +30,12 @@ Router.DXY = DXY;
 local INF = math.huge;
 local abs, min, max, floor = math.abs, math.min, math.max, math.floor;
 
-function Router.route(map, n, e, pres)
+function Router.route(map, n, e, pres, wide)
   if(not e) then return nil; end
   if(e.direct) then return {tiles={}, ug=0, ug_at={}}; end
   local sx, sy, gx, gy, gd = e.s[1], e.s[2], e.g[1], e.g[2], e.gd;
   if(map:closed(n, sx, sy) or map:closed(n, gx, gy)) then return nil; end
-  local M = Router.MARGIN;
+  local M = Router.MARGIN * (wide or 1);
   local x0, x1 = max(map.x0, min(sx, gx) - M), min(map.x1, max(sx, gx) + M);
   local y0, y1 = max(map.y0, min(sy, gy) - M), min(map.y1, max(sy, gy) + M);
   local W2 = x1 - x0 + 1;
@@ -197,6 +197,7 @@ local function heaviest_first(a, b)
   if(a.w ~= b.w) then return a.w > b.w; end
   return a.id < b.id;
 end
+Router.heaviest_first = heaviest_first;
 
 -- The keys of the tiles of `order`'s paths another net standing with them takes too.
 local function shared(map, order)

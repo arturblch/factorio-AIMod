@@ -10,7 +10,7 @@ local log = Logger.makeLogger("Floorplan");
    - cells: {[slot] = {x=, y= (the corner), name=, from=, till= (stage
      indices, till nil: for good), after= (the item of a head straight at a
      sender's end, Floorplan.ALL: every head, a copy of a stack), before= (the items of its ends straight on a
-     taker's head, "a|b"), kept= (a power row's: the tile keys past its coal belt)}}; a slot is "<stage key>#<n>" or, a fill pair's,
+     taker's head, "a|b"), turned= (the last belts of its ends turned aside, Plan:turn_ends), kept= (a power row's: the tile keys past its coal belt)}}; a slot is "<stage key>#<n>" or, a fill pair's,
      "<stage key>#f<pair>.<n>" (StageTask:slot_of);
    - nets: {{o=, t= (slots), item=, w=, from=, till=, tiles={{x, y, dir 0..3,
      kind "b"|"i"|"o"}} or nil (no way), and on the coal bus: tap={x=, y=, d=
@@ -85,6 +85,7 @@ local function store_cell(fp, c)
   fp.cells[c.id] = {x=c.at.x, y=c.at.y, after=c.at.after, before=c.at.before, name=c.name, from=c.from, till=finite(c.till),
     over=c.over and true or nil, -- (burner drills go for it)
     tail=c.tail and true or nil, -- (its blueprint's tail, carrying on a row)
+    turned=c.turned, -- (ends turned aside, off a line of another item)
     orient=c.orient, -- (turned otherwise than the base: a power row)
     kept=c.bp.power and c.bp.reserved and c.kept_keys or nil, -- (past its coal belt: free once it is built too)
     reserve=c.reserve and true or nil}; -- (ground kept, never built: release_unbuilt leaves it)
@@ -453,6 +454,22 @@ local function fits(player, task, x, y, after, before, burners)
   return position;
 end
 
+-- `blueprint` with the belts of `turned` ({{index=, d= (0..3)}}, Plan:turn_ends) facing that way: a copy, the library's
+-- own is every block's.
+function Floorplan.with_turned(blueprint, turned)
+  local copy = setmetatable({}, getmetatable(blueprint));
+  for field, v in pairs(blueprint) do copy[field] = v; end
+  copy.buildings = {};
+  for i, building in ipairs(blueprint.buildings) do copy.buildings[i] = building; end
+  for i, e in ipairs(turned) do
+    local building = {};
+    for field, v in pairs(blueprint.buildings[e.index]) do building[field] = v; end
+    building.direction = DIR16[e.d];
+    copy.buildings[e.index] = building;
+  end
+  return copy;
+end
+
 --[[
   The planned spot of `task` (a BuildBlueprintTask with a slot), placed anew
   if the game no longer takes it. nil when it has none (the bot's own search
@@ -464,6 +481,8 @@ function Floorplan.spot(player, task)
   local cell = fp and task.slot and fp.cells[task.slot];
   if(not cell or cell.name ~= task.blueprint.name) then return nil; end
   if(cell.orient and not cell.tail) then task.blueprint = BlueprintLibrary.get(cell.name, cell.orient); end
+  -- (before the spot is checked: the line it is turned off may lie there already)
+  if(cell.turned) then task.blueprint = Floorplan.with_turned(task.blueprint, cell.turned); end
   -- (against a column's burner buildings: BuildBlueprintTask:findAtColumn finds
   -- the spot, the ground the plan holds beside the column being its own)
   if(task.blueprint.shared) then return nil; end
@@ -493,6 +512,9 @@ end
 function Floorplan.replan(player, task, why)
   local fp = Floorplan.get(player);
   local slot = task.slot;
+  -- (what its ends were turned off is not at the new spot)
+  local was = fp.cells[slot];
+  if(was and was.turned) then task.blueprint = BlueprintLibrary.get(was.name, was.orient); end
   local P = plan_of(player, fp, true);
   local s = P.cell[slot];
   if(not s) then Floorplan.release(player, slot); return nil; end

@@ -37,7 +37,7 @@ const Chip = (() => {
   };
   // util/ratios.lua: electric drill on ore, stone furnace on plates, yellow belt, items a second
   const RATE = { ed: 0.5, furnace: 0.3125, belt: 15 };
-  const R = { TURN: 1.5, ORE: 3, UG_PEN: 4, UG_MAX: 5, MARGIN: 40, ITERS: 8, VISITS: 200000, LOOP: 12 };
+  const R = { TURN: 1.5, ORE: 3, UG_PEN: 4, UG_MAX: 5, MARGIN: 40, ITERS: 8, VISITS: 200000, LOOP: 12, WIDE: 2 };
   const DXY = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // north, east, south, west
   const LINE = [[0, 1], [-1, 0], [0, -1], [1, 0]];  // the way the lines run (Orientation)
 
@@ -162,12 +162,12 @@ const Chip = (() => {
   }
 
   // ---------------------------------------------------------------- the router (util/router.lua)
-  function route(map, n, e, pres) {
+  function route(map, n, e, pres, wide) {
     if (!e) return null;
     if (e.direct) return { tiles: [], ug: 0, ugAt: new Set() };
     const [sx, sy] = e.s, [gx, gy] = e.g, gd = e.gd;
     if (map.closed(n, sx, sy) || map.closed(n, gx, gy)) return null;
-    const M = R.MARGIN;
+    const M = R.MARGIN * (wide || 1);
     const x0 = Math.max(map.x0, Math.min(sx, gx) - M), x1 = Math.min(map.x1, Math.max(sx, gx) + M);
     const y0 = Math.max(map.y0, Math.min(sy, gy) - M), y1 = Math.min(map.y1, Math.max(sy, gy) + M);
     const W2 = x1 - x0 + 1, T = W2 * (y1 - y0 + 1), N = T * 4;
@@ -1718,6 +1718,47 @@ const Chip = (() => {
       }
     }
 
+    // (floorplan.lua: Plan:lay_wide) The nets left with no way, the heaviest first, looked for once more in a wider window.
+    layWide() {
+      for (const n of this.nets.filter(n => !n.path).sort(heaviestFirst)) {
+        n.path = route(this.map, n, ends(n), Infinity, R.WIDE);
+        put(this.map, n);
+      }
+    }
+
+    // (floorplan.lua: Plan:turn_ends) The last belt of an end no line goes on from, turned aside where it would run into a
+    // laid belt that carries something else: c.turned [{index, d}]. The tile it then points at is empty and held.
+    turnEnds() {
+      const map = this.map;
+      for (const c of this.cells) {
+        c.turned = null;
+        if (!c.at || c.reserve || c.bp.power) continue;
+        for (const item of c.shape.sends) {
+          const p = c.shape.ports.out[item];
+          if (!p || this.nets.some(n => n.o === c && !n.tap && samePort(c.shape, 'out', n.item, item))) continue;
+          const i = c.shape.parts.findIndex(q => q.kind === 'transport-belt' && !q.kept && q.x0 === p.x && q.y0 === p.y);
+          const x = c.at.x + p.x, y = c.at.y + p.y, ax = x + DXY[p.d][0], ay = y + DXY[p.d][1];
+          if (i < 0 || (c.turned || []).some(e => e.index === i) || !map.inside(ax, ay)) continue;
+          const mine = c.shape.sends.filter(o => samePort(c.shape, 'out', o, item));
+          const into = (map.use[map.key(ax, ay)] || []).some(n => {
+            const t = overlaps(n, c) && n.path && n.path.tiles.find(t => t[0] === ax && t[1] === ay);
+            return t && t[2] !== (p.d + 2) % 4 && mine.some(o => o !== n.item && !samePort(n.o.shape, 'out', n.item, o));
+          });
+          if (!into) continue;
+          for (const d of [(p.d + 1) % 4, (p.d + 3) % 4]) {
+            const bx = x + DXY[d][0], by = y + DXY[d][1], k = map.inside(bx, by) && map.key(bx, by);
+            if (k === false || map.water[k] || map.blocked[k]) continue;
+            if ([map.bld, map.use].some(l => (l[k] || []).some(o => overlaps(o, c))) || (map.prt[k] || []).some(q => overlaps(q.cell, c))) continue;
+            (c.turned || (c.turned = [])).push({ index: i, d });
+            map.add(map.prt, bx, by, { cell: c, item, out: true });
+            c.own.push([bx, by]);
+            c.prtKeys.push([bx, by]);
+            break;
+          }
+        }
+      }
+    }
+
     // Each cell's head in line (and its `before`) as the plan stands now.
     inLineNow() {
       for (const c of this.cells) {
@@ -1987,8 +2028,10 @@ const Chip = (() => {
       if (C.BUS) this.layBus();
       this.reseat();
       this.placeOnTop();
+      this.layWide();
       this.unstack();
       this.inLineNow();
+      this.turnEnds();
       return {
         rounds, moves: imp.moves, nets: this.nets.length, noWay: this.nets.filter(n => !n.path).length,
         placed: this.cells.filter(c => c.at).length, cells: this.cells.length, cost: this.total(),

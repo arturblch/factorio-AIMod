@@ -17,7 +17,8 @@
                              steel, 1.07 stone, 0.71 bricks, 0.54 iron plates, 0.36 advanced circuits
     module-line              two module machines (0.1 a second; the line above takes 0.071) under one circuit machine, a cable
                              machine beside it; iron and copper plates and advanced circuits on belts that go on, modules
-                             into a chest each
+                             into a chest each. A splitter at the head of the circuits gives the machines a belt of their own
+                             and at most half while the other half is taken: the end is for the electric furnaces above
     brick-smelter            four stone furnaces (1.25 bricks a second) on a belt of stone, their coal out of a chest: the bricks and
                              the stone the furnaces leave go out on one belt, a lane each, as the science line takes them.
                              Behind one column of nine electric drills (4.5 stone a second) it feeds 1.75 science lines
@@ -67,26 +68,33 @@ function productionScienceLine() {
 }
 
 // ---- belts y 0 (iron) and 1 (copper), inserters 2, circuit and cable machine 3-5, inserters 6, module machines 7-9,
-//   inserters 10, advanced circuits on belt y 11, the modules over it into chests at y 12
+//   inserters 10, advanced circuits on belt y 11, split at x 1: on along y 11 with nothing taken off it, and along y 12 to the two
+//   module machines, over the first belt. A pack takes as many circuits in its furnace as in its module, and with one belt past
+//   both the machines, first on it, took them all (seed 4, minutes 280-300: 385 of them, the furnaces 10). A side that is full
+//   leaves all to the other. The modules go into chests at y 12, at either end of the machines' belt
 function moduleLine() {
   const g = new Grid();
   g.belt(0, 0, 8, 0, E);                     // iron plates
   g.belt(0, 1, 8, 1, E);                     // copper plates
-  g.belt(0, 11, 8, 11, E);                   // advanced circuits
+  g.belt(0, 11, 0, 11, E);                   // advanced circuits
+  g.put('splitter', 1, 11, 1, 2, E);
+  g.belt(2, 11, 9, 11, E);                   // on, past the machines (before their belt: the parser's end is the first); a tile
+                                             //   further than the plates: led north from x 9 the line took the copper off its end
+  g.belt(2, 12, 4, 12, E);                   // the machines' own, up against a chest: no open end
   g.machine(2, 3, 'electronic-circuit');
   g.machine(6, 3, 'copper-cable');
   g.long(3, 2, N);                           // iron over the copper belt into the circuit machine
   g.inserter(7, 2, N);                       // copper into the cable machine
   g.inserter(5, 4, E, 'fast-inserter');      // cable into the circuit machine: 1.5 a second at full work
-  for (const [m, down, into, out] of [[0, 2, 1, 2], [4, 4, 4, 5]]) {
+  for (const [m, down, into, out] of [[0, 2, 2, 0], [4, 4, 4, 5]]) {
     g.machine(m, 7, 'productivity-module');
     g.inserter(down, 6, N);                  // circuits down
-    g.inserter(into, 10, S);                 // advanced circuits off their belt
+    g.long(into, 10, S);                     // advanced circuits off their belt, over the one that goes on
     g.long(out, 10, N);                      // modules over it into a chest the bot empties
     g.chest(out, 12);
   }
-  for (const [x, y] of [[5, 2], [3, 6], [3, 10]]) g.pole(x, y);
-  return write('module-line', 'Productivity modules: a cable and a circuit machine on iron and copper belts, two module machines under them on a belt of advanced circuits; all belts go on, modules into chests',
+  for (const [x, y] of [[5, 2], [3, 6], [3, 10], [1, 10]]) g.pole(x, y); // (the last for the inserter at x 0)
+  return write('module-line', 'Productivity modules: a cable and a circuit machine on iron and copper belts, two module machines under them on their half of the advanced circuits; all belts go on, modules into chests',
     'productivity-module', g);
 }
 
