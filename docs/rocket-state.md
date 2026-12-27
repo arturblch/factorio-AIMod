@@ -5,19 +5,22 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 ## Where the bot stands
 
 - Minutes here are a record: since 2026-12-25 (user) they accept or reject nothing (`docs/rocket-loop.md`, "Goal").
-- Last milestone reached: `rocket-fuel`, minute 206.3; `utility-science-pack` 181.6, `processing-unit` 126.5,
-  chemical 81.5 (seed 4, one game, `-Scenario rocket`, limit 480). `rocket-silo` not reached.
-- Best run: `.claude/runs/2026-12-26-processing-units/`, accepted code 6a0c8ae. Saves of that game, minutes 60-385:
-  `saves/` in that folder (their `made.txt` names 2a3266d plus the files since committed as 6a0c8ae).
-- How it ended: stalled at 404.2 in `land-mine`, the same end as the run before (military packs by hand). The one
-  research left on the way is `rocket-silo`, which needs 1000 utility packs nobody makes (5c-5e).
+- Last milestone reached: `rocket-fuel`, minute 208.0; `utility-science-pack` 182.7, `processing-unit` 128.0,
+  chemical 82.8 (seed 4, one game, `-Scenario rocket`, limit 480). `rocket-silo` not reached.
+- Best run: `.claude/runs/2026-12-27-bot-stuck/`, accepted code c5ccb9a. Saves of that game, minutes 60-400:
+  `saves/` in that folder (their `made.txt` names f4240b4 plus the files since committed as c5ccb9a).
+- How it ended: stalled at 409.3 in `land-mine`, the same end as the runs before (military packs by hand). The one
+  research left on the way is `rocket-silo`, which needs 1000 utility packs nobody makes (5d, 5e).
 - `.claude/saves/` is stale: make anew before a step needs one ("Runs from a save"), or use the best run's.
-- 9597283 (2026-12-27, user, outside the rounds): shorter, quicker code, the accepted game to the byte (`.claude/runs/2026-12-27-code-speed/result.md`);
-  best run, saves, snapshots stay valid, compare with 6a0c8ae as before; line numbers in earlier rounds' files are of the old code.
+- 9597283 (2026-12-27, user, outside the rounds): shorter, quicker code; line numbers in earlier rounds' files are of
+  the old code. Its "the accepted game to the byte" held for the bot's log and the record, not for the saved world: that
+  differed after minute 250 by a slip in `util/pickup.lua`, put right in f4240b4. With it the accepted game from the
+  start is the same in log, record and world (`.claude/runs/2026-12-27-saves-speed/result.md`, last section;
+  `whole-game-mended.txt`).
 
 ## Current blocker and checkpoints
 
-Production packs stand in the order and last, too slowly (756 made of 1600); nothing makes utility packs (1000 needed).
+Production packs stand in the order and last, too slowly (711 made of 1600); nothing makes utility packs (1000 needed).
 To be built (user, 2026-12-23), production first. Checkpoints (seed 4, `-Scenario rocket`, from the start; in the order
 to be reached: a maker before its taker; among equals, the one that needs least that is new):
 
@@ -29,7 +32,7 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 | 4a | production packs go on | from the first pack made, at least one made by machines in every 10 minutes for 60 minutes | reached, b42945b: first at 267, least in any 10 minutes of the next 60: 42; none without up to the end |
 | 5a | low density structure made by machines, its plastic brought by belt | 1 | reached, e943b28: 108 made (first 79 at 300); then stands full, nobody takes it before 5e |
 | 5b | processing unit made by machines | 1 | reached, 6a0c8ae: 34 made (first by 301); then both machines stand full, nobody takes units before 5e |
-| 5c | battery made by machines | 1 | open; 18 rejected, the block untried in a game; after the stall below |
+| 5c | battery made by machines | 1 | reached, c5ccb9a: 12 made (11 by 321); then full output, nobody takes them before 5e |
 | 5d | lubricant in a tank, made by the base | 1 | new: advanced oil, water by pipe, two fluids into one blueprint, several out (`oil-mod-needs.txt`); may need splitting by its own planner |
 | 5e | first utility pack in a lab (the old 5) | 1 | new: green circuits on a belt (no blueprint yet), frames, `UtilityScienceLine` |
 | 4b | production packs, 8 a minute, 20 min mean | unchanged (the old 4) | open, later; b42945b: 7.95 (159 packs in 280-300), does not last (6.9 at 320, 6.0 at 340) |
@@ -46,31 +49,39 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 - Deadlines taken out 2026-12-25 (user: first the rocket, then speed). 2 and 4b are rates: a slower flow does too, if the packs still
   come before the run's limit (480 min). By the recipes `rocket-silo` takes about 5300 red circuits for its 1600 production packs.
 
-### The next round's blocker: the bot stalls between two steam engines (`.claude/runs/2026-12-26-battery/`)
+### Next, 5d: lubricant (`.claude/runs/2026-12-27-bot-stuck/verdict.md`, "Next")
 
-- Round under way: `.claude/runs/2026-12-27-bot-stuck/` (`analysis.md` done, the planner at work).
-- An older fault of the accepted code (`verdict.md` section 2, `watch-verdict.md`; proved on the best run's save too): in
-  the 0.5 slit between two engines of the power row the pathfinder has no route and `squeeze_out` finds no way; the
-  furnace collecting then never ends (a round of 11 takes 70 s, the unreachable mark lasts 60 s).
-- With the battery patch in, the same tree plays the same game and runs into it at 302.25, so it comes before 5c.
-  Repeat: `saves/seed-4-min300.zip` of that folder played on to 304 (under a minute); the log then has "(51.1, 27.0)".
-- The battery block: not refuted, untried in a game; `change.patch` of that folder is kept, to be used again.
-- Not measured: how he got in; that the `batteries` stage would have had its turn, or that 5c comes, without the trap;
-  acid to a second taker; sulfur rounds by the acid's level; rules 2, 4, 5 for the block on a base; the critical path.
+- Nothing in the base or the order makes heavy oil or lubricant; `RefineryAdvanced` does on the stand only.
+- The research is not the lack (`lubricant` at 138.9). The mod is: water by pipe, two fluids into one blueprint,
+  several out (`.claude/runs/blueprint-review-2026-12-23/oil-mod-needs.txt`). May need splitting.
+- Then crude: 2 pumpjacks give about 1330 a minute, the refineries lack it 40-46 % of the time, `RefineryAdvanced` is
+  sized for 3600; what lubricant takes, plastic loses.
 
-### What holds 5c and after (`.claude/runs/2026-12-26-processing-units/verdict.md`, `watch-verdict.md`; one game)
+### Left open by the 5c round (`verdict.md`, `watch-verdict.md` of the same folder; one game)
 
-- **Gas, shared by acid, plastic and the rest:** `AcidPlant` works until its tank is full and the bot keeps its sulfur chest
-  stocked (35 rounds, the plan 1-2), so from about 345 the tanks are empty: plastic 75 -> 40 a minute, red circuits
-  36 -> 21 to the end. No checkpoint falls by its wording; 5e, 5f and 4b live on both. For 5c: acid lies ready (11870
-  in the tank), the sulfur the plant takes has to follow what the units use, before anything else is hung on gas.
+- **Late fall of production packs (for 4b):** 1.4 a minute in 385-404 (best run before: 3.5), steel 28.6 against 40.0.
+  Iron line 1, which feeds the steel, lacks ore 14 / 19 / 27 / 27 % at 337 / 360 / 385 / 400; line 2 stands full.
+  The watchman: that one sets a low against a recovery (both games have the same low in steel, 5 minutes apart; packs
+  least 3 in 10 minutes against 12), and more red circuits as the cause is not borne out.
+- **One gap at minute 33.6** (between the engines, y 39): three walks given up in 10 s before the new search led out.
+  So the plan's row "all gaps: no stand, no three give-ups in a row" is refuted, not half true. The bot never stood at the
+  old stall's spot in this game; that he gets out there is shown by two runs from a save only.
+- Watchman, further: the bot's own reading has plastic once (300, `delivery`) and green packs `gap` in all 40; the
+  medians of rule 4 hide two older blocks with more cut links (power row 9.2 -> 10.6 %, production science 12.7 ->
+  14.9 %); the walk in the plan 1.5-2.8 % longer on all four maps is read as "not worse" by the loop itself (as at 5a, 5b),
+  the user's word at 5b does not name it.
+
+### What holds 5e and after (`.claude/runs/2026-12-26-processing-units/verdict.md`; one game each)
+
+- **Gas, shared by acid, plastic and the rest:** now runs out at about 390 (before: 350); 3 in each tank at 400. Put off,
+  not mended.
 - **Copper ore holds processing units:** about 26 of 216 plates a minute (0.7 units a minute); the 8 electric drills
   give 240 and all of it is used. Enough for 5e (34 units lie ready); 5f and `rocket-silo` (667 units for 1000 utility
   packs) need more ore first: 8 burner drills with their furnaces stand full on the patch, on no belt.
 - **5f:** iron by belt instead of the chest the bot stocks (the next limit of `ProcessorLine`); crude.
 - **Ground on seed 4, to be mended when copper is redone:** the 16-lab row's free sides 60+ and 70 -> 4 and 9 tiles (the
   copper belt; about 12 more labs fit beside it, up to 59 may be needed); the red circuit row's free side 60+ -> 5.
-- Seen, not repaired (the run before): a pole on a planned tile of `circuits#1` made the bot move the half-built block 9 tiles.
+- Seen, not repaired: a pole on a planned tile of `circuits#1` made the bot move the half-built block 9 tiles.
 
 ### What holds 4b, for when it returns (`.claude/runs/2026-12-26-checkpoint-4/verdict.md`, `watch-verdict.md`; one game)
 
@@ -82,14 +93,8 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 
 ## User decisions, 2026-12-24
 
-- A new placement rule approved: the spots of all iron drill pairs are chosen together, so steel runs on its own
-  ore (trial: `.claude/runs/2026-12-23-production-science/own-ore.md`). Planned in
-  `.claude/runs/2026-12-24-iron-pairs/plan.md`: does not pass today, not in the tree.
-- A new router constraint approved: a belt may not cover another port of its own two blocks; tried
-  (`.claude/runs/2026-12-24-belt-ports/`), then reverted on the user's answer (seed 42 got worse). The iron pair rule
-  stays out; a free strip for belts beside a block's ends, which it may need (a guess), is not asked or started.
-- Headless saves with a quick check from a save: committed (54abd99, 18e7f96). A stage added after a save gets no
-  planned belts.
+A new iron drill pair placement rule and a port router constraint, neither in the tree: `docs/rocket-history.md`.
+Headless saves with a check from a save: committed; a stage added after a save gets no planned belts.
 
 ## User decisions, 2026-12-26
 
@@ -107,11 +112,11 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 
 | # | Hypothesis | Prediction | Result | Accepted |
 |---|---|---|---|---|
-| 18 | Checkpoint 5c: `BatteryPlant`, stage `batteries` last in `rocket-silo` (`.claude/runs/2026-12-26-battery/`) | a battery by 337; 4a and the milestones kept | 0 made; milestones, 1 +76, 2 49.9, 3 234 packs in labs, 5a 109, 5b 4; 4a lost (255 packs, none after 302), new stall 322.2: the bot in the slit | no (1 of 3 at 5c), `change.patch` kept |
+| 19 | The bot gets out of gaps (second way-out search) and the battery block again (`.claude/runs/2026-12-27-bot-stuck/`) | out of the slit; a battery by 345; 4a and the milestones kept; no three give-ups in a row | 12 batteries; milestones as the best run; 1 +69, 2 50.5, 3 704 packs into labs, 4a least 18, 5a 107, 5b 33; three give-ups in a row at 33.34-33.49 (row refuted); stalled 409.3 in `land-mine` | yes, c5ccb9a (checkpoint 5c) |
 
-Attempts 1-17 and the seven rules of attempts 1-10, 12 and 14-17: `docs/rocket-history.md`.
-Of 18 (four maps in the plan; the block not checked on a base): 1 passes; 2, 4, 5 not checked for the block; 3 not worse;
-6 not worse, excess 10 % (limit 3 %); 7 not worse.
+Attempts 1-18 and the seven rules of attempts 1-10, 12, 14-17 and 18: `docs/rocket-history.md`.
+Seven rules of 19 (seed 4 on the base, four maps in the plan): 1 passes; 2 passes; 3 passes; 4 not worse (the block 1 link
+of 13 cut); 5 passes; 6 not worse, excess 10 % (limit 3 %), walk +1.5 to 2.8 %; 7 not worse.
 
 ## Rejected
 
@@ -123,27 +128,21 @@ Of 18 (four maps in the plan; the block not checked on a base): 1 passes; 2, 4, 
 - Attempt 13 (production science in the order): milestones as the best run (80.0 / 126.2 / 180.8 / 205.6); checkpoint 1 lost, +22.2 steel a
   minute against +77; rule 2 worse (129 tiles of lane with two items), rule 7 worse in 2 of 20 (the user's word covers these);
   `change.patch` kept, to be re-used with the fix.
-- Attempt 18 (the battery block): 5c not reached and 4a lost by the older stall, not by the block; `change.patch` kept.
+- Attempt 18 (the battery block): 5c not reached (0 made) and 4a lost by the older stall (bot in the slit at 322.2), not by the block.
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current checkpoint (5c): 1 of 3.
-- Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2 (18 changed the cause).
+- Rejected in a row at the current checkpoint (5d): 0 of 3.
+- Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2 (19 reached 5c).
 
 ## Questions for the user
 
 Open, holds nothing yet:
-- The limit of 480 minutes (`plan.md`, section 7). Not reached: the last game stalled at 404. It will matter at 5f: 1000
+- The limit of 480 minutes (`plan.md`, section 7). Not reached: the last game stalled at 409. It will matter at 5f: 1000
   utility packs from about minute 330 need 6.7 a minute, and the silo, the rocket parts and the launch come after them.
-  Production packs come at 6.4 a minute now.
+  Production packs come at 6.4 a minute or less.
   Once a run is cut off with packs still going into the labs: (a) keep 480 and raise the rates, (b) raise it, to 720 for
   example, (c) no limit but the 20-minute stall. Recommended: (b), asked when it happens.
 
-Answered 2026-12-26:
-- Production science, placement: A (the first try's code) or B (the late stages `bricks` and `production` are placed last and move
-  nothing placed before)? B ("Давай вариант Б"): the new placement rule is approved. Taken with it, rule 7 only: seed 4 `all` (did not
-  stand before either), seed 1 `labs` loses the red circuit belt, the first try's three gains are gone. Anything else worse is asked anew.
-- The game shows checkpoint 3 but loses checkpoint 1: accept? No ("давай А"): keep the code as a patch, fix the end of the coal
-  belt, add a check for such joins on all four maps, play again from the start.
-
-Answers of 2026-12-23 and 2026-12-25: `docs/rocket-history.md`.
+Answers of 2026-12-23, 2026-12-25 and 2026-12-26 (production science placement B; losing checkpoint 1: no):
+`docs/rocket-history.md`.

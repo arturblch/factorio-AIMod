@@ -107,3 +107,37 @@ Answered 2026-12-23:
 - May a fix that removes a proven stall and worsens no rule, but moves no milestone, be accepted? Yes; step 6 of
   `docs/rocket-loop.md` says so now, and attempt 8 is accepted.
 - The `rocket` scenario's limit: raised from 240 to 480 min.
+
+## Attempt 18
+
+| # | Hypothesis | Prediction | Result | Accepted |
+|---|---|---|---|---|
+| 18 | Checkpoint 5c: `BatteryPlant`, stage `batteries` last in `rocket-silo` (`.claude/runs/2026-12-26-battery/`) | a battery by 337; 4a and the milestones kept | 0 made; milestones, 1 +76, 2 49.9, 3 234 packs in labs, 5a 109, 5b 4; 4a lost (255 packs, none after 302), new stall 322.2: the bot in the slit | no (1 of 3 at 5c), `change.patch` kept |
+
+Seven rules of 18 (four maps in the plan; the block not checked on a base): 1 passes; 2, 4, 5 not checked for the block; 3
+not worse; 6 not worse, excess 10 % (limit 3 %); 7 not worse.
+
+The stall that rejected it (`.claude/runs/2026-12-26-battery/`, `verdict.md` section 2): a fault of the code accepted then; in
+the 0.5 slit between two engines of the power row the pathfinder had no route and `squeeze_out` found no way, the furnace
+collecting never ended. Repeat: `saves/seed-4-min300.zip` of that folder played on to 304, the log has "(51.1, 27.0)".
+Mended in attempt 19 (c5ccb9a).
+
+## User decisions, 2026-12-24
+
+- A new placement rule approved: the spots of all iron drill pairs are chosen together, so steel runs on its own
+  ore (trial: `.claude/runs/2026-12-23-production-science/own-ore.md`). Planned in
+  `.claude/runs/2026-12-24-iron-pairs/plan.md`: does not pass today, not in the tree.
+- A new router constraint approved: a belt may not cover another port of its own two blocks; tried
+  (`.claude/runs/2026-12-24-belt-ports/`), then reverted on the user's answer (seed 42 got worse). The iron pair rule
+  stays out; a free strip for belts beside a block's ends, which it may need (a guess), is not asked or started.
+- Headless saves with a quick check from a save: committed (54abd99, 18e7f96). A stage added after a save gets no
+  planned belts.
+
+## Questions answered 2026-12-26 (moved from the state)
+
+Answered 2026-12-26:
+- Production science, placement: A (the first try's code) or B (the late stages `bricks` and `production` are placed last and move
+  nothing placed before)? B ("Давай вариант Б"): the new placement rule is approved. Taken with it, rule 7 only: seed 4 `all` (did not
+  stand before either), seed 1 `labs` loses the red circuit belt, the first try's three gains are gone. Anything else worse is asked anew.
+- The game shows checkpoint 3 but loses checkpoint 1: accept? No ("давай А"): keep the code as a patch, fix the end of the coal
+  belt, add a check for such joins on all four maps, play again from the start.
