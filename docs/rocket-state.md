@@ -27,7 +27,7 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 | 4a | production packs go on | from the first pack made, at least one made by machines in every 10 minutes for 60 minutes | reached, b42945b: first at 267, least in any 10 minutes of the next 60: 42; none without up to the end |
 | 5a | low density structure made by machines, its plastic brought by belt | 1 | reached, e943b28: 108 made (first 79 at 300); then stands full, nobody takes it before 5e |
 | 5b | processing unit made by machines | 1 | reached, 6a0c8ae: 34 made (first by 301); then both machines stand full, nobody takes units before 5e |
-| 5c | battery made by machines | 1 | open, next; new: a second taker on the acid; see the gas below |
+| 5c | battery made by machines | 1 | open; 18 rejected, the block untried in a game; after the stall below |
 | 5d | lubricant in a tank, made by the base | 1 | new: advanced oil, water by pipe, two fluids into one blueprint, several out (`oil-mod-needs.txt`); may need splitting by its own planner |
 | 5e | first utility pack in a lab (the old 5) | 1 | new: green circuits on a belt (no blueprint yet), frames, `UtilityScienceLine` |
 | 4b | production packs, 8 a minute, 20 min mean | unchanged (the old 4) | open, later; b42945b: 7.95 (159 packs in 280-300), does not last (6.9 at 320, 6.0 at 340) |
@@ -43,6 +43,17 @@ to be reached: a maker before its taker; among equals, the one that needs least 
   and one round clears one; this round's change is for the circuits.
 - Deadlines taken out 2026-12-25 (user: first the rocket, then speed). 2 and 4b are rates: a slower flow does too, if the packs still
   come before the run's limit (480 min). By the recipes `rocket-silo` takes about 5300 red circuits for its 1600 production packs.
+
+### The next round's blocker: the bot stalls between two steam engines (`.claude/runs/2026-12-26-battery/`)
+
+- An older fault of the accepted code (`verdict.md` section 2, `watch-verdict.md`; proved on the best run's save too): in
+  the 0.5 slit between two engines of the power row the pathfinder has no route and `squeeze_out` finds no way; the
+  furnace collecting then never ends (a round of 11 takes 70 s, the unreachable mark lasts 60 s).
+- With the battery patch in, the same tree plays the same game and runs into it at 302.25, so it comes before 5c.
+  Repeat: `saves/seed-4-min300.zip` of that folder played on to 304 (under a minute); the log then has "(51.1, 27.0)".
+- The battery block: not refuted, untried in a game; `change.patch` of that folder is kept, to be used again.
+- Not measured: how he got in; that the `batteries` stage would have had its turn, or that 5c comes, without the trap;
+  acid to a second taker; sulfur rounds by the acid's level; rules 2, 4, 5 for the block on a base; the critical path.
 
 ### What holds 5c and after (`.claude/runs/2026-12-26-processing-units/verdict.md`, `watch-verdict.md`; one game)
 
@@ -93,12 +104,11 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 
 | # | Hypothesis | Prediction | Result | Accepted |
 |---|---|---|---|---|
-| 17 | Checkpoint 5b: `AcidPlant` and `ProcessorLine` last in the order, iron by hand (`.claude/runs/2026-12-26-processing-units/`) | a unit by 345, then some 40 and full output; no milestone or checkpoint lost | 34 made; milestones as the best run, 1 +76, 2 49.9, 3 756 packs, 4a least 45, 5a 109; gas drained from 345; stalled 404.2 | yes, 6a0c8ae (checkpoint 5b; the user: accept) |
+| 18 | Checkpoint 5c: `BatteryPlant`, stage `batteries` last in `rocket-silo` (`.claude/runs/2026-12-26-battery/`) | a battery by 337; 4a and the milestones kept | 0 made; milestones, 1 +76, 2 49.9, 3 234 packs in labs, 5a 109, 5b 4; 4a lost (255 packs, none after 302), new stall 322.2: the bot in the slit | no (1 of 3 at 5c), `change.patch` kept |
 
-Attempts 1-16 and the seven rules of attempts 1-10, 12 and 14-16: `docs/rocket-history.md`.
-Of 17 (seed 4 on the base, four maps in the plan): 1 passes; 2 not worse; 3 passes; 4 passes, the processor block 4 % cut;
-5 passes in part (`history` not run); 6 worse, excess 9 -> 10 % (the user: accept); 7 worse on seed 4 (the user: accept),
-the same 10 of 20 planner cases stand.
+Attempts 1-17 and the seven rules of attempts 1-10, 12 and 14-17: `docs/rocket-history.md`.
+Of 18 (four maps in the plan; the block not checked on a base): 1 passes; 2, 4, 5 not checked for the block; 3 not worse;
+6 not worse, excess 10 % (limit 3 %); 7 not worse.
 
 ## Rejected
 
@@ -110,11 +120,12 @@ the same 10 of 20 planner cases stand.
 - Attempt 13 (production science in the order): milestones as the best run (80.0 / 126.2 / 180.8 / 205.6); checkpoint 1 lost, +22.2 steel a
   minute against +77; rule 2 worse (129 tiles of lane with two items), rule 7 worse in 2 of 20 (the user's word covers these);
   `change.patch` kept, to be re-used with the fix.
+- Attempt 18 (the battery block): 5c not reached and 4a lost by the older stall, not by the block; `change.patch` kept.
 
 ## Stop-and-ask count
 
-- Rejected in a row at the current checkpoint (5c): 0 of 3.
-- Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2.
+- Rejected in a row at the current checkpoint (5c): 1 of 3.
+- Iterations in a row that changed neither the milestone, the checkpoint nor the cause: 0 of 2 (18 changed the cause).
 
 ## Questions for the user
 
@@ -134,15 +145,4 @@ Answered 2026-12-26:
 - The game shows checkpoint 3 but loses checkpoint 1: accept? No ("давай А"): keep the code as a patch, fix the end of the coal
   belt, add a check for such joins on all four maps, play again from the start.
 
-Answered 2026-12-25:
-- The red circuits round makes rule 7 (ground kept for later) worse in 3 of 20 planner cases, all of which failed before: 950356627 iron
-  and all, 42 all (better in 3: seed 4 power, seed 1 all, 950356627 labs). Accept it all the same? Yes ("Принять"): these three cases do
-  not keep the round out. The word is for them only: the verdict on the game stays the judge's, and anything else worse is asked anew.
-
-Answered 2026-12-23:
-- Go on with the order for production science? Yes: the missing sciences are to be built, production first, then
-  utility. The stop on "two iterations with nothing changed" follows the revised `docs/rocket-loop.md` (b687c17):
-  a change of checkpoint counts.
-- May a fix that removes a proven stall and worsens no rule, but moves no milestone, be accepted? Yes; step 6 of
-  `docs/rocket-loop.md` says so now, and attempt 8 is accepted.
-- The `rocket` scenario's limit: raised from 240 to 480 min.
+Answers of 2026-12-23 and 2026-12-25: `docs/rocket-history.md`.

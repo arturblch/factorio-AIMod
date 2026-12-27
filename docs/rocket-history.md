@@ -82,3 +82,28 @@ Seven rules of 15, none worse:
 
 Seven rules of 16, none worse: 1 passes; 2 passes; 3 passes; 4 not worse, the new block 10 % cut (over 5 %, shared belts); 5 passes
 in part (`history` not run); 6 not worse, excess 9 %, still over 3 %; 7 not worse, 10 of 20 cases stand, the same ones.
+
+## Attempt 17
+
+| # | Hypothesis | Prediction | Result | Accepted |
+|---|---|---|---|---|
+| 17 | Checkpoint 5b: `AcidPlant` and `ProcessorLine` last in the order, iron by hand (`.claude/runs/2026-12-26-processing-units/`) | a unit by 345, then some 40 and full output; no milestone or checkpoint lost | 34 made; milestones as the best run, 1 +76, 2 49.9, 3 756 packs, 4a least 45, 5a 109; gas drained from 345; stalled 404.2 | yes, 6a0c8ae (checkpoint 5b; the user: accept) |
+
+Seven rules of 17 (seed 4 on the base, four maps in the plan): 1 passes; 2 not worse; 3 passes; 4 passes, the processor block 4 % cut;
+5 passes in part (`history` not run); 6 worse, excess 9 -> 10 % (the user: accept); 7 worse on seed 4 (the user: accept),
+the same 10 of 20 planner cases stand.
+
+## Questions answered 2026-12-23 and 2026-12-25 (moved from the state)
+
+Answered 2026-12-25:
+- The red circuits round makes rule 7 (ground kept for later) worse in 3 of 20 planner cases, all of which failed before: 950356627 iron
+  and all, 42 all (better in 3: seed 4 power, seed 1 all, 950356627 labs). Accept it all the same? Yes ("Принять"): these three cases do
+  not keep the round out. The word is for them only: the verdict on the game stays the judge's, and anything else worse is asked anew.
+
+Answered 2026-12-23:
+- Go on with the order for production science? Yes: the missing sciences are to be built, production first, then
+  utility. The stop on "two iterations with nothing changed" follows the revised `docs/rocket-loop.md` (b687c17):
+  a change of checkpoint counts.
+- May a fix that removes a proven stall and worsens no rule, but moves no milestone, be accepted? Yes; step 6 of
+  `docs/rocket-loop.md` says so now, and attempt 8 is accepted.
+- The `rocket` scenario's limit: raised from 240 to 480 min.
