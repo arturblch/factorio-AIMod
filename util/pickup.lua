@@ -34,7 +34,8 @@ function Pickup.room(player, item)
 end
 
 -- Whether an output of `blueprint` may be in reach from `at`. Kept for each blueprint, as buildings don't move: where
--- its first output stands and how far from that one another may be in reach.
+-- its first output stands and how far from that one another may be in reach. What piles up in a line's furnaces
+-- (`stock`) counts too: `outputsForProduct` gives it with the rest.
 local around = setmetatable({}, {__mode="k"});
 local function near(at, blueprint)
   local place = around[blueprint];
@@ -45,8 +46,10 @@ local function near(at, blueprint)
       return first ~= nil;
     end
     local from, far = blueprint.buildings[first.building].position, 0;
-    for i, output in ipairs(blueprint.outputs) do
-      far = math.max(far, util.distance(from, blueprint.buildings[output.building].position));
+    for i, list in ipairs({blueprint.outputs, blueprint.stock or {}}) do
+      for j, output in ipairs(list) do
+        far = math.max(far, util.distance(from, blueprint.buildings[output.building].position));
+      end
     end
     place = {x=entity.position.x, y=entity.position.y, distance=NEAR + far};
     around[blueprint] = place;

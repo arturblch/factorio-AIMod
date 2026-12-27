@@ -60,6 +60,31 @@ T.describe("Pickup", function()
     T.eq(pair:entity(1).get_fuel_inventory().get_item_count("coal"), 5, "kept")
   end)
 
+  -- seed 4, minute 266.9 (2026-12-27): the bot passed by 100 steel in a furnace 10 tiles off, as the smelter's one output,
+  -- the chest at the end of its belt, stood 21 tiles off
+  T.it("takes what piled up in a line's furnaces, however far off its chest stands", function()
+    local line = BlueprintLibrary.get("SteelSmelter"):instantiate()
+    for _, building in ipairs(line.buildings) do
+      building.entity = Lab.surface().create_entity{ name = building.type, force = "player", direction = building.direction,
+        position = { building.position.x, building.position.y } }
+    end
+    storage.resource_managers[1]:register_source(BlueprintResourceSource:new{ blueprint = line })
+    local chest, furnace, far = line:entity(line.outputs[1].building), nil, 0
+    for _, stock in ipairs(line.stock) do
+      local entity = line:entity(stock.building)
+      local distance = util.distance(entity.position, chest.position)
+      if stock.type == "steel-plate" and distance > far then furnace, far = entity, distance end
+    end
+    furnace.get_output_inventory().insert{ name = "steel-plate", count = 100 }
+    -- (on the line from the chest through the furnace, 10 tiles past it)
+    local at = { x = furnace.position.x + (furnace.position.x - chest.position.x) / far * 10,
+      y = furnace.position.y + (furnace.position.y - chest.position.y) / far * 10 }
+    T.truthy(util.distance(at, chest.position) > 20, "the chest is over 20 tiles off")
+    local player = Fakes.player{ surface = Lab.surface(), position = at,
+      can_reach = function(entity) return util.distance(entity.position, at) < 10.5 end }
+    T.same(Pickup.sweep(player), { ["steel-plate"] = 100 }, "taken")
+  end)
+
   T.it("a collect takes what it came for and what else is within reach", function()
     local iron = built(BurnerToFurnaceBlueprint, "iron-ore", 0)
     local copper = built(BurnerToFurnaceCopperBlueprint, "copper-ore", 6)

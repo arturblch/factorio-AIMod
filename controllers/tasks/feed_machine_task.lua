@@ -63,7 +63,8 @@ function FeedMachineTask:tick (args)
     -- to it for the rest of a run
     self.walks = (self.walks or 0) + 1;
     if((self.walks > 1 and Unreachable.is(entity, Unreachable.BUILDING_TICKS)) or self.walks > MAX_WALKS) then
-      log(self, "Can't get to " .. entity.name .. " to " .. self.verb .. " it, skipping it", "WARN");
+      log(self, "Can't get to " .. entity.name .. " at " .. entity.position.x .. ", " .. entity.position.y ..
+        " to " .. self.verb .. " it, skipping it", "WARN");
       self.done = true;
     else
       args.machine:pushSingle(MoveToPointTask.next_to(entity));
