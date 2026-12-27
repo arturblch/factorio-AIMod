@@ -69,7 +69,7 @@ end
 
 -- how many of these the force has made since the start: what the checkpoints of docs/rocket-loop.md are read off
 Recorder.MADE = {"steel-plate", "advanced-circuit", "stone-brick", "productivity-module", "production-science-pack", "utility-science-pack",
-  "plastic-bar", "low-density-structure", "processing-unit"}
+  "plastic-bar", "low-density-structure", "processing-unit", "battery"}
 function Recorder.made(force, surface)
   local statistics, out = force.get_item_production_statistics(surface), {}
   for _, name in ipairs(Recorder.MADE) do out[name] = statistics.get_input_count(name) end

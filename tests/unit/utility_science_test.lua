@@ -16,7 +16,7 @@ T.describe("The utility science blueprints", function()
 
   T.it("are read without errors, powered, every belt on one row", function()
     local crossing = {
-      BatteryPlant = { "iron-plate", "copper-plate" },
+      BatteryPlant = {},
       UtilityScienceLine = { "battery", "electronic-circuit", "engine-unit", "processing-unit", "low-density-structure" },
     }
     for name, items in pairs(crossing) do
@@ -40,6 +40,20 @@ T.describe("The utility science blueprints", function()
     T.truthy(battery, "the batteries leave by belt")
   end)
 
+  T.it("the battery plant: a chest of each plate for the bot to stock, no belt in", function()
+    local unit, chests = BlueprintLibrary.get("BatteryPlant"), {}
+    for _, input in ipairs(unit.inputs) do
+      T.eq(input.slot, "chest", input.type .. ": out of a chest")
+      T.eq(unit.buildings[input.building].type, "iron-chest")
+      chests[input.type] = (chests[input.type] or 0) + 1
+    end
+    T.same(chests, { ["iron-plate"] = 1, ["copper-plate"] = 1 })
+    for _, port in ipairs(unit.ports) do T.eq(port.kind .. " " .. port.item, "out battery") end
+    -- (the plan stands it with its west side along a power row's coal belt on seed 4)
+    T.eq(unit.buildings[unit.fluid_in_at].type, "pipe-to-ground", "the acid comes in at the pipe's end")
+    T.same(unit.buildings[unit.fluid_in_at].position, { x = 3.5, y = 5.5 }, "the east one")
+  end)
+
   T.it("the science line: steel into one chest, packs out of one", function()
     local unit = BlueprintLibrary.get("UtilityScienceLine")
     local chests = {}
@@ -55,16 +69,18 @@ T.describe("The utility science blueprints", function()
 
   -- the port is where the game has the fluid box, and rule connect_pipes finds a way to it
   for _, case in ipairs({ { "BatteryPlant", "sulfuric-acid" }, { "UtilityScienceLine", "lubricant" } }) do
-    T.it("a pipe laid to " .. case[1] .. " brings its fluid to the machine, and to a copy after it", function()
+    T.it("a pipe laid to " .. case[1] .. " brings its fluid to the machine, and to a copy beside it", function()
       Lab.reset()
       local unit = BlueprintLibrary.get(case[1])
       T.eq(unit.fluid_in, case[2])
       local width, machines, port = 0, {}, nil
       for _, building in ipairs(unit.buildings) do width = math.max(width, math.ceil(building.position.x)) end
+      -- (the copy on the side away from the port)
+      local side = unit.buildings[unit.fluid_in_at].position.x < width / 2 and 1 or -1
       for copy = 0, 1 do
         for i, building in ipairs(unit.buildings) do
           local entity = Lab.surface().create_entity{ name = building.type, force = "player", direction = building.direction,
-            position = { building.position.x + copy * width, building.position.y }, type = building.belt_end, recipe = building.recipe }
+            position = { building.position.x + side * copy * width, building.position.y }, type = building.belt_end, recipe = building.recipe }
           if(building.recipe == "battery" or building.recipe == "electric-engine-unit") then machines[#machines + 1] = entity end
           if(copy == 0 and i == unit.fluid_in_at) then port = entity end
         end

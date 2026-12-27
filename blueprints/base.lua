@@ -133,7 +133,8 @@ return {
   -- seed 1 goes ahead of its coal (feed-order.js). bricks and production are on_top (user, 2026-12-26): placed with the rest they
   -- moved nine older blocks of seed 1, the two blue ones among them (docs/build-order.md). structures (2026-12-26): the first thing of
   -- utility science, on plastic by belt (PlasticPlantBelt in the kit for it) and steel out of a chest. processors (2026-12-26): the
-  -- second, one copy; its iron out of a chest (no iron line has a free end), its acid by the bot's pipe from the plant on the shore
+  -- second, one copy; its iron out of a chest (no iron line has a free end), its acid by the bot's pipe from the plant on the shore. batteries
+  -- (2026-12-26): the third, on the same acid, both plates out of chests (one stack of each in 22 minutes at 6.7 packs a minute)
   goals = {
     {milestone = "logistic-science-pack", rate = 45, research = true, after = {R22 = "the labs take one stage's research at a time"}},
     {milestone = "oil-gathering", rate = 45},
@@ -156,7 +157,9 @@ return {
       {key = "structures", build = {"LowDensityLine"}, on_top = true,
         after = {production = "nothing takes the structures yet: what production science needs stands first"}},
       {key = "processors", build = {"AcidPlant", "ProcessorLine"}, on_top = true,
-        after = {structures = "its copper comes past the structures", blue = "its red circuits come off the end of the blue block (seeds 4, 42, 950356627)"}}}},
+        after = {structures = "its copper comes past the structures", blue = "its red circuits come off the end of the blue block (seeds 4, 42, 950356627)"}},
+      {key = "batteries", build = {"BatteryPlant"}, on_top = true,
+        after = {processors = "its acid comes from the plant of that stage"}}}},
   },
 
   kit = {

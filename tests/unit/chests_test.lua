@@ -54,6 +54,35 @@ T.describe("Chests", function()
     end
   end)
 
+  T.it("brings an acid plant nothing while its own tank holds enough acid, the others as ever", function()
+    local acid, tank = stand("AcidPlant", 0, -30), nil
+    for _, building in ipairs(acid.buildings) do if building.type == "storage-tank" then tank = building.entity end end
+    player.get_main_inventory().insert{ name = "sulfur", count = 500 }
+    local function given(level)
+      tank.clear_fluid_inside()
+      if level > 0 then tank.insert_fluid{ name = "sulfuric-acid", amount = level } end
+      storage.chests_look, storage.chests_round = nil, nil
+      local list = {}
+      for _, task in ipairs(StockChests:run{ player = player } or {}) do
+        if task.building then list[#list + 1] = task.item end
+      end
+      table.sort(list)
+      return list
+    end
+    T.same(given(0), { "sulfur" })
+    -- (the pipe at the tank takes a part of what is put in: the level is read back)
+    T.eq(StockChests.levels.fluid, 2500)
+    T.same(given(2490), { "sulfur" })
+    T.truthy(tank.get_fluid_count("sulfuric-acid") < 2500 and tank.get_fluid_count("sulfuric-acid") > 2450, "just below")
+    T.same(given(2530), {}, "enough acid")
+    T.truthy(tank.get_fluid_count("sulfuric-acid") >= 2500 and tank.get_fluid_count("sulfuric-acid") < 2550, "just above")
+    player.get_main_inventory().insert{ name = "iron-plate", count = 500 }
+    stand("BatteryPlant", -30, -30) -- (it makes no fluid: its chests are filled whatever the tank holds)
+    player.get_main_inventory().insert{ name = "copper-plate", count = 500 }
+    T.same(given(2530), { "copper-plate", "iron-plate" })
+    T.same(given(2490), { "copper-plate", "iron-plate", "iron-plate", "sulfur" })
+  end)
+
   T.it("leaves a chest that holds enough, and what the tasks below want", function()
     local line, steel = stand("EngineLine", -30, -30), stand("SteelSmelter", 0, -30)
     player.get_main_inventory().insert{ name = "steel-plate", count = 40 }

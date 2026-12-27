@@ -15,8 +15,9 @@
                           each. Batteries, circuits, engines, processing units and low density structures on belts that go on
                           past it; steel (4.3 a minute at full work) from one chest between the frame machines, the packs of
                           both into one chest; lubricant by a pipe that runs through, under the inserters
-    battery-plant         one chemical plant (15 batteries a minute, enough for 1.75 of the lines above) on belts of iron and
-                          copper plates that go on; the batteries on a belt of their own; acid by a pipe that runs through
+    battery-plant         one chemical plant (15 batteries a minute, enough for 1.75 of the lines above); iron and copper plates
+                          from a chest each, stocked by the bot (2026-12-26: 667 of each for all of rocket-silo, one stack in 22
+                          minutes); the batteries on a belt of their own; acid by a pipe that runs through
   A fluid each: a blueprint has one `fluid_in` (rule connect_pipes), and so acid and lubricant never meet.
 
   Direction of an inserter = the side it takes from.
@@ -73,21 +74,21 @@ function utilityScienceLine() {
     'utility-science-pack', g);
 }
 
-// ---- belts y 0 (iron) and 1 (copper), inserters 2, the plant 3-5 facing south, acid and the way out 6, batteries on belt y 7
+// ---- chests y 0 (iron, copper), inserters 1, the plant 2-4 facing south, acid and the way out 5, batteries on belt y 6
 function batteryPlant() {
   const g = new Grid();
-  g.put('chemical-plant', 0, 3, 3, 3, S, { recipe: 'battery' });
-  pipe(g, 0, 6);                             // 2: fluid_in_at
-  under(g, 1, 6, W);
-  under(g, 3, 6, E);
-  g.belt(0, 0, 3, 0, E);                     // iron plates
-  g.belt(0, 1, 3, 1, E);                     // copper plates
-  g.long(1, 2, N);                           // iron over the copper belt
-  g.inserter(2, 2, N);
-  g.inserter(2, 6, N);                       // batteries out, over the acid
-  g.belt(0, 7, 3, 7, E);
-  g.pole(3, 4);
-  return write('battery-plant', 'Battery plant: a chemical plant on iron and copper belts that go on, batteries on a belt of their own, acid by a pipe that runs through',
+  g.put('chemical-plant', 0, 2, 3, 3, S, { recipe: 'battery' });
+  pipe(g, 0, 5);
+  under(g, 1, 5, W);
+  under(g, 3, 5, E);                         // 4: fluid_in_at, the east end: a power row's coal belt runs along the west one on seed 4
+  g.chest(1, 0);                             // 5: iron plates (`stocks` in the library: one item a chest)
+  g.chest(2, 0);                             // 6: copper plates
+  g.inserter(1, 1, N);
+  g.inserter(2, 1, N);
+  g.inserter(2, 5, N);                       // batteries out, over the acid
+  g.belt(0, 6, 3, 6, E);
+  g.pole(3, 3);
+  return write('battery-plant', 'Battery plant: a chemical plant on a chest of iron plates and one of copper plates, batteries on a belt of their own, acid by a pipe that runs through',
     'battery', g);
 }
 

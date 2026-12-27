@@ -202,6 +202,10 @@ return {
           build = {"AcidPlant", "ProcessorLine"},
           on_top = true,
           needs = {researched = {"fast-inserter", "processing-unit"}, stages = {"blue", "structures"}}},
+        {key = "batteries",
+          build = {"BatteryPlant"},
+          on_top = true,
+          needs = {researched = {"battery"}, stages = {"processors"}}},
       }},
   },
 };

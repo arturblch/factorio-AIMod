@@ -17,10 +17,12 @@ require 'controllers/rules/rule'
   step of the order get their turn: with eight plastic chests a round takes a minute, longer than `every`, so one round
   followed another, no blue pack went into a lab from minute 146 on and the run stalled (seed 4, 2026-12-24). With
   UpkeepQueue on, some rounds of the others are enough: an upkeep that never comes to an end would keep the chests waiting.
+  A blueprint that makes a fluid into a tank of its own (AcidPlant) gets nothing while the tank holds `fluid` or more: its
+  sulfur went on until the tank was full, 11 870 acid with 170 used, and the gas for it was the plastic's (seed 4, 2026-12-26).
 ]]
 StockChests = Rule:new{name="stock_chests", kind="upkeep",
   does="fills the chests our blueprints work from with what other blueprints of ours make",
-  levels={every=600, low=0.25, along=0.75, least=5, coal=400, coal_low=100}};
+  levels={every=600, low=0.25, along=0.75, least=5, coal=400, coal_low=100, fluid=2500}};
 
 -- Whether the rule fills `input` (an entry of a blueprint's `inputs`).
 function StockChests.serves(input)
@@ -33,6 +35,18 @@ function StockChests.bounds(item)
   if(item == Refuel.FUEL) then return levels.coal_low, levels.coal; end
   local stack = prototypes.item[item].stack_size;
   return stack * levels.low, stack;
+end
+
+-- Whether `blueprint` has enough of the fluid it makes (`fluid_out`) in its own tank: its chests can wait.
+function StockChests.holds_fluid(blueprint)
+  if(not blueprint.fluid_out) then return false; end
+  for i, building in ipairs(blueprint.buildings) do
+    local tank = building.entity;
+    if(tank and tank.valid and tank.type == "storage-tank") then
+      return tank.get_fluid_count(blueprint.fluid_out) >= StockChests.levels.fluid;
+    end
+  end
+  return false;
 end
 
 function StockChests.when(player)
@@ -63,7 +77,7 @@ function StockChests:run(context)
   -- {item = {due={{building=, has=, lacks=}, ...}, along={the same}}}, the items with a chest due in the order met
   local wanting, items = {}, {};
   for i, blueprint in ipairs(Rule.blueprints(player)) do
-    for j, input in ipairs(blueprint.inputs or {}) do
+    for j, input in ipairs(not StockChests.holds_fluid(blueprint) and blueprint.inputs or {}) do
       local chest = StockChests.serves(input) and blueprint:entity(input.building);
       if(chest) then
         local low, full = StockChests.bounds(input.type);

@@ -18,7 +18,8 @@ local log = Logger.makeLogger("ConnectPipes");
   broke off (a piece could not be put down), or does not join them when all of
   it stands, is taken up RETRY later from where the fluid gets to, round the
   tile it broke at; one there was no way for is
-  planned anew; TRIES times at most.
+  planned anew; TRIES times at most. A tank no way leaves any more (all its outlets taken or shut in) gives a further
+  taker its fluid from a pipe that is on it already (`branch`).
 ]]
 ConnectPipes = Rule:new{name="connect_pipes", kind="upkeep", field=true,
   does="pipes the crude of a pumpjack into the oil port's tank, mostly underground"};
@@ -336,6 +337,34 @@ local function end_of(player, path, source)
   return nil;
 end
 
+-- The way to `to` from a pipe that `tank` is on already, for when no way leaves the tank itself: {path, the pipe}, or nil.
+-- (seed 4, 2026-12-26: two of the acid tank's four outlets are on water, the plant and the first line have the others, so the
+-- second taker of the acid got none.) Of the plain pipes with a free side the nearest to `to` are tried.
+function ConnectPipes.branch(player, tank, to)
+  local segment = tank.get_fluid_segment_id(1);
+  local pipes = {};
+  for i, pipe in ipairs(player.surface.find_entities_filtered{force=player.force, type="pipe"}) do
+    if(segment and pipe.get_fluid_segment_id(1) == segment) then
+      for j, t in ipairs(joints(pipe)) do
+        if(player.surface.can_place_entity{name="pipe", position={t[1] + 0.5, t[2] + 0.5}, force=player.force}) then
+          pipes[#pipes + 1] = pipe;
+          break;
+        end
+      end
+    end
+  end
+  table.sort(pipes, function(a, b)
+    local da, db = util.distance(to.position, a.position), util.distance(to.position, b.position);
+    if(da ~= db) then return da < db; end
+    return a.unit_number < b.unit_number;
+  end);
+  for i = 1, math.min(#pipes, TAPS) do
+    local path = ConnectPipes.path(player, pipes[i], to);
+    if(path) then return path, pipes[i]; end
+  end
+  return nil;
+end
+
 function ConnectPipes:run(context)
   local player = context.player;
   storage.pipes_look = storage.pipes_look or {};
@@ -357,6 +386,11 @@ function ConnectPipes:run(context)
       -- (from where the fluid got to on what was laid before; nothing of it, from the start)
       local from = end_of(player, state.path, line.from) or line.from;
       local path = ConnectPipes.path(player, from, line.to, line.from.type == "mining-drill");
+      if(not path and from.type == "storage-tank") then
+        local pipe;
+        path, pipe = ConnectPipes.branch(player, from, line.to);
+        from = pipe or from;
+      end
       if(path) then
         for j, piece in ipairs(path) do state.path[#state.path + 1] = piece; end
         log("A line of " .. #path .. " pipe pieces from the " .. from.name .. " at " .. from.position.x ..

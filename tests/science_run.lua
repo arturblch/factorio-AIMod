@@ -207,14 +207,12 @@ local PHASES = {
     { name = "LowDensityLine of the chain", blueprint = "LowDensityLine", x = -30, y = -12, drain = { x = 8.5, y = 11.5 },
       feeds = { { x = 0.5, y = 4.5, items = { "copper-plate", "copper-plate" } } } },
   } },
-  -- utility science (no stage builds it yet). The fluid comes into a pipe the script puts outside the blueprint's port
+  -- utility science (of it the order builds BatteryPlant), the plates of the batteries from chests. The fluid comes into a pipe the script puts outside the blueprint's port
   { name = "yellow", research = "mining-productivity-1", ticks = 72000, sites = {
     { name = "BatteryPlant", blueprint = "BatteryPlant", x = -38, y = -38,
-      gas = { x = -0.5, y = 6.5, rate = 12, fluid = "sulfuric-acid" },
-      feeds = { { x = 0.5, y = 0.5, items = { "iron-plate", "iron-plate" } },
-                { x = 0.5, y = 1.5, items = { "copper-plate", "copper-plate" } } } },
-    -- a copy right after it, fed by the belts and the pipe of the first alone; the batteries of both leave by its end
-    { name = "BatteryPlant copy", blueprint = "BatteryPlant", x = -34, y = -38, drain = { x = 3.5, y = 7.5 } },
+      gas = { x = -0.5, y = 5.5, rate = 12, fluid = "sulfuric-acid" } },
+    -- a copy right after it, its acid by the pipe of the first alone; the batteries of both leave by its end
+    { name = "BatteryPlant copy", blueprint = "BatteryPlant", x = -34, y = -38, drain = { x = 3.5, y = 6.5 } },
     { name = "UtilityScienceLine", blueprint = "UtilityScienceLine", x = -34, y = -20, pole = { x = -1.5, y = 5.5 },
       gas = { x = -0.5, y = 10.5, rate = 5, fluid = "lubricant" },
       feeds = { { x = 0.5, y = 0.5, items = { "battery", "battery" } },
@@ -224,11 +222,9 @@ local PHASES = {
                 { x = 0.5, y = 12.5, items = { "low-density-structure", "low-density-structure" } } } },
     { name = "UtilityScienceLine copy", blueprint = "UtilityScienceLine", x = -23, y = -20, pole = { x = 13.5, y = 5.5 } },
     -- from the plates: an engine line and a battery plant on the science line's belts, as rule connect_belts would join them
-    { name = "BatteryPlant of the chain", blueprint = "BatteryPlant", x = 10, y = -3,
-      gas = { x = -0.5, y = 6.5, rate = 12, fluid = "sulfuric-acid" },
-      feeds = { { x = 0.5, y = 0.5, items = { "iron-plate", "iron-plate" } },
-                { x = 0.5, y = 1.5, items = { "copper-plate", "copper-plate" } } },
-      belts = { { 4, 7, "south" }, { 4, 8, "south" }, { 4, 9, "south" }, { 4, 10, "south" }, { 4, 11, "south" }, { 4, 12, "south" }, { 4, 13, "east" } } },
+    { name = "BatteryPlant of the chain", blueprint = "BatteryPlant", x = 10, y = -2,
+      gas = { x = -0.5, y = 5.5, rate = 12, fluid = "sulfuric-acid" },
+      belts = { { 4, 6, "south" }, { 4, 7, "south" }, { 4, 8, "south" }, { 4, 9, "south" }, { 4, 10, "south" }, { 4, 11, "south" }, { 4, 12, "east" } } },
     { name = "EngineLine of the chain", blueprint = "EngineLine", x = 1, y = 6,
       feeds = { { x = 0.5, y = 0.5, items = { "iron-plate", "iron-plate" } } }, belts = { { 12, 6, "east" }, { 13, 6, "east" } } },
     { name = "UtilityScienceLine of the chain", blueprint = "UtilityScienceLine", x = 15, y = 10, pole = { x = 13.5, y = 5.5 },

@@ -31,6 +31,22 @@ local SQUEEZE_OPEN = 0.5;
 -- the machines of an AdvCircuitLine; every way out ended in it, no route
 -- from there, and the bot stood in the gap from minute 211 on).
 local SQUEEZE_ON = 4;
+-- Where the lines through the spot the character stands on give no way out,
+-- lines at multiples of SQUEEZE_STEP from the tile borders are tried
+-- (2026-12-27, seed 4: pressed against an engine the character stood 0.05 off
+-- the middle of the slit, none of its lines went on between the two boilers
+-- behind, a gap with 0.02 to spare, and the bot stood there from minute 302
+-- on). Two buildings that leave as much on both sides of a tile border have
+-- it in the middle of their gap. A cell has to have SQUEEZE_SPARE to spare on
+-- every side then: a way past the chest at the slit's other end, 0.004 wide,
+-- was the nearer one and could not be walked. This search goes up to
+-- SQUEEZE_FAR tiles out: a gap along two engines and a boiler is 12.6 long.
+-- And it takes no pocket for the open, however long: only ground that goes on
+-- to the edge of the search is. So it is asked too where the pathfinder knows
+-- no route from the end of a way out (the same day, seed 4 with a new power
+-- line: two poles shut a lane beside the mall, open for 4.1 tiles inside).
+local SQUEEZE_SPARE = 1 / 256;
+local SQUEEZE_FAR = 16;
 local SQUEEZE_NEAR = 0.12; -- a turn of the way is reached this near (a step is 0.15)
 local SQUEEZE_STALL = 60;  -- ticks without moving: the way out is given up
 -- Wedged (at the water's edge, say) with no spot around that the game calls
@@ -255,6 +271,8 @@ function MoveToPointTask:followPath(player)
       self.stuck = true;
     elseif(not self.escaped and self:startEscape(player)) then
       return true;
+    elseif(self:startSqueeze(player, true)) then
+      return true; -- (the first way out, or the step aside, ended in a pocket)
     elseif(not self.wiggled) then
       self:startWiggle(player, WIGGLE_OUT_DISTANCE);
       return true;
@@ -312,7 +330,8 @@ end
 --[[
   The way out of a gap the pathfinder can't route from: a list of turns
   ({x=, y=}, the last one the spot reached), or nil when `from` is open
-  already or no open spot is reachable within SQUEEZE_RADIUS. Open cells
+  already (true comes second then) or no open spot is reachable within
+  SQUEEZE_RADIUS. Open cells
   count only where their area (joined to 4 neighbours) spans SQUEEZE_ON or
   gets to the edge of the search; where no such cell is reachable, any open
   one does, and `from` being open is enough. Cells are
@@ -321,8 +340,12 @@ end
   collides with (`character` itself left out), open where that box grown by
   SQUEEZE_OPEN does neither. Of the open cells fewest steps away the one
   nearest `toward` (optional) is taken.
+  `borders`: on lines counted from the tile borders, with SQUEEZE_SPARE to
+  spare, up to SQUEEZE_FAR out, from the free cells within a step of `from`
+  (nil when there is none); open cells count where their area gets to the
+  edge of the search.
 ]]
-function MoveToPointTask.squeeze_out(surface, character, from, toward)
+function MoveToPointTask.squeeze_out(surface, character, from, toward, borders)
   local proto = prototypes.entity[character.name];
   local cb, layers = proto.collision_box, proto.collision_mask.layers;
   local function hits(mask)
@@ -332,7 +355,14 @@ function MoveToPointTask.squeeze_out(surface, character, from, toward)
     end
     return false;
   end
-  local R = SQUEEZE_RADIUS + SQUEEZE_OPEN + 2;
+  local radius, spare = SQUEEZE_RADIUS, 0;
+  local ox, oy = from.x, from.y; -- where the cell (0, 0) is
+  if(borders) then
+    radius, spare = SQUEEZE_FAR, SQUEEZE_SPARE;
+    ox = math.floor(from.x / SQUEEZE_STEP + 0.5) * SQUEEZE_STEP;
+    oy = math.floor(from.y / SQUEEZE_STEP + 0.5) * SQUEEZE_STEP;
+  end
+  local R = radius + SQUEEZE_OPEN + 2;
   local buckets = {};
   for i, e in pairs(surface.find_entities{{from.x - R, from.y - R}, {from.x + R, from.y + R}}) do
     if(e.valid and e ~= character and not (character.unit_number and e.unit_number == character.unit_number) and hits(e.prototype.collision_mask)) then
@@ -368,19 +398,19 @@ function MoveToPointTask.squeeze_out(surface, character, from, toward)
     end
     return true;
   end
-  local N = math.floor(SQUEEZE_RADIUS / SQUEEZE_STEP);
+  local N = math.floor(radius / SQUEEZE_STEP);
   local function key(i, j) return (i + N) * (2 * N + 1) + (j + N); end
   local opens, on = {}, {}; -- by cell: open; its open area goes on
   local function open(a, b)
     local k = key(a, b);
     if(opens[k] == nil) then
-      opens[k] = free(from.x + a * SQUEEZE_STEP, from.y + b * SQUEEZE_STEP, SQUEEZE_OPEN);
+      opens[k] = free(ox + a * SQUEEZE_STEP, oy + b * SQUEEZE_STEP, SQUEEZE_OPEN);
     end
     return opens[k];
   end
   local function goes_on(a, b)
     if(on[key(a, b)] ~= nil) then return on[key(a, b)]; end
-    local span = math.floor(SQUEEZE_ON / SQUEEZE_STEP + 0.5);
+    local span = borders and math.huge or math.floor(SQUEEZE_ON / SQUEEZE_STEP + 0.5);
     local stack, area, seen, result = {{a, b}}, {key(a, b)}, {[key(a, b)] = true}, false;
     local a0, a1, b0, b1 = a, a, b, b;
     while(#stack > 0) do
@@ -402,10 +432,28 @@ function MoveToPointTask.squeeze_out(surface, character, from, toward)
     for i, k in ipairs(area) do on[k] = result; end
     return result;
   end
-  local from_open = open(0, 0);
-  if(from_open and goes_on(0, 0)) then return nil; end
+  local starts = {{0, 0, 0}};
+  if(borders) then
+    starts = {};
+    for a = -1, 1 do
+      for b = -1, 1 do
+        local x, y = ox + a * SQUEEZE_STEP, oy + b * SQUEEZE_STEP;
+        if(math.max(math.abs(x - from.x), math.abs(y - from.y)) <= SQUEEZE_STEP and free(x, y, spare)) then
+          starts[#starts + 1] = {a, b, 0};
+        end
+      end
+    end
+  end
+  local from_open = false;
   -- (breadth first: of the open cells fewest steps away, the one nearest `toward`)
-  local parent, queue, head = {[key(0, 0)] = false}, {{0, 0, 0}}, 1;
+  local parent, queue, head = {}, starts, 1;
+  for i, c in ipairs(starts) do
+    parent[key(c[1], c[2])] = false;
+    if(open(c[1], c[2])) then
+      if(goes_on(c[1], c[2])) then return nil, true; end
+      from_open = true;
+    end
+  end
   local goal, goal_far;
   local any, any_far; -- the same among all the open cells
   while(queue[head] and not (goal and queue[head][3] >= goal[3])) do
@@ -415,8 +463,8 @@ function MoveToPointTask.squeeze_out(surface, character, from, toward)
       local a, b = c[1] + d[1], c[2] + d[2];
       local k = key(a, b);
       if(math.abs(a) <= N and math.abs(b) <= N and parent[k] == nil) then
-        local x, y = from.x + a * SQUEEZE_STEP, from.y + b * SQUEEZE_STEP;
-        if(free(x, y, 0)) then
+        local x, y = ox + a * SQUEEZE_STEP, oy + b * SQUEEZE_STEP;
+        if(free(x, y, spare)) then
           parent[k] = c;
           queue[#queue + 1] = {a, b, c[3] + 1};
           if(open(a, b)) then
@@ -430,7 +478,7 @@ function MoveToPointTask.squeeze_out(surface, character, from, toward)
             end
           end
         else
-          parent[k] = false; -- seen, not passable (only the start has false and is passable)
+          parent[k] = false; -- seen, not passable (only a start has false and is passable)
         end
       end
     end
@@ -449,14 +497,35 @@ function MoveToPointTask.squeeze_out(surface, character, from, toward)
     local nxt = cells[i + 1];
     local prev, cur = cells[i - 1], cells[i];
     if(not nxt or (cur[1] - prev[1] ~= nxt[1] - cur[1]) or (cur[2] - prev[2] ~= nxt[2] - cur[2])) then
-      turns[#turns + 1] = {x=from.x + cur[1] * SQUEEZE_STEP, y=from.y + cur[2] * SQUEEZE_STEP};
+      turns[#turns + 1] = {x=ox + cur[1] * SQUEEZE_STEP, y=oy + cur[2] * SQUEEZE_STEP};
     end
   end
   return turns;
 end
 
+-- Looks for the way out (`squeeze_out`; one way by its `borders` a walk) and
+-- sets off on it. Returns whether there is one, and whether the character
+-- stands in the open already.
+function MoveToPointTask:startSqueeze(player, borders)
+  if(not (player.character and player.surface.find_entities) or (borders and self.squeezed)) then
+    return false;
+  end
+  local p = player.position;
+  local turns, open = MoveToPointTask.squeeze_out(player.surface, player.character, p, {x=self.x, y=self.y}, borders);
+  if(not turns) then
+    return false, open;
+  end
+  self.squeezed = self.squeezed or borders;
+  local last = turns[#turns];
+  self.squeeze = {turns=turns, turn=1, borders=borders};
+  log(string.format("No route from (%.1f, %.1f), squeezing out to (%.1f, %.1f) by %d turns%s",
+    p.x, p.y, last.x, last.y, #turns, borders and " on the tile borders' lines" or ""), "INFO");
+  return true;
+end
+
 -- Walks the way out along the grid's lines, one axis at a time; at its end,
--- or when it stops moving, asks the pathfinder again.
+-- or when it stops moving and the lines of the tile borders give no other,
+-- asks the pathfinder again.
 function MoveToPointTask:tickSqueeze(player)
   local sq = self.squeeze;
   local p = player.position;
@@ -470,11 +539,19 @@ function MoveToPointTask:tickSqueeze(player)
     target = sq.turns[sq.turn];
   end
   if(not target or game.tick - sq.moved > SQUEEZE_STALL) then
-    if(target) then
-      log(string.format("Way out stopped at (%.1f, %.1f)", p.x, p.y), "INFO");
-    end
     self.squeeze = nil;
     player.walking_state = {walking = false, direction = defines.direction.north};
+    if(target) then
+      log(string.format("Way out stopped at (%.1f, %.1f)", p.x, p.y), "INFO");
+      if(self:startSqueeze(player, true)) then
+        return;
+      end
+    end
+    if(sq.borders) then
+      -- ("no route" was said of the gap, not of the target: asked as at the
+      -- start, for the wide reach first)
+      self.wide, self.narrow = nil, nil;
+    end
     self:requestPath(player);
     return;
   end
@@ -491,13 +568,8 @@ end
 function MoveToPointTask:startEscape(player)
   local p = player.position;
   self.escaped = true;
-  local turns = player.character and player.surface.find_entities and
-    MoveToPointTask.squeeze_out(player.surface, player.character, p, {x=self.x, y=self.y});
-  if(turns) then
-    local last = turns[#turns];
-    self.squeeze = {turns=turns, turn=1};
-    log(string.format("No route from (%.1f, %.1f), squeezing out to (%.1f, %.1f) by %d turns",
-      p.x, p.y, last.x, last.y, #turns), "INFO");
+  local found, open = self:startSqueeze(player);
+  if(found or (not open and self:startSqueeze(player, true))) then
     return true;
   end
   local spot = self:escapeSpot(player);
@@ -518,7 +590,7 @@ function MoveToPointTask:interrupt(args)
   Task.interrupt(self, args);
   self.path, self.path_requested, self.request_id, self.waypoint, self.following_done = nil, nil, nil, nil, nil;
   self.escape, self.escape_until, self.escaped, self.wiggle, self.wiggled = nil, nil, nil, nil, nil;
-  self.squeeze = nil;
+  self.squeeze, self.squeezed = nil, nil;
   self.wide, self.narrow = nil, nil;
   self.progress_position, self.progress_tick, self.best_distance, self.closer_tick = nil, nil, nil, nil;
   self.current_bearing = nil;

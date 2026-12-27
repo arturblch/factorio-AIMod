@@ -249,6 +249,192 @@ T.describe("MoveToPointTask", function()
     T.truthy(task.path_requested, "asked again")
   end)
 
+  -- a surface like `s` whose path requests are only noted
+  local function asked_only(s, request_id)
+    return setmetatable(Fakes.pathfinding_surface(request_id), { __index = function(_, key) return s[key] end })
+  end
+
+  -- where the lines of the tile borders lead from (x, y), or nil; whether that is in the open already
+  local function out_on_borders(s, x, y)
+    local from = { x = x, y = y }
+    local character = s.create_entity{ name = "character", position = from, force = "player" }
+    local turns, open = MoveToPointTask.squeeze_out(s, character, from, nil, true)
+    character.destroy()
+    return turns and turns[#turns], open
+  end
+
+  -- seed 4, minute 302 (2026-12-27): pressed against an engine the character stood 0.05 off the middle of the slit; none
+  -- of the lines through its spot went on between the boilers, and the bot stood there to the end of the run
+  T.it("finds the way out of the slit from every height the character can stand at", function()
+    local s, DX, DY = power_row_slit()
+    for _, x in ipairs({ 51.05078125, 53.5, 55.796875 }) do
+      for k = -12, 12 do
+        local from = "from (" .. x .. ", " .. 27 + k / 256 .. ")"
+        local last = out_on_borders(s, x + DX, 27 + k / 256 + DY)
+        T.truthy(last, "a way out " .. from)
+        T.truthy(last.x - DX > 58.3, from .. " past the boilers, not past the chest: " .. last.x - DX)
+        T.near(last.y - DY, 27, 0.01, from .. " along the slit")
+      end
+    end
+  end)
+
+  T.it("a way out that can't be walked is followed by the one on the tile borders' lines, once", function()
+    local s, DX, DY = power_row_slit()
+    local player = Fakes.player{ surface = asked_only(s, 8), position = { x = 51.05078125 + DX, y = 27.046875 + DY } }
+    storage.path_results = { [7] = { path = nil } }
+    local task = walk_to(38 + DX, -2.7 + DY, { path_requested = true, request_id = 7 })
+    local function tick() task:tick{ player = player, machine = GoalMachine:new() } end
+    local function stand_still()
+      tick()
+      task.squeeze.moved = game.tick - 100
+      tick()
+    end
+    tick()
+    T.truthy(task.squeeze.turns[#task.squeeze.turns].x - DX < 51, "past the chest first: 0.004 wide")
+    stand_still()
+    T.truthy(task.squeeze, "looks again")
+    T.truthy(task.squeeze.turns[#task.squeeze.turns].x - DX > 58.3, "past the boilers then")
+    tick()
+    T.eq(player.walking_state.direction, defines.direction.east, "walks there")
+    stand_still()
+    T.falsy(task.squeeze, "not a third time")
+    T.eq(#player.surface.requests, 1, "asks the pathfinder")
+  end)
+
+  T.it("finds the way out at the far end of a gap along two engines and a boiler", function()
+    local s = Lab.reset()
+    local DX, DY = -50, -40
+    local function put(name, x, y)
+      s.create_entity{ name = name, position = { x + DX, y + DY }, direction = defines.direction.east, force = "player" }
+    end
+    for _, y in ipairs({ 37.5, 40.5 }) do
+      put("steam-engine", 47.5, y); put("pipe", 50.5, y); put("steam-engine", 53.5, y); put("boiler", 57, y)
+    end
+    put("iron-chest", 44.5, 38.5)
+    local character = s.create_entity{ name = "character", position = { 45.05 + DX, 39 + DY }, force = "player" }
+    T.eq(MoveToPointTask.squeeze_out(s, character, character.position), nil, "further than the first search looks")
+    character.destroy()
+    local last = out_on_borders(s, 45.05 + DX, 38.953125 + DY)
+    T.truthy(last and last.x - DX > 58.2, "past the boilers")
+  end)
+
+  T.it("asks for a route within reach again once the tile borders' lines have led out", function()
+    local s, DX, DY = power_row_slit()
+    local player = Fakes.player{ surface = asked_only(s, 7), position = { x = 51.05078125 + DX, y = 26.953125 + DY },
+      can_reach = function() return false end }
+    player.reach_distance = 10
+    local task = MoveToPointTask.next_to({ valid = true, name = "stone-furnace", position = { x = 38 + DX, y = DY },
+      prototype = prototypes.entity["stone-furnace"] })
+    pretend_stuck(task, player)
+    for i = 1, 3 do -- asks; no route within reach, asks for one next to it; none either
+      task:tick{ player = player, machine = GoalMachine:new() }
+      storage.path_results = { [7] = { try_again_later = false } }
+    end
+    T.truthy(task.squeeze, "squeezing out")
+    local last = task.squeeze.turns[#task.squeeze.turns]
+    player.position = { x = last.x, y = last.y }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    local radii = {}
+    for i, request in ipairs(player.surface.requests) do radii[i] = request.radius end
+    T.eq(#radii, 3, "path requests")
+    T.eq(radii[1], 6, "within reach")
+    T.near(radii[2], 2.2, 0.05, "next to it")
+    T.eq(radii[3], 6, "out of the gap: within reach again")
+  end)
+
+  T.it("looks for no way on the tile borders' lines in the open, nor with no free cell beside it", function()
+    local s = Lab.reset()
+    local last, open = out_on_borders(s, 0.33, 0.3)
+    T.falsy(last, "in the open")
+    T.truthy(open, "said to be open")
+    storage.path_results = { [7] = { path = nil } }
+    local task = walk_to(10, 0, { path_requested = true, request_id = 7 })
+    task:tick{ player = Fakes.player{ surface = s, position = { x = 0.33, y = 0.3 } }, machine = GoalMachine:new() }
+    T.falsy(task.squeeze, "no way out to walk")
+    T.truthy(task.escape, "steps aside as before")
+    local player = Fakes.player{ surface = asked_only(s, 7), position = task.escape }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    storage.path_results = { [7] = { path = nil } }
+    task:tick{ player = player, machine = GoalMachine:new() }
+    T.falsy(task.squeeze, "nor from the step aside")
+    T.truthy(task.wiggle, "tries every way out as before")
+    Lab.water(-1, 0)
+    last, open = out_on_borders(s, 0.02, 0.5)
+    T.falsy(last, "pressed into the water's edge")
+    T.falsy(open, "not open")
+  end)
+
+  -- seed 4, minute 385 of a run from the save of 300 (2026-12-27): the lane between the mall and a power row, shut by the
+  -- poles of a new power line, (47.5, 32.5) and (50.5, 27.5), with half a tile free beside them. Inside it is open for
+  -- 4.1 tiles, which passed for the open: from there no route, and 68 of 3000 walks ended in it
+  local function shut_lane()
+    local s = Lab.reset()
+    local DX, DY = -50, -30
+    local function put(name, spots)
+      for _, p in ipairs(spots) do
+        T.truthy(s.create_entity{ name = name, position = { p[1] + DX, p[2] + DY }, direction = defines.direction.east, force = "player" }, name)
+      end
+    end
+    put("assembling-machine-1", { { 47.5, 26.5 }, { 47.5, 30.5 } })
+    put("inserter", { { 45.5, 26.5 }, { 49.5, 26.5 }, { 47.5, 28.5 }, { 45.5, 30.5 } })
+    put("small-electric-pole", { { 45.5, 25.5 }, { 50.5, 25.5 }, { 50.5, 27.5 }, { 45.5, 28.5 }, { 49.5, 28.5 }, { 50.5, 31.5 }, { 47.5, 32.5 } })
+    put("iron-chest", { { 50.5, 26.5 } })
+    put("pipe", { { 50.5, 34.5 } })
+    put("steam-engine", { { 47.5, 34.5 }, { 53.5, 25.5 }, { 53.5, 28.5 }, { 53.5, 31.5 }, { 53.5, 34.5 } })
+    put("boiler", { { 57, 25.5 }, { 57, 28.5 }, { 57, 31.5 }, { 57, 34.5 } })
+    local player = Fakes.player{ surface = asked_only(s, 7), position = { x = 0, y = 0 } }
+    local task = walk_to(38 + DX, -2.7 + DY, { path_requested = true, request_id = 7 })
+    return {
+      task = task,
+      stand = function(x, y) player.position = { x = x + DX, y = y + DY } end,
+      no_route = function()
+        storage.path_results = { [7] = { path = nil } }
+        task:tick{ player = player, machine = GoalMachine:new() }
+      end,
+      -- to the end of the way out or the step aside, where it asks again; whether that is still in the lane
+      go = function()
+        local last = task.escape
+        if(task.squeeze) then
+          task.squeeze.turn = #task.squeeze.turns
+          last = task.squeeze.turns[task.squeeze.turn]
+        end
+        player.position = { x = last.x, y = last.y }
+        task:tick{ player = player, machine = GoalMachine:new() }
+        T.falsy(task.squeeze or task.escape, "there")
+        local x, y = last.x - DX, last.y - DY
+        return x > 48.3 and x < 50.9 and y > 28 and y < 33, "(" .. x .. ", " .. y .. ")"
+      end,
+    }
+  end
+
+  T.it("goes on out of a pocket from whose open middle there is no route, once", function()
+    local lane = shut_lane()
+    lane.stand(50.6, 27.9)
+    lane.no_route()
+    T.truthy(lane.task.squeeze, "a way out")
+    local inside, spot = lane.go()
+    T.truthy(inside, "into the lane's open middle: " .. spot)
+    lane.no_route()
+    T.truthy(lane.task.squeeze, "looks on from there")
+    inside, spot = lane.go()
+    T.falsy(inside, "still in the lane: " .. spot)
+    lane.no_route()
+    T.falsy(lane.task.squeeze, "a third way")
+    T.truthy(lane.task.wiggle, "tries every way out then")
+  end)
+
+  T.it("in the open middle of a pocket steps aside, then goes out of it", function()
+    local lane = shut_lane()
+    lane.stand(49.9, 30)
+    lane.no_route()
+    T.truthy(lane.task.escape, "steps aside: it is open round the spot")
+    lane.go()
+    lane.no_route()
+    T.truthy(lane.task.squeeze, "looks for a way out")
+    local inside, spot = lane.go()
+    T.falsy(inside, "still in the lane: " .. spot)
+  end)
+
   -- seed 4, minute 211 (2026-12-23): the gap between the machines of an
   -- AdvCircuitLine, x 49.7-51.3, y 60.7-65.7. Its middle is open for 3 tiles
   -- and leads nowhere: every way out ended there and the bot never left
