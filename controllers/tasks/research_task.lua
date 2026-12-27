@@ -3,6 +3,8 @@ require 'util'
 require 'util/logger'
 require 'util/inventories'
 require 'util/recipes'
+require 'util/nearest'
+require 'util/site_map'
 require 'controllers/tasks/moveToPointTask'
 require 'controllers/tasks/gatherResourcesTask'
 require 'controllers/tasks/research_trigger_task'
@@ -48,20 +50,45 @@ local LOW_PACKS = 5;     -- the task is due below this many
 local REFILL_PACKS = 10; -- while it feeds, every machine below this too
 local FULL_PACKS = 15;   -- and a machine is topped up to this many
 
+--[[
+  `seen` below, always optional: a table of the caller's, empty at first, for what one check looks up more than once
+  (nothing is built meanwhile):
+   - ours: our labs, assembling machines and inserters by type, from one search: each looks through the whole map
+   - makers: ResearchTask.assemblers by pack
+   - owners: the blueprint of a machine
+   - grouped: what ResearchTask.grouped gave (false: nil)
+   - the lines: ConnectBelts.fed
+]]
+local function ours(player, type, seen)
+  local function find(types) return player.surface.find_entities_filtered{force=player.force, type=types}; end
+  if(not seen) then return find(type); end
+  if(not seen.ours) then
+    seen.ours = {["lab"]={}, ["assembling-machine"]={}, ["inserter"]={}};
+    for i, entity in ipairs(find{"lab", "assembling-machine", "inserter"}) do
+      table.insert(seen.ours[entity.type], entity);
+    end
+  end
+  return seen.ours[type];
+end
+
 -- Our assembling machines on an electric network making `pack`, nearest
 -- the player first. (On a network, not "has power": the status only
 -- follows on the next tick. The bot wires them to its power blueprint.)
-function ResearchTask.assemblers(player, pack)
+function ResearchTask.assemblers(player, pack, seen)
+  local known = seen and seen.makers and seen.makers[pack];
+  if(known) then return known; end
   local result = {};
-  for i, machine in pairs(player.surface.find_entities_filtered{force=player.force, type="assembling-machine"}) do
+  for i, machine in ipairs(ours(player, "assembling-machine", seen)) do
     local recipe = machine.get_recipe();
     if(recipe and recipe.name == pack and machine.electric_network_id ~= nil) then
       result[#result + 1] = machine;
     end
   end
-  table.sort(result, function(a, b)
-    return util.distance(player.position, a.position) < util.distance(player.position, b.position);
-  end);
+  Nearest.sort(result, player.position);
+  if(seen) then
+    seen.makers = seen.makers or {};
+    seen.makers[pack] = result;
+  end
   return result;
 end
 
@@ -69,15 +96,13 @@ end
 -- all of them, but those an inserter of its blueprint brings, from another
 -- machine of it (the gears of a red science unit) or from a belt a line of
 -- ours feeds (its copper, once the line is laid). With no player, all.
--- `seen` (optional): one check's lookups, shared by its calls (the machines'
--- blueprints and the lines, ConnectBelts.fed): nothing is built meanwhile.
 local function owner(player, machine, seen)
   if(not seen.owners) then
     seen.owners = {};
     for i, blueprint in ipairs(Rule.blueprints(player)) do
       for index, building in ipairs(blueprint.buildings or {}) do
-        local entity = building.entity;
-        if(entity and entity.valid and entity.unit_number and not seen.owners[entity.unit_number]) then
+        local entity = building.recipe and building.entity;
+        if(entity and entity.valid and not seen.owners[entity.unit_number]) then
           seen.owners[entity.unit_number] = {blueprint=blueprint, index=index};
         end
       end
@@ -173,19 +198,13 @@ function ResearchTask.in_machine(machine, pack, player, seen)
 end
 
 -- Our labs on the player's surface, those with power first.
-function ResearchTask.labs(player)
-  local labs = player.surface.find_entities_filtered{force=player.force, type="lab"};
-  local powered = {};
-  for i, lab in ipairs(labs) do
-    if(lab.status ~= defines.entity_status.no_power) then
-      powered[#powered + 1] = lab;
-    end
+function ResearchTask.labs(player, seen)
+  local powered, dark = {}, {};
+  for i, lab in ipairs(ours(player, "lab", seen)) do
+    local list = lab.status == defines.entity_status.no_power and dark or powered;
+    list[#list + 1] = lab;
   end
-  for i, lab in ipairs(labs) do
-    if(lab.status == defines.entity_status.no_power) then
-      powered[#powered + 1] = lab;
-    end
-  end
+  for i, lab in ipairs(dark) do powered[#powered + 1] = lab; end
   return powered;
 end
 
@@ -272,9 +291,10 @@ function ResearchTask.belt_labs(start, taking)
   local labs, seen, queue, count = {}, {}, {start}, 0;
   while(#queue > 0 and count < 400) do
     local belt = table.remove(queue);
-    if(belt.valid and not seen[belt.unit_number]) then
-      seen[belt.unit_number], count = true, count + 1;
-      for i, id in ipairs(taking[belt.unit_number] or {}) do labs[#labs + 1] = id; end
+    local unit = belt.unit_number;
+    if(not seen[unit]) then
+      seen[unit], count = true, count + 1;
+      for i, id in ipairs(taking[unit] or {}) do labs[#labs + 1] = id; end
       for i, next_belt in ipairs(belt.belt_neighbours.outputs) do queue[#queue + 1] = next_belt; end
     end
   end
@@ -284,52 +304,62 @@ end
 -- Our labs in groups joined by the inserters that pass packs from lab to lab,
 -- each with the assembling machines on a network whose inserter puts one of
 -- the packs of `tech` into it: {{labs = {...}, machines = {pack = {...}}}, ...}.
-function ResearchTask.groups(player, tech)
-  local labs = ResearchTask.labs(player);
-  local parent, makes = {}, {};
-  for i, lab in ipairs(labs) do parent[lab.unit_number] = lab.unit_number; end
+function ResearchTask.groups(player, tech, seen)
+  seen = seen or {};
+  local labs = ResearchTask.labs(player, seen);
+  local parent, makes, on = {}, {}, {}; -- (by unit number; on: tile -> the lab or the machine making a pack that stands there)
+  local function tile(position) return SiteMap.key(math.floor(position.x), math.floor(position.y)); end
+  local function stands(entity)
+    local lt, rb = entity.bounding_box.left_top, entity.bounding_box.right_bottom;
+    for x = math.floor(lt.x), math.floor(rb.x) do
+      for y = math.floor(lt.y), math.floor(rb.y) do on[SiteMap.key(x, y)] = entity.unit_number; end
+    end
+  end
+  for i, lab in ipairs(labs) do
+    parent[lab.unit_number] = lab.unit_number;
+    stands(lab);
+  end
   local function root(id)
     while(parent[id] ~= id) do id = parent[id]; end
     return id;
   end
   for i, ingredient in ipairs(tech.research_unit_ingredients) do
-    for j, machine in ipairs(ResearchTask.assemblers(player, ingredient.name)) do
+    for j, machine in ipairs(ResearchTask.assemblers(player, ingredient.name, seen)) do
       makes[machine.unit_number] = {machine=machine, pack=ingredient.name};
+      stands(machine);
     end
   end
-  local function at(position)
-    return player.surface.find_entities_filtered{position=position, force=player.force,
-      type={"lab", "assembling-machine"}}[1];
-  end
-  local feeds, taking = {}, {};
-  local inserters = player.surface.find_entities_filtered{force=player.force, type="inserter"};
-  -- (labs taking from a belt: belt tile -> labs)
   local function belt_at(position)
     return player.surface.find_entities_filtered{position=position, force=player.force,
       type={"transport-belt", "underground-belt", "splitter"}}[1];
   end
-  for i, inserter in ipairs(inserters) do
-    local belt, lab = belt_at(inserter.pickup_position), at(inserter.drop_position);
-    if(belt and lab and parent[lab.unit_number or -1]) then
-      taking[belt.unit_number] = taking[belt.unit_number] or {};
-      table.insert(taking[belt.unit_number], lab.unit_number);
+  -- the inserters at one of those, and the labs that take from a belt (belt -> labs)
+  local moves, taking = {}, {};
+  for i, inserter in ipairs(ours(player, "inserter", seen)) do
+    local to_position = inserter.drop_position;
+    local from, to = on[tile(inserter.pickup_position)], on[tile(to_position)];
+    if(from) then
+      moves[#moves + 1] = {from=from, to=to, position=to_position};
+    elseif(parent[to]) then
+      local belt = belt_at(inserter.pickup_position);
+      if(belt) then
+        taking[belt.unit_number] = taking[belt.unit_number] or {};
+        table.insert(taking[belt.unit_number], to);
+      end
     end
   end
-  for i, inserter in ipairs(inserters) do
-    local from, to = at(inserter.pickup_position), at(inserter.drop_position);
-    if(from and to and parent[to.unit_number]) then
-      if(parent[from.unit_number]) then
-        parent[root(from.unit_number)] = root(to.unit_number);
-      elseif(makes[from.unit_number]) then
-        feeds[#feeds + 1] = {made=makes[from.unit_number], lab=to.unit_number};
-      end
-    elseif(from and makes[from.unit_number] and belt_at(inserter.drop_position)) then
+  local feeds = {};
+  for i, move in ipairs(moves) do
+    local from, to, made = move.from, move.to, makes[move.from];
+    if(parent[to]) then
+      if(made) then feeds[#feeds + 1] = {made=made, lab=to}; else parent[root(from)] = root(to); end
+    elseif(made) then
       -- a machine putting packs on a belt: the labs along the belt downstream share them, as one group
-      local first;
-      for j, lab_id in ipairs(ResearchTask.belt_labs(belt_at(inserter.drop_position), taking)) do
-        if(first) then parent[root(lab_id)] = root(first); else first = lab_id; end
+      local belt, first = belt_at(move.position), nil;
+      for j, lab in ipairs(belt and ResearchTask.belt_labs(belt, taking) or {}) do
+        if(first) then parent[root(lab)] = root(first); else first = lab; end
       end
-      if(first) then feeds[#feeds + 1] = {made=makes[from.unit_number], lab=first}; end
+      if(first) then feeds[#feeds + 1] = {made=made, lab=first}; end
     end
   end
   local groups, by_root = {}, {};
@@ -365,13 +395,17 @@ end
 -- less than their share of what is left: the group's by its labs, split evenly
 -- over its machines of that pack so that they all work at once.
 function ResearchTask.grouped(player, tech, after, seen)
+  seen = seen or {};
+  if(seen.grouped == nil) then seen.grouped = ResearchTask.group_need(player, tech, after, seen) or false; end
+  return seen.grouped or nil;
+end
+function ResearchTask.group_need(player, tech, after, seen)
   local ingredients = tech.research_unit_ingredients;
   if(#ingredients < 2) then return nil; end
-  seen = seen or {};
   local first = ingredients[1];
   local left = math.ceil((ResearchTask.packs_wanted(player.force, tech, after)[first.name] or 0) / first.amount);
   local short, total_labs, complete = left, 0, {};
-  for i, group in ipairs(ResearchTask.groups(player, tech)) do
+  for i, group in ipairs(ResearchTask.groups(player, tech, seen)) do
     for j, lab in ipairs(group.labs) do
       local units = math.huge;
       for k, ingredient in ipairs(ingredients) do
@@ -427,11 +461,11 @@ function ResearchTask.missing(player, tech, after, seen)
   if(grouped) then
     return grouped.short > 0 and {[grouped.pack]=grouped.short} or {};
   end
-  local labs = ResearchTask.labs(player);
+  local labs = ResearchTask.labs(player, seen);
   local wanted = ResearchTask.packs_wanted(player.force, tech, after);
   local result = {};
   for item, count in pairs(ResearchTask.packs_left(player.force, tech)) do
-    local machines = ResearchTask.assemblers(player, item);
+    local machines = ResearchTask.assemblers(player, item, seen);
     if(#machines > 0) then count = wanted[item]; end
     local short = count - ResearchTask.usable_in_labs(labs, tech, item);
     for i, machine in ipairs(machines) do
@@ -461,7 +495,7 @@ function ResearchTask.next_delivery(player, tech, after, below)
   table.sort(packs); -- same order on every run
   for i, pack in ipairs(packs) do
     local short = missing[pack];
-    local machines = ResearchTask.assemblers(player, pack);
+    local machines = ResearchTask.assemblers(player, pack, seen);
     if(#machines == 0) then
       return {pack=pack, amount=short};
     end
@@ -513,7 +547,11 @@ function ResearchTask:achieved (args)
   if(self.failed or tech.researched) then
     return true;
   end
-  return queued(args.player.force, tech) and self:current_delivery(args.player) == nil;
+  if(not queued(args.player.force, tech)) then
+    return false;
+  end
+  self.due = {tick=game.tick, delivery=self:current_delivery(args.player)}; -- (for the tick that follows at once)
+  return self.due.delivery == nil;
 end
 
 function ResearchTask:toString()
@@ -610,7 +648,9 @@ function ResearchTask:tick (args)
     self:fail(player, "no lab");
     return;
   end
-  local delivery = self:current_delivery(player);
+  local due = self.due;
+  self.due = nil;
+  local delivery = due and due.tick == game.tick and due.delivery or self:current_delivery(player);
   if(not delivery) then
     return; -- achieved() takes it from here
   end

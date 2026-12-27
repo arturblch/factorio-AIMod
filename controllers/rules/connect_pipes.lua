@@ -2,6 +2,7 @@ require 'controllers/rules/rule'
 require 'util/logger'
 require 'util/site_map'
 require 'util/router'
+require 'util/nearest'
 
 local log = Logger.makeLogger("ConnectPipes");
 
@@ -89,9 +90,7 @@ local function sinks(player, from, to, tap)
   for i, pipe in ipairs(player.surface.find_entities_filtered{force=player.force, type="pipe"}) do
     if(pipe.get_fluid_segment_id(1) == segment) then taps[#taps + 1] = pipe; end
   end
-  table.sort(taps, function(a, b)
-    return util.distance(from.position, a.position) < util.distance(from.position, b.position);
-  end);
+  Nearest.sort(taps, from.position);
   for i = 1, math.min(#taps, TAPS) do result[#result + 1] = taps[i]; end
   return result;
 end

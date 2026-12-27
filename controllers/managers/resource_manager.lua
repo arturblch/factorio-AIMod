@@ -1,6 +1,6 @@
-require 'util/logger'
 require 'util/unreachable'
 require 'util/inventories'
+require 'util/nearest'
 require 'controllers/rules'
 
 require 'ground_resource_source'
@@ -32,8 +32,6 @@ function ResourceManager:new (o)
   o.sources = {}; -- blueprint sources, registered when a blueprint gets built
   return o
 end
-
-local log = Logger.makeLogger("ResourceManager");
 
 local SEARCH_RADII = {32, 100, 250};
 
@@ -100,18 +98,10 @@ function ResourceManager:find_natural_source(player, type)
   local position = player.position;
   for i, radius in ipairs(SEARCH_RADII) do
     local found = player.surface.find_entities_filtered{name=names, position=position, radius=radius};
-    if(#found > 0) then
-      table.sort(found, function(a, b)
-        return util.distance(position, a.position) < util.distance(position, b.position);
-      end);
-      for j, entity in ipairs(found) do
-        if(not is_covered(player, entity) and not Unreachable.is(entity) and
-           not (entity.type == "resource" and Floorplan.far(player, entity.position.x, entity.position.y))) then
-          if(entity.type == "resource") then
-            return GroundResourceSource:new{entity=entity};
-          end
-          return TreeResourceSource:new{entity=entity};
-        end
+    for j, entity in ipairs(Nearest.sort(found, position)) do
+      if(not is_covered(player, entity) and not Unreachable.is(entity) and
+         not (entity.type == "resource" and Floorplan.far(player, entity.position.x, entity.position.y))) then
+        return (entity.type == "resource" and GroundResourceSource or TreeResourceSource):new{entity=entity};
       end
     end
   end
@@ -149,7 +139,7 @@ end
 function ResourceManager:blueprint_source(type, ready_only, player, wanted)
   local best;
   for i, source in ipairs(self.sources) do
-    if(source:is_valid() and source:provides_type(type) and not out_of_reach(source)) then
+    if(source:provides_type(type) and source:is_valid() and not out_of_reach(source)) then
       -- (a line's furnaces are no source to wait at, only to take from)
       if((not ready_only and not (source.only_stock and source:only_stock(type))) or
           (ready_only and source:has_output(type) and not player)) then

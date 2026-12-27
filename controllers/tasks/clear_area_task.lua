@@ -2,6 +2,7 @@ require 'task'
 require 'util'
 require 'util/logger'
 require 'util/unreachable'
+require 'util/nearest'
 
 require 'controllers/tasks/mine_entity_task'
 
@@ -33,9 +34,7 @@ function ClearAreaTask:tick (args)
       self.entity_list[#self.entity_list + 1] = entity;
     end
   end
-  table.sort(self.entity_list, function(a, b)
-    return util.distance(player.position, a.position) < util.distance(player.position, b.position);
-  end)
+  Nearest.sort(self.entity_list, player.position);
   if(#self.entity_list > 0) then
     args.machine:pushSingle(MineEntityTask:new{entity = self.entity_list[1]});
   end

@@ -95,6 +95,31 @@ T.describe("Router", function()
     T.same(b2.path.tiles, b.path.tiles, "the same again")
   end)
 
+  -- (Plan:cut_off asks for no way where it says no)
+  T.it("tells what a belt can't get to, and never of a tile a way is found to", function()
+    local seed, ways, cut = 7, 0, 0
+    for i = 1, 20 do
+      local map = grid()
+      for x = 0, 20 do
+        for y = 0, 20 do
+          seed = seed * 16807 % 2147483647
+          if seed % 100 < 45 and not (x == 10 and y == 10) then map.blocked[SiteMap.key(x, y)] = true end
+        end
+      end
+      local n = net("a", i % 2 == 0)
+      local function to(x, y) return { s = { 10, 10 }, sd = i % 4, g = { x, y }, gd = 1 } end
+      local can = Router.reach(map, n, to(10, 10), Router.window(map, to(10, 10)))
+      for x = 0, 20, 3 do
+        for y = 0, 20, 3 do
+          local way = Router.route(map, n, to(x, y), INF)
+          if way then ways = ways + 1 end
+          if not can(x, y) then cut = cut + 1; T.falsy(way, "map " .. i .. ": a way to " .. x .. "," .. y) end
+        end
+      end
+    end
+    T.truthy(ways > 100 and cut > 100, ways .. " found, " .. cut .. " cut off")
+  end)
+
   T.it("keeps a belt off the time it does not stand with another", function()
     local map = grid()
     map.bld[SiteMap.key(6, 5)] = { { id = "later", from = 5, till = INF } }

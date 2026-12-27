@@ -81,16 +81,20 @@ end
 -- building of a cell standing with it, the tile ahead of another cell's end or
 -- behind its head.
 function SiteMap:closed(n, x, y)
-  if(not self:inside(x, y)) then return true; end
-  local k = key(x, y);
+  return not self:inside(x, y) or self:shut_at(n, key(x, y));
+end
+-- The same of a tile of the map by its key.
+function SiteMap:shut_at(n, k)
   if(self.water[k] or self.blocked[k]) then return true; end
   if(self.hold[k] and not n.wall) then return true; end
   if(n.shut and n.shut[k]) then return true; end -- (Plan:keep_heads)
-  for i, o in ipairs(self.bld[k] or EMPTY) do
-    if(overlaps(o, n)) then return true; end
+  local bld, prt = self.bld[k], self.prt[k];
+  for i = 1, bld and #bld or 0 do
+    if(overlaps(bld[i], n)) then return true; end
   end
-  for i, p in ipairs(self.prt[k] or EMPTY) do
-    if(p.cell ~= n.o and p.cell ~= n.t and overlaps(p.cell, n)) then return true; end
+  for i = 1, prt and #prt or 0 do
+    local cell = prt[i].cell;
+    if(cell ~= n.o and cell ~= n.t and overlaps(cell, n)) then return true; end
   end
   return false;
 end

@@ -20,6 +20,17 @@ T.describe("Rules", function()
     end
   end)
 
+  T.it("share one list of the blueprints that stand while they are asked, and only then", function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    local player, stands, looks = Fakes.player{ surface = Lab.surface() }, true, 0
+    storage.resource_managers[1]:register_source{ blueprint = {}, is_valid = function() looks = looks + 1; return stands end }
+    local lists = Rule.round(function() return { Rule.blueprints(player), Rule.blueprints(player) } end)
+    T.same({ #lists[1], #lists[2], looks }, { 1, 1, 1 }, "looked at once")
+    stands = false
+    T.eq(#Rule.blueprints(player), 0, "anew after it")
+  end)
+
   T.it("keep queued what the labs can take, in the roadmap's order", function()
     local function tech(packs, prerequisites)
       local ingredients, needs = {}, {}

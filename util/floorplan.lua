@@ -604,6 +604,12 @@ local function spiral()
 end
 
 -- ---------------------------------------------------------------- what stands where
+-- Whether some entry of a layer's `list` stands at the same time as c.
+local function any_with(list, c)
+  for i, e in ipairs(list or EMPTY) do if(overlaps(e.cell or e, c)) then return true; end end
+  return false;
+end
+
 -- Whether tail c with its corner at X, Y carries on the power row of cell o, and tile x, y is the one that row keeps
 -- past its coal belt (`reserve`): there the tail's first belt goes, and nothing else.
 local function carries_on(c, X, Y, o, x, y)
@@ -635,49 +641,47 @@ function Plan:check(c, X, Y, in_line, before)
   local map, sh, bp = self.map, c.shape, c.bp;
   local partial = bp.partial;
   local skip, placed, blocked, ok = {}, 0, false, true;
-  local far = c.from and c.from <= self.far_upto and self:far_set() or nil;
-  local held = not smelts(c);
+  local water, ore, closed, bld, use, prt = map.water, map.ore, map.blocked, map.bld, map.use, map.prt;
+  local hold = smelts(c) and EMPTY or map.hold;
+  local far = c.from and c.from <= self.far_upto and self:far_set() or EMPTY; -- (the far ore is not gone to yet)
+  local off = (bp.power or not bp.resource) and not bp.shared and ore or EMPTY; -- (the ore it is to stand off)
   local function taken(k, x, y) -- (x, y: given for a tail's first belt)
-    if(map.blocked[k]) then return true; end
-    if(held and map.hold[k]) then return true; end
-    for i, o in ipairs(map.bld[k] or EMPTY) do
+    if(closed[k] or hold[k] or any_with(use[k], c)) then return true; end
+    for i, o in ipairs(bld[k] or EMPTY) do
       if(o ~= c and overlaps(o, c) and not (x and carries_on(c, X, Y, o, x, y))) then return true; end
-    end
-    for i, n in ipairs(map.use[k] or EMPTY) do
-      if(overlaps(n, c)) then return true; end
     end
     return false;
   end
   local function port_at(k)
-    for i, p in ipairs(map.prt[k] or EMPTY) do
+    for i, p in ipairs(prt[k] or EMPTY) do
       if(p.cell ~= c and overlaps(p.cell, c) and not (p.out and in_line_with(in_line, p.item))
           and not (not p.out and in_line_with(before, p.item))) then return true; end
     end
     return false;
   end
   for i, p in ipairs(sh.parts) do
-    local bad, why = false, false;
-    for x = X + p.x0, X + p.x1 do
-      for y = Y + p.y0, Y + p.y1 do
-        if(not map:inside(x, y)) then
+    local x0, x1, y0, y1 = X + p.x0, X + p.x1, Y + p.y0, Y + p.y1;
+    local bad, why = not (map:inside(x0, y0) and map:inside(x1, y1)), false;
+    for x = max(x0, map.x0), min(x1, map.x1) do
+      for y = max(y0, map.y0), min(y1, map.y1) do
+        local k = key(x, y);
+        if((closed[k] or hold[k] or use[k] or bld[k]) and taken(k, p.joint and x, y) or prt[k] and port_at(k)) then
+          bad, why = true, true;
+        elseif(water[k] or far[k] or off[k]) then -- (a pump too stands on land, its front over water)
           bad = true;
-        else
-          local k = key(x, y);
-          if(far and far[k]) then bad = true; end   -- (the far ore is not gone to yet)
-          if(map.water[k]) then bad = true; end   -- (a pump too stands on land, its front over water)
-          if(taken(k, p.joint and x, y) or port_at(k)) then bad = true; why = true; end
-          if((bp.power or not bp.resource) and not bp.shared and map.ore[k]) then bad = true; end
         end
+        if(bad and not partial) then return {ok=false, skip=skip, placed=placed}; end
       end
     end
     for j, w in ipairs(p.water or EMPTY) do
       if(not map:water_at(X + w.x, Y + w.y)) then bad = true; end
     end
-    if(p.mines) then
+    if(p.mines and not bad) then
       for x = X + p.mines.x0, X + p.mines.x1 do
         for y = Y + p.mines.y0, Y + p.mines.y1 do
-          if(map.ore[key(x, y)] ~= bp.resource) then bad = true; end
+          if(ore[key(x, y)] ~= bp.resource) then bad = true; break; end
         end
+        if(bad) then break; end
       end
     end
     if(bad and p.drill and partial) then
@@ -1475,9 +1479,9 @@ function Plan:candidates(s, ins, may_replace, replacing)
   return out;
 end
 
--- The routed cost of cell s's nets with s at spot c (others closed to them), s left out again.
--- What the belts of `nets` cost with s at spot c, and those of them that have no way from there.
-function Plan:try_at(s, c, nets, keep, wide)
+-- Puts cell s at spot c and lays the belts of `nets`, the other belts closed to them. Returns what they cost and those
+-- of them that have no way from there (`first`: only the first such one, the rest not tried).
+function Plan:settle(s, c, nets, keep, wide, first)
   s.at = {x=c.x, y=c.y, after=c.after, before=c.before};
   if(c.over) then self:replace(s, c.over); end
   self:put(s);
@@ -1486,26 +1490,24 @@ function Plan:try_at(s, c, nets, keep, wide)
   for i, n in ipairs(nets) do
     n.path = Router.route(self.map, n, ends(n), INF, wide);
     Router.put(self.map, n);
+    n.shut = nil;
     sum = sum + routed(n);
-    if(not n.path) then lost[#lost + 1] = n; end
+    if(not n.path) then
+      lost[#lost + 1] = n;
+      if(first) then break; end
+    end
   end
+  return sum, lost;
+end
+
+-- The same, with s and the belts taken off again.
+function Plan:try_at(s, c, nets, keep, wide, first)
+  local sum, lost = self:settle(s, c, nets, keep, wide, first);
   for i, n in ipairs(nets) do Router.take(self.map, n); n.path, n.shut = nil, nil; end
   self:take(s);
   if(c.over) then self:unreplace(s); end
   s.at = nil;
   return sum, lost;
-end
-
-function Plan:settle(s, c, nets, keep, wide)
-  s.at = {x=c.x, y=c.y, after=c.after, before=c.before};
-  if(c.over) then self:replace(s, c.over); end
-  self:put(s);
-  if(keep or s.open_ends) then self:keep_heads(s, nets, keep); end
-  for i, n in ipairs(nets) do
-    n.path = Router.route(self.map, n, ends(n), INF, wide);
-    Router.put(self.map, n);
-    n.shut = nil;
-  end
 end
 
 -- How many cells of s's stage after it stand one straight on the end of the one before from spot c of s (a candidate),
@@ -2189,6 +2191,28 @@ function Plan:other_senders(s, ins, cands)
   return changed;
 end
 
+-- Which spots of `cands` a belt of `ins` into cell s has no way to in the window, whatever the order ({[index]=true}): it
+-- can't get to them even with s nowhere and the others not laid, and those only close more ground to it.
+function Plan:cut_off(s, ins, cands, wide)
+  local map, off = self.map, {};
+  for i, n in ipairs(ins) do
+    local heads, from, x0, y0, x1, y1 = {}, nil, INF, INF, -INF, -INF;
+    for j, c in ipairs(n.t == s and cands or EMPTY) do
+      s.at = c;
+      local e = ends(n);
+      if(e and not e.direct and not c.over) then
+        local a0, b0, a1, b1 = Router.window(map, e, wide);
+        x0, y0, x1, y1 = min(x0, a0), min(y0, b0), max(x1, a1), max(y1, b1);
+        heads[j], from = e.g, e;
+      end
+    end
+    s.at = nil;
+    local reached = from and Router.reach(map, n, from, x0, y0, x1, y1);
+    for j, g in pairs(heads) do off[j] = off[j] or not reached(g[1], g[2]); end
+  end
+  return off;
+end
+
 -- A spot of `cands` for cell s of a stage placed last that lets every belt of `ins` through, when none of the first C.TOP
 -- does (`best` is the cheapest of those): on a finished base no belt makes way later. The first spot past them that does;
 -- with no such spot, all of them again with the belts that had no way from the best one laid first (`ins` is put in that
@@ -2197,10 +2221,13 @@ end
 -- the copper over the tile before its head). `best` when nothing helps. Returns the spot, whether the heads
 -- are kept, the window to lay it in and whether every belt has a way.
 function Plan:open_spot(s, ins, cands, best)
-  local was = {};
+  local was, off = {}, nil;
   for i, n in ipairs(ins) do was[i] = n; end
   for step = 1, 4 do
     local keep, wide = step > 1, step == 3 and Router.WIDE or step == 4 and Router.FAR or nil;
+    if(step ~= 2) then off = self:cut_off(s, was, cands, wide); end
+    local dead = {}; -- the spots where a belt laid before all the others had no way: it has none in any order
+    for i in ipairs(cands) do dead[i] = off[i]; end
     for i, n in ipairs(was) do ins[i] = n; end
     for round = 0, #ins - 1 do
       if(round > 0) then
@@ -2211,8 +2238,11 @@ function Plan:open_spot(s, ins, cands, best)
         for i, n in ipairs(first) do ins[i] = n; end
       end
       for i = (round > 0 or keep) and 1 or C.TOP + 1, #cands do
-        local sum, lost = self:try_at(s, cands[i], ins, keep, wide);
-        if(#lost == 0) then return cands[i], keep, wide, true; end
+        if(not dead[i]) then
+          local sum, lost = self:try_at(s, cands[i], ins, keep, wide, true);
+          if(#lost == 0) then return cands[i], keep, wide, true; end
+          dead[i] = lost[1] == ins[1];
+        end
       end
     end
   end
@@ -2383,12 +2413,6 @@ function Plan:lay_wide()
     n.path = Router.route(self.map, n, ends(n), INF, Router.WIDE);
     Router.put(self.map, n);
   end
-end
-
--- Whether some entry of a layer's `list` stands at the same time as c.
-local function any_with(list, c)
-  for i, e in ipairs(list or EMPTY) do if(overlaps(e.cell or e, c)) then return true; end end
-  return false;
 end
 
 -- The last belt of an end no line goes on from, turned aside where it would run into a laid belt that carries something

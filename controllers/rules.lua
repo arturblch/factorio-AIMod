@@ -100,7 +100,7 @@ end
 -- Asks the upkeep rules that are on and urgent (`urgent(player)`), in order:
 -- the first tasks, or nil. `context` as for run, with `reserved`: what the
 -- tasks below want kept ({name = total}, GoalMachine:needs).
-function Rules.urgent(context)
+local function urgent(context)
   for i, rule in ipairs(Rules.LIST) do
     if(rule.kind == "upkeep" and rule.urgent and Rules.on(context.player, rule.name) and
         rule:urgent(context.player)) then
@@ -113,9 +113,10 @@ function Rules.urgent(context)
   end
   return nil;
 end
+function Rules.urgent(context) return Rule.round(urgent, context); end
 
 -- Asks the rules of `kind` that are on, in order: the first tasks, or nil.
-function Rules.run(kind, context)
+local function run(kind, context)
   -- (on an expedition, away from the base: the upkeep of the base waits, Expedition)
   local away = kind == "upkeep" and Expedition.away(context.player);
   local queue, list, why = kind == "upkeep" and Rules.on(context.player, "upkeep_queue"), Rules.LIST, nil;
@@ -136,3 +137,4 @@ function Rules.run(kind, context)
   end
   return nil;
 end
+function Rules.run(kind, context) return Rule.round(run, kind, context); end

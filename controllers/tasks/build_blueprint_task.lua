@@ -8,6 +8,7 @@ require 'controllers/managers/research_resource_source'
 require 'controllers/tasks/research_trigger_task'
 require 'util/inventories'
 require 'util/recipes'
+require 'util/nearest'
 require 'util/blueprint_string'
 require 'util/orientation'
 require 'controllers/blueprints/library'
@@ -584,8 +585,7 @@ local function shore_tiles(surface, origin, radius)
       end
     end
   end
-  table.sort(result, function(a, b) return util.distance(origin, a) < util.distance(origin, b); end);
-  return result;
+  return Nearest.sort(result, origin);
 end
 
 -- The blueprint's first electric pole: its building index and prototype.
@@ -619,10 +619,7 @@ function BuildBlueprintTask:findAtOurLab(player, poles, pole_offset, pole_protot
   end
   local lab_offset = self.blueprint.buildings[lab_index].position;
   local labs = player.surface.find_entities_filtered{force=player.force, name=self.blueprint.buildings[lab_index].type};
-  table.sort(labs, function(a, b)
-    return util.distance(player.position, a.position) < util.distance(player.position, b.position);
-  end);
-  for i, lab in ipairs(labs) do
+  for i, lab in ipairs(Nearest.sort(labs, player.position)) do
     local corner = {x=math.floor(lab.position.x - lab_offset.x + 0.5), y=math.floor(lab.position.y - lab_offset.y + 0.5)};
     local position = {x=corner.x + 0.5, y=corner.y + 0.5};
     local pole_at = {x=corner.x + pole_offset.x, y=corner.y + pole_offset.y};
@@ -659,8 +656,7 @@ local function fed_furnaces(player, ore, from)
       end
     end
   end
-  table.sort(result, function(a, b) return util.distance(from, a.position) < util.distance(from, b.position); end);
-  return result;
+  return Nearest.sort(result, from);
 end
 
 -- A blueprint whose furnaces are another's (blueprint.shared, an ore:
@@ -815,10 +811,7 @@ function BuildBlueprintTask:findInLine(player)
   end
   -- (a block with fluid takes only an end that has the item: its pipe reaches anywhere, a belt does not.
   -- In line with the dry coal end of a furnace line the plastic plant got none, 2026-12-11)
-  local senders = (ConnectBelts.open(player, not self.blueprint.fluid_in));
-  table.sort(senders, function(a, b)
-    return util.distance(player.position, a.entity.position) < util.distance(player.position, b.entity.position);
-  end);
+  local senders = Nearest.sort((ConnectBelts.open(player, not self.blueprint.fluid_in)), player.position);
   -- tile key -> sender in front of which a head may go
   local fronts = {};
   for i, sender in ipairs(senders) do
@@ -885,9 +878,7 @@ function BuildBlueprintTask:findPoweredLocation(player)
       end
     end
   end
-  table.sort(poles, function(a, b)
-    return util.distance(from, a.position) < util.distance(from, b.position);
-  end);
+  Nearest.sort(poles, from);
   local reused = self:findAtOurLab(player, poles, offset, prototype);
   if(reused) then
     return reused;
@@ -1481,10 +1472,8 @@ function BuildBlueprintTask:searchLocation(player)
       player.surface.request_to_generate_chunks(origin, math.ceil(radius / 32));
       player.surface.force_generate_chunk_requests();
     end
-    local resources = player.surface.find_entities_filtered{position=origin, radius=radius, name=self.blueprint.resource}
-    table.sort(resources, function(a, b)
-      return util.distance(origin, a.position) < util.distance(origin, b.position);
-    end)
+    local resources = Nearest.sort(player.surface.find_entities_filtered{position=origin, radius=radius,
+      name=self.blueprint.resource}, origin);
     left_out = 0; -- (each radius has the wells of the one before)
     for j, resource in ipairs(resources) do
       local position = {x=resource.position.x - anchor.x, y=resource.position.y - anchor.y};

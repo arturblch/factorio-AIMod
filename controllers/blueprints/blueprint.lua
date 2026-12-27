@@ -1,6 +1,6 @@
 require 'util'
 require 'util/ratios'
-require 'controllers/tasks/fuel_building_task'
+require 'controllers/tasks/feed_machine_task'
 require 'controllers/tasks/wait_for_output_task'
 require 'controllers/tasks/gatherResourcesTask'
 
@@ -58,23 +58,32 @@ function Blueprint:allPlaced()
   return true;
 end
 
+-- Whether buildings of this name are drills. Kept: prototypes don't change while the game runs.
+local drill_names = {};
+local function is_drill(name)
+  local known = drill_names[name];
+  if(known == nil) then
+    known = prototypes.entity[name].type == "mining-drill";
+    drill_names[name] = known;
+  end
+  return known;
+end
+
 -- All buildings stand and none of them ran out of ore to mine; a partial one
--- works on while any of its drills has ore.
+-- works on while any of its drills has ore. (The most asked question of the mod: only a drill
+-- is asked for its status, nothing else runs out of ore.)
 function Blueprint:isOperational()
   local drills, spent = 0, 0;
   for i, building in ipairs(self.buildings) do
-    local entity = self:entity(i);
-    if(not entity and not building.skipped) then
-      return false;
-    end
-    if(entity and entity.type == "mining-drill") then
+    local entity = building.entity;
+    if(not (entity and entity.valid)) then
+      if(not building.skipped) then return false; end
+    elseif(is_drill(building.type)) then
       drills = drills + 1;
-    end
-    if(entity and entity.status == defines.entity_status.no_minable_resources) then
-      if(not self.partial) then
-        return false;
+      if(entity.status == defines.entity_status.no_minable_resources) then
+        if(not self.partial) then return false; end
+        spent = spent + 1;
       end
-      spent = spent + 1;
     end
   end
   return spent == 0 or spent < drills;

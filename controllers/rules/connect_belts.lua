@@ -51,13 +51,20 @@ local function nexts(belt)
   return belt.belt_neighbours.outputs;
 end
 
--- The belts the items on belt `from` pass: {[unit_number] = true}.
-local function chain(from)
-  local belts, queue, n = {[from.unit_number] = true}, {from}, 1;
+-- The belts the items on belt `from` pass: {[unit_number] = true}. `known`: a table of the caller's, empty at first,
+-- for several walks at once: {[unit_number] = {{belt, unit_number}, ...}}, the next ones of a belt, asked of the game
+-- once though many lines run over it (the coal bus).
+local function chain(from, known)
+  local belts, queue, n = {[from.unit_number] = true}, {{from, from.unit_number}}, 1;
   while(queue[n] and n <= MAX_LINE) do
-    for _, next in ipairs(nexts(queue[n])) do
-      if(not belts[next.unit_number]) then
-        belts[next.unit_number] = true;
+    local belt, unit = queue[n][1], queue[n][2];
+    if(not known[unit]) then
+      known[unit] = {};
+      for i, next in ipairs(nexts(belt)) do known[unit][i] = {next, next.unit_number}; end
+    end
+    for _, next in ipairs(known[unit]) do
+      if(not belts[next[2]]) then
+        belts[next[2]] = true;
         queue[#queue + 1] = next;
       end
     end
@@ -76,7 +83,7 @@ end
 
 -- Whether the items on belt `from` get to belt `to`.
 function ConnectBelts.reaches(from, to)
-  return chain(from)[to.unit_number] == true;
+  return chain(from, {})[to.unit_number] == true;
 end
 
 -- Where the line that starts at belt `from` stops, for the log: "(x, y) facing d; ahead: names".
@@ -196,14 +203,14 @@ function ConnectBelts.fed(player, blueprint, item, seen)
   seen = seen or {};
   if(not seen.takers) then
     seen.senders, seen.takers = ends(player);
-    seen.chains = {};
+    seen.chains, seen.belts = {}, {};
   end
   for i, taker in ipairs(seen.takers) do
     if(taker.blueprint == blueprint and (item == nil or taker.item == item)) then
       for j, sender in ipairs(seen.senders) do
         if(sender.blueprint ~= taker.blueprint and sender.item == taker.item) then
           local from = sender.entity.unit_number;
-          seen.chains[from] = seen.chains[from] or chain(sender.entity);
+          seen.chains[from] = seen.chains[from] or chain(sender.entity, seen.belts);
           if(seen.chains[from][taker.entity.unit_number]) then return true; end
         end
       end
@@ -223,9 +230,9 @@ function ConnectBelts.open(player, waiting)
   local senders, takers = ends(player);
   -- each sender's belts followed once, as ConnectBelts.reaches follows them,
   -- not once for every taker of its item
-  local passed = {};
+  local passed, known = {}, {};
   local function reaches(sender, taker)
-    passed[sender] = passed[sender] or chain(sender.entity);
+    passed[sender] = passed[sender] or chain(sender.entity, known);
     return passed[sender][taker.entity.unit_number] == true;
   end
   local function fed(taker)

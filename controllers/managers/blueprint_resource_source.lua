@@ -10,21 +10,16 @@ require 'controllers/tasks/collect_blueprint_output_task'
 ]]
 BlueprintResourceSource = ResourceSource:new();
 
-function BlueprintResourceSource:compute_types()
-  --for each output (and stock) of self.blueprint, add the type
-  local products = {};
-  for i, output in ipairs(self.blueprint.outputs) do
-    products[#products + 1] = {type=output.type}
-  end
-  for i, output in ipairs(self.blueprint.stock or {}) do
-    products[#products + 1] = {type=output.type}
-  end
-  self.types = products;
-end
-
 -- Whether all it has of `type` is what piles up in its furnaces (Blueprint.stock).
 function BlueprintResourceSource:only_stock(type)
   return self.blueprint:onlyStock(type);
+end
+
+function BlueprintResourceSource:provides_type(type)
+  for i, output in ipairs(self.blueprint.outputs) do
+    if(output.type == type) then return true; end
+  end
+  return self:only_stock(type);
 end
 
 function BlueprintResourceSource:is_valid()
@@ -39,7 +34,7 @@ end
 local function ready_elsewhere(self, player, type)
   local manager = storage.resource_managers and storage.resource_managers[player.index];
   for i, source in ipairs(manager and manager.sources or {}) do
-    if(source ~= self and source.blueprint and source:is_valid() and source:provides_type(type) and source:has_output(type)) then
+    if(source ~= self and source.blueprint and source:provides_type(type) and source:is_valid() and source:has_output(type)) then
       return true;
     end
   end

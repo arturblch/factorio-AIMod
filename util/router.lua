@@ -28,127 +28,165 @@ local key = SiteMap.key;
 local DXY = {[0]={0, -1}, {1, 0}, {0, 1}, {-1, 0}};
 Router.DXY = DXY;
 local INF = math.huge;
-local abs, min, max, floor = math.abs, math.min, math.max, math.floor;
+local min, max, floor = math.min, math.max, math.floor;
+
+-- The ways of a path's last moves are kept as a number, a digit of base 4 each, the last one lowest: as many moves as
+-- a loop back to a tile of its own can have before the one that closes it (Router.LOOP - 1).
+local LAST = 4 ^ (Router.LOOP - 1);
+local LOW = 4 ^ 6;
+-- BACK[d][the last six moves], BACK[d][LOW + those before]: whether one of them went the way against d. Made when first
+-- asked for.
+local BACK;
+local function moves_back()
+  local back = {};
+  for d = 0, 3 do
+    back[d] = {};
+    for first, digits in pairs({[0]=6, [LOW]=Router.LOOP - 7}) do
+      for v = 0, 4 ^ digits - 1 do
+        local found, left = false, v;
+        for _ = 1, digits do found, left = found or left % 4 == (d + 2) % 4, floor(left / 4); end
+        back[d][first + v] = found;
+      end
+    end
+  end
+  return back;
+end
+
+-- The window belt `e` is looked for in: x0, y0, x1, y1.
+function Router.window(map, e, wide)
+  local M, sx, sy, gx, gy = Router.MARGIN * (wide or 1), e.s[1], e.s[2], e.g[1], e.g[2];
+  return max(map.x0, min(sx, gx) - M), max(map.y0, min(sy, gy) - M), min(map.x1, max(sx, gx) + M), min(map.y1, max(sy, gy) + M);
+end
+
+-- The tiles of a window for net n, numbered along its rows with a rim round it as wide as the longest jump, closed: so a
+-- move is one addition (STEP) and needs no look at the edge. Returns `cost`, what each costs (INF: closed), and `ends`,
+-- those with an end of another net's pair, both filled by look(t), once a search; STEP, W and the first tile's place.
+local function ground(map, n, pres, x0, y0, x1, y1)
+  local ORE, ug_max = Router.ORE, n.ug_max or Router.UG_MAX;
+  local W, ox, oy = x1 - x0 + 1 + 2 * ug_max, x0 - ug_max, y0 - ug_max;
+  local cost, ends = {}, {};
+  local function look(t)
+    local x = t % W;
+    local y = (t - x) / W + oy;
+    x = x + ox;
+    local v = INF;
+    if(x >= x0 and x <= x1 and y >= y0 and y <= y1) then
+      local k = key(x, y);
+      local c = 0;
+      if(map.use[k]) then
+        c = map:others(n, k);
+        if(map:ug_end(n, k)) then ends[t] = true; end
+      end
+      if(not (c > 0 and pres == INF) and not map:shut_at(n, k)) then
+        v = (map.ore[k] and ORE or 1) + (map.hist[k] or 0);
+        if(c > 0) then v = v * (1 + pres * c); end
+      end
+    end
+    cost[t] = v;
+    return v;
+  end
+  return cost, ends, look, {[0]=-W, 1, W, -1}, W, ox, oy;
+end
 
 function Router.route(map, n, e, pres, wide)
   if(not e) then return nil; end
   if(e.direct) then return {tiles={}, ug=0, ug_at={}}; end
   local sx, sy, gx, gy, gd = e.s[1], e.s[2], e.g[1], e.g[2], e.gd;
   if(map:closed(n, sx, sy) or map:closed(n, gx, gy)) then return nil; end
-  local M = Router.MARGIN * (wide or 1);
-  local x0, x1 = max(map.x0, min(sx, gx) - M), min(map.x1, max(sx, gx) + M);
-  local y0, y1 = max(map.y0, min(sy, gy) - M), min(map.y1, max(sy, gy) + M);
-  local W2 = x1 - x0 + 1;
-  local g, came, jump, done = {}, {}, {}, {};
-  local function sid(x, y, d) return ((y - y0) * W2 + (x - x0)) * 4 + d; end
-  -- (each tile's cost and whether it is closed, worked out once a search: INF closed)
-  local tile_cost = {};
-  local function cost(x, y)
-    local k = key(x, y);
-    local v = tile_cost[k];
-    if(v) then return v; end
-    if(map:closed(n, x, y)) then
-      v = INF;
-    else
-      local c = map:others(n, k);
-      if(c > 0 and pres == INF) then
-        v = INF;
-      else
-        local base = (map.ore[k] and Router.ORE or 1) + (map.hist[k] or 0);
-        v = c > 0 and base * (1 + pres * c) or base;
-      end
-    end
-    tile_cost[k] = v;
-    return v;
-  end
+  local TURN, LOOP = Router.TURN, Router.LOOP;
   -- (a net of pipes: pairs reach further and a tile under ground costs less, so less is left to walk round)
   local ug_max, ug_step, ug_pen = n.ug_max or Router.UG_MAX, n.ug_step or 1, n.ug_pen or Router.UG_PEN;
   -- (`h`: what a tile still to go is taken to cost, more than `ug_step` where a long way has to be found at all)
   local per_tile = n.h or ug_step;
-  local function h(x, y) return (abs(x - gx) + abs(y - gy)) * per_tile; end
-  -- a binary heap of states by f
-  local heap, f = {}, {};
-  local function push(s, v)
-    local j = #heap + 1;
-    heap[j], f[j] = s, v;
+  local cost, ends, look, STEP, W, ox, oy = ground(map, n, pres, Router.window(map, e, wide));
+  local goal_x, goal_y = gx - ox, gy - oy;
+  local goal_t = goal_y * W + goal_x;
+  -- A state is a tile and the way it was entered, t * 4 + d. g: what it costs to get there, negative once it was gone on
+  -- from. came: the state before (0: none), whether by a jump, the last moves, as one number.
+  local g, came = {}, {};
+  local JUMP = LAST;
+  local FROM = 2 * JUMP;
+  local heap, f, size = {}, {}, 0; -- a binary heap of states by f
+  BACK = BACK or moves_back();
+  -- State (t, d) reached for v from state k, unless that comes round to a tile of its own to leave it the other way
+  -- (a loop of a few tiles, to face an underground entrance): no belt can be laid so.
+  local function reach(t, d, v, k, moves, jumped)
+    local s, low = t * 4, moves % LOW;
+    if(BACK[d][low] or BACK[d][LOW + (moves - low) / LOW]) then -- (no way comes round without a move against this one)
+      local p = k;
+      for _ = 1, LOOP do
+        if(p >= s and p < s + 4) then return; end
+        p = came[p];
+        p = (p - p % FROM) / FROM;
+        if(p == 0) then break; end
+      end
+    end
+    s = s + d;
+    g[s], came[s] = v, k * FROM + jumped + (moves * 4 + d) % LAST;
+    local hx = t % W;
+    local hy = (t - hx) / W - goal_y;
+    hx = hx - goal_x;
+    v = v + ((hx < 0 and -hx or hx) + (hy < 0 and -hy or hy)) * per_tile;
+    size = size + 1;
+    local j = size;
     while(j > 1) do
-      local p = floor(j / 2);
-      if(f[p] <= f[j]) then break; end
-      heap[p], heap[j], f[p], f[j] = heap[j], heap[p], f[j], f[p];
+      local p = (j - j % 2) / 2;
+      local fp = f[p];
+      if(fp <= v) then break; end
+      heap[j], f[j] = heap[p], fp;
       j = p;
     end
+    heap[j], f[j] = s, v;
   end
-  local function pop()
-    local s, n2 = heap[1], #heap;
-    heap[1], f[1] = heap[n2], f[n2];
-    heap[n2], f[n2] = nil, nil;
-    n2 = n2 - 1;
-    local j = 1;
-    while(true) do
-      local l, r, m = 2 * j, 2 * j + 1, j;
-      if(l <= n2 and f[l] < f[m]) then m = l; end
-      if(r <= n2 and f[r] < f[m]) then m = r; end
-      if(m == j) then break; end
-      heap[m], heap[j], f[m], f[j] = heap[j], heap[m], f[j], f[m];
-      j = m;
-    end
-    return s;
-  end
-  -- A state is a tile and a way, so a path could come round to a tile of its
-  -- own to leave it the other way (a loop of a few tiles, to face an underground
-  -- entrance): no belt can be laid so.
-  local function crosses(x, y, from)
-    local t = (y - y0) * W2 + (x - x0);
-    local k = from;
-    for _ = 1, Router.LOOP do
-      if(not k) then return false; end
-      if(floor(k / 4) == t) then return true; end
-      k = came[k];
-    end
-    return false;
-  end
-  local function relax(x, y, nd, c, jumped, from)
-    local s = sid(x, y, nd);
-    local ng = g[from] + c + ((x == gx and y == gy and nd ~= gd) and Router.TURN or 0);
-    -- (with a dearer `h` a tile may be reached cheaper after it was gone on from: what follows it was laid
-    -- for the way it was reached then)
-    if(ng < (g[s] or INF) and not (n.h and done[s]) and not crosses(x, y, from)) then
-      g[s], came[s], jump[s] = ng, from, jumped;
-      push(s, ng + h(x, y));
-    end
-  end
-  local s0 = sid(sx, sy, e.sd);
-  g[s0] = cost(sx, sy);
-  if(g[s0] == INF) then return nil; end
-  push(s0, g[s0] + h(sx, sy));
+  local start = (sy - oy) * W + sx - ox;
+  -- (the tile at the goal may be another belt's: then there is no need to go anywhere)
+  if(look(start) == INF or look(goal_t) == INF) then return nil; end
+  reach(start, e.sd, cost[start], 0, e.sd * (LAST - 1) / 3, 0);
   local goal, visits = nil, 0;
-  while(#heap > 0 and visits < Router.VISITS) do
-    local k = pop();
-    if(not done[k]) then
-      done[k] = true;
+  while(size > 0 and visits < Router.VISITS) do
+    local k, last, v = heap[1], heap[size], f[size];
+    size = size - 1;
+    local j, l = 1, 2;
+    while(l <= size) do
+      local fl = f[l];
+      if(l < size and f[l + 1] < fl) then l = l + 1; fl = f[l]; end
+      if(fl >= v) then break; end
+      heap[j], f[j] = heap[l], fl;
+      j, l = l, 2 * l;
+    end
+    heap[j], f[j] = last, v;
+    local gk = g[k];
+    if(gk > 0) then
+      g[k] = -gk;
       visits = visits + 1;
       local d = k % 4;
       local t = (k - d) / 4;
-      local x, y = t % W2 + x0, floor(t / W2) + y0;
-      if(x == gx and y == gy) then goal = k; break; end
+      if(t == goal_t) then goal = k; break; end
+      local moves = came[k] % FROM;
+      local jumped = moves >= JUMP;
+      if(jumped) then moves = moves - JUMP; end
       for nd = 0, 3 do
-        if(nd ~= (d + 2) % 4 and not (jump[k] and nd ~= d)) then   -- (an exit sends straight on)
-          local nx, ny = x + DXY[nd][1], y + DXY[nd][2];
-          if(nx >= x0 and nx <= x1 and ny >= y0 and ny <= y1) then
-            local c = cost(nx, ny);
-            if(c < INF) then relax(nx, ny, nd, c + (nd ~= d and Router.TURN or 0), false, k); end
+        if(nd == d or not (jumped or nd == (d + 2) % 4)) then   -- (an exit sends straight on)
+          local u = t + STEP[nd];
+          local c = cost[u] or look(u);
+          if(c < INF) then
+            c = gk + (nd == d and c or c + TURN);
+            if(u == goal_t and nd ~= gd) then c = c + TURN; end
+            local was = g[u * 4 + nd];
+            if(not was or c < was) then reach(u, nd, c, k, moves, 0); end
           end
         end
       end
-      if(n.ug and not jump[k]) then
-        local dx, dy = DXY[d][1], DXY[d][2];
-        for j = 2, ug_max do
-          local bx, by = x + dx * j, y + dy * j;
-          if(bx < x0 or bx > x1 or by < y0 or by > y1) then break; end
-          if(map:ug_end(n, key(x + dx * (j - 1), y + dy * (j - 1)))) then break; end   -- (another pair's end between)
-          if(not (bx == gx and by == gy and d ~= gd)) then
-            local c = cost(bx, by);
-            if(c < INF) then relax(bx, by, d, c + (j - 1) * ug_step + ug_pen, true, k); end
+      if(n.ug and not jumped) then
+        local u = t + STEP[d];
+        for m = 2, ug_max do
+          if(ends[u]) then break; end   -- (another pair's end between)
+          u = u + STEP[d];
+          local c = cost[u] or look(u);
+          if(c < INF and not (u == goal_t and d ~= gd)) then
+            c = gk + (c + (m - 1) * ug_step + ug_pen);
+            local was = g[u * 4 + d];
+            if(not was or c < was) then reach(u, d, c, k, moves, JUMP); end
           end
         end
       end
@@ -157,25 +195,60 @@ function Router.route(map, n, e, pres, wide)
   local st = Router.stats;
   if(st) then st.calls = st.calls + 1; st.visits = st.visits + visits; if(not goal) then st.fails = st.fails + 1; st.fail_visits = st.fail_visits + visits; end end
   if(not goal) then return nil; end
-  local states = {};
-  local k = goal;
-  while(k) do
-    table.insert(states, 1, k);
-    k = came[k];
+  local states, jumps = {}, {}; -- (from the goal back)
+  local s = goal;
+  while(s ~= 0) do
+    states[#states + 1] = s;
+    jumps[#states] = came[s] % FROM >= JUMP;
+    s = (came[s] - came[s] % FROM) / FROM;
   end
   local tiles, ug_at, ug = {}, {}, 0;
-  for j, s in ipairs(states) do
-    local d = s % 4;
-    local t = (s - d) / 4;
-    local x, y = t % W2 + x0, floor(t / W2) + y0;
-    local nxt = states[j + 1];
-    local dir = nxt and nxt % 4 or gd;
-    local kind = (nxt and jump[nxt]) and "i" or (jump[s] and "o" or "b");
+  for i = #states, 1, -1 do
+    local d = states[i] % 4;
+    local t = (states[i] - d) / 4;
+    local x, y = t % W + ox, floor(t / W) + oy;
+    local dir = i > 1 and states[i - 1] % 4 or gd;
+    local kind = i > 1 and jumps[i - 1] and "i" or (jumps[i] and "o" or "b");
     if(kind == "i") then ug = ug + 1; ug_at[key(x, y)] = true; end
     if(kind == "o") then ug_at[key(x, y)] = true; dir = d; end
     tiles[#tiles + 1] = {x, y, dir, kind};
   end
   return {tiles=tiles, ug=ug, ug_at=ug_at};
+end
+
+-- Where a belt of net n could get to from its start within the window at all, what others take closed: a function of
+-- x, y. No Router.route in that window, or in a part of it, finds a way to a tile it is false for.
+function Router.reach(map, n, e, x0, y0, x1, y1)
+  local cost, ends, look, STEP, W, ox, oy = ground(map, n, INF, x0, y0, x1, y1);
+  local ug_max = n.ug_max or Router.UG_MAX;
+  local got, seen, states, size = {}, {}, {}, 0; -- (a state as in Router.route)
+  local function add(t, d)
+    local s = t * 4 + d;
+    if(not seen[s] and (cost[t] or look(t)) < INF) then
+      got[t], seen[s], size = true, true, size + 1;
+      states[size] = s;
+    end
+  end
+  add((e.s[2] - oy) * W + e.s[1] - ox, e.sd);
+  local i = 1;
+  while(i <= size) do
+    local d = states[i] % 4;
+    local t = (states[i] - d) / 4;
+    for nd = 0, 3 do
+      if(nd ~= (d + 2) % 4) then add(t + STEP[nd], nd); end
+    end
+    local u = t + STEP[d];
+    for m = 2, n.ug and ug_max or 0 do
+      if(ends[u]) then break; end
+      u = u + STEP[d];
+      if((cost[u] or look(u)) < INF) then
+        got[u] = true;
+        add(u + STEP[d], d); -- (an exit sends straight on)
+      end
+    end
+    i = i + 1;
+  end
+  return function(x, y) return x >= x0 and x <= x1 and y >= y0 and y <= y1 and got[(y - oy) * W + x - ox] == true; end
 end
 
 -- A net's belt on its tiles (the router's congestion), and off them.

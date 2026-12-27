@@ -163,14 +163,44 @@ const Chip = (() => {
   }
 
   // ---------------------------------------------------------------- the router (util/router.lua)
+  function routeWindow(map, { s: [sx, sy], g: [gx, gy] }, wide) {
+    const M = R.MARGIN * (wide || 1);
+    return [Math.max(map.x0, Math.min(sx, gx) - M), Math.max(map.y0, Math.min(sy, gy) - M), Math.min(map.x1, Math.max(sx, gx) + M), Math.min(map.y1, Math.max(sy, gy) + M)];
+  }
+  // Where a belt of net n could get to from its start within the window at all, what others take closed: a function of x, y
+  function reach(map, n, e, [x0, y0, x1, y1]) {
+    const W = x1 - x0 + 1, got = new Uint8Array(W * (y1 - y0 + 1)), seen = new Uint8Array(got.length * 4), shut = new Uint8Array(got.length), states = [];
+    const open = (x, y) => {
+      if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+      const t = (y - y0) * W + x - x0;
+      if (!shut[t]) shut[t] = map.closed(n, x, y) || map.others(n, map.key(x, y)) > 0 ? 2 : 1;
+      return shut[t] === 1;
+    };
+    const add = (x, y, d) => {
+      if (!open(x, y)) return;
+      const t = (y - y0) * W + x - x0;
+      if (seen[t * 4 + d]) return;
+      got[t] = seen[t * 4 + d] = 1;
+      states.push([x, y, d]);
+    };
+    add(e.s[0], e.s[1], e.sd);
+    for (let i = 0; i < states.length; i++) {
+      const [x, y, d] = states[i], [dx, dy] = DXY[d];
+      for (let nd = 0; nd < 4; nd++) if (nd !== (d + 2) % 4) add(x + DXY[nd][0], y + DXY[nd][1], nd);
+      for (let j = 2; n.ug && j <= R.UG_MAX; j++) {
+        const u = x + dx * j, v = y + dy * j;
+        if (!map.inside(u - dx, v - dy) || map.ugEnd(n, u - dx, v - dy)) break;
+        if (open(u, v)) { got[(v - y0) * W + u - x0] = 1; add(u + dx, v + dy, d); }   // (an exit sends straight on)
+      }
+    }
+    return (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && got[(y - y0) * W + x - x0] === 1;
+  }
   function route(map, n, e, pres, wide) {
     if (!e) return null;
     if (e.direct) return { tiles: [], ug: 0, ugAt: new Set() };
     const [sx, sy] = e.s, [gx, gy] = e.g, gd = e.gd;
     if (map.closed(n, sx, sy) || map.closed(n, gx, gy)) return null;
-    const M = R.MARGIN * (wide || 1);
-    const x0 = Math.max(map.x0, Math.min(sx, gx) - M), x1 = Math.min(map.x1, Math.max(sx, gx) + M);
-    const y0 = Math.max(map.y0, Math.min(sy, gy) - M), y1 = Math.min(map.y1, Math.max(sy, gy) + M);
+    const [x0, y0, x1, y1] = routeWindow(map, e, wide);
     const W2 = x1 - x0 + 1, T = W2 * (y1 - y0 + 1), N = T * 4;
     const g = new Float64Array(N).fill(Infinity), came = new Int32Array(N).fill(-1), jump = new Uint8Array(N), done = new Uint8Array(N);
     const sid = (x, y, d) => ((y - y0) * W2 + (x - x0)) * 4 + d;
@@ -242,7 +272,8 @@ const Chip = (() => {
     };
     const s0 = sid(sx, sy, e.sd);
     g[s0] = cost(sx, sy);
-    if (g[s0] === Infinity) return null;
+    // (the tile at the goal may be another belt's: then there is no need to go anywhere)
+    if (g[s0] === Infinity || cost(gx, gy) === Infinity) return null;
     push(s0, g[s0] + h(sx, sy));
     let goal = -1, visits = 0;
     while (heap.length > 0 && visits < R.VISITS) {
@@ -1146,26 +1177,26 @@ const Chip = (() => {
       return out;
     }
 
-    tryAt(s, c, nets, keep, wide) {
+    settle(s, c, nets, keep, wide, first) {
       s.at = { x: c.x, y: c.y, after: c.after, before: c.before };
       if (c.over) this.replace(s, c.over);
       this.put(s);
       if (keep || s.openEnds) this.keepHeads(s, nets, keep);
       let sum = 0;
-      for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity, wide); put(this.map, n); sum += routed(n); }
-      this.lost = nets.filter(n => !n.path); // (the second value of the mod's Plan:try_at)
+      this.lost = []; // (the second value of the mod's Plan:settle)
+      for (const n of nets) {
+        n.path = route(this.map, n, ends(n), Infinity, wide); put(this.map, n); n.shut = undefined; sum += routed(n);
+        if (!n.path && this.lost.push(n) && first) break;
+      }
+      return sum;
+    }
+    tryAt(s, c, nets, keep, wide, first) {
+      const sum = this.settle(s, c, nets, keep, wide, first);
       for (const n of nets) { take(this.map, n); n.path = null; n.shut = undefined; }
       this.take(s);
       if (c.over) this.unreplace(s);
       s.at = null;
       return sum;
-    }
-    settle(s, c, nets, keep, wide) {
-      s.at = { x: c.x, y: c.y, after: c.after, before: c.before };
-      if (c.over) this.replace(s, c.over);
-      this.put(s);
-      if (keep || s.openEnds) this.keepHeads(s, nets, keep);
-      for (const n of nets) { n.path = route(this.map, n, ends(n), Infinity, wide); put(this.map, n); n.shut = undefined; }
     }
     // How many cells of s's stage after it stand one straight on the end of the one before from spot c of s.
     chainLinks(s, c) {
@@ -1657,9 +1688,31 @@ const Chip = (() => {
     // every line through, the first spot past them that does; with no such spot, all of them again with the lines that had no way
     // from the best one laid first. Then the same with each line kept off the tiles before the block's other heads
     // (keepHeads), then in the wider window of layWide too, last in one wider still (R.FAR). [the spot, whether the heads are kept, the window to lay it in]
+    cutOff(s, ins, cands, wide) {
+      const off = [];
+      for (const n of ins) {
+        const heads = [];
+        let from = null, box = [Infinity, Infinity, -Infinity, -Infinity];
+        if (n.t === s) cands.forEach((c, j) => {
+          s.at = c;
+          const e = ends(n);
+          if (!e || e.direct || c.over) return;
+          const w = routeWindow(this.map, e, wide);
+          box = box.map((v, i) => i < 2 ? Math.min(v, w[i]) : Math.max(v, w[i]));
+          heads[j] = e.g; from = e;
+        });
+        s.at = null;
+        const reached = from && reach(this.map, n, from, box);
+        heads.forEach(([x, y], j) => { off[j] = off[j] || !reached(x, y); });
+      }
+      return off;
+    }
     openSpot(s, ins, cands, best) {
       const was = [...ins];
+      let off;
       for (const [keep, wide] of [[false], [true], [true, R.WIDE], [true, R.FAR]]) {
+        if (!keep || wide) off = this.cutOff(s, was, cands, wide);
+        const dead = [...off]; // the spots where a belt laid before all the others had no way: it has none in any order
         ins.splice(0, ins.length, ...was);
         for (let round = 0; round < ins.length; round++) {
           if (round) {
@@ -1668,8 +1721,10 @@ const Chip = (() => {
             ins.sort((p, q) => lost.includes(q) - lost.includes(p));
           }
           for (let i = round || keep ? 0 : C.TOP; i < cands.length; i++) {
-            this.tryAt(s, cands[i], ins, keep, wide);
+            if (dead[i]) continue;
+            this.tryAt(s, cands[i], ins, keep, wide, true);
             if (!this.lost.length) return [cands[i], keep, wide, true];
+            dead[i] = this.lost[0] === ins[0];
           }
         }
       }

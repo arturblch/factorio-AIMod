@@ -1,6 +1,5 @@
 require 'resource_source';
 
-require 'util/logger'
 require 'util/inventories'
 require 'util/recipes'
 require 'controllers/tasks/craftRecipeTask'
@@ -14,10 +13,6 @@ end
 
 function CraftResourceSource:provides_type(type)
   return self:find_recipe(type) ~= nil;
-end
-
-function CraftResourceSource:is_valid()
-  return true;
 end
 
 -- {type=type, qty=# wanted in inventory, player=player, machine=GoalMachine}

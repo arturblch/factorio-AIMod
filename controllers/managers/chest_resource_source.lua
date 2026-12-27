@@ -18,8 +18,10 @@ function ChestResourceSource:inventory()
   return self.entity.get_inventory(defines.inventory.chest);
 end
 
--- What a chest holds changes all the time, so unlike other sources it isn't
--- cached in `types`.
+function ChestResourceSource:is_valid()
+  return self.entity.valid;
+end
+
 function ChestResourceSource:provides_type(type)
   local inventory = self:inventory();
   return inventory ~= nil and inventory.get_item_count(type) > 0;

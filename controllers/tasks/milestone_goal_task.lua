@@ -3,7 +3,6 @@ require 'util'
 require 'util/logger'
 require 'util/inventories'
 require 'util/pickup'
-require 'controllers/tasks/fuel_building_task'
 require 'controllers/tasks/feed_machine_task'
 require 'controllers/tasks/collect_blueprint_output_task'
 require 'controllers/tasks/gatherResourcesTask'
@@ -129,17 +128,6 @@ function MilestoneGoalTask:toString()
   return "MilestoneGoalTask - " .. self.order;
 end
 
-local function blueprints(player)
-  local manager = storage.resource_managers[player.index];
-  local result = {};
-  for i, source in ipairs(manager and manager.sources or {}) do
-    if(source.blueprint and source:is_valid()) then
-      result[#result + 1] = source.blueprint;
-    end
-  end
-  return result;
-end
-
 -- The upkeep due now by the rules that are on, or nil. The tasks are marked
 -- `upkeep`: while one is on the stack, Preempt puts no other round above it.
 -- With nothing due the tick is noted (Preempt.done): Preempt asks again when that is long ago.
@@ -262,7 +250,7 @@ end
 -- look-ahead for the packs sees.)
 function MilestoneGoalTask.step(player, order, taken, goals, ahead, optional_from, slots)
   local powered, making = false, {};
-  for i, blueprint in ipairs(blueprints(player)) do
+  for i, blueprint in ipairs(Rule.blueprints(player)) do
     powered = powered or (blueprint.power == true and blueprint.generates ~= false);
     for j, pack in ipairs(packs_of(blueprint)) do
       making[pack] = true;

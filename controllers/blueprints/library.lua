@@ -13,10 +13,12 @@ BlueprintLibrary = {};
 
 local LIBRARY = require 'blueprints/library';
 
-local listed = {};  -- every blueprint in the list, in order
-local by_name = {};
-local variants = {}; -- name -> every layout of an entry with several (blueprint = {a, b})
+local listed = {};  -- the names of the list, in order, but for those left out
 local checks = {};  -- name -> {errors=, warnings=, flows=} from BlueprintString.parse
+-- What is made so far: orientation key -> name -> {first= the blueprint, every layout of it (an entry with several,
+-- blueprint = {a, b})}
+local STRAIGHT = Orientation.key(nil); -- (as the strings have them)
+local made = {[STRAIGHT]={}};
 
 -- Several entries set the last buildings of their string apart: those that stand against another blueprint's
 -- burners (`shared`), that are the end of a row it carries on (`anchor`), or that are ground kept for a bay built later
@@ -194,101 +196,76 @@ local function make(entry, layout, orientation)
   return nil, problem or table.concat(check.errors, "; "), check;
 end
 
-local STRAIGHT = Orientation.normal(nil);
-
--- Puts `entry` (as in blueprints/library.lua) into the library.
-local function add(entry)
-  entries[entry.name] = entry;
-  local layouts = type(entry.blueprint) == "table" and entry.blueprint or {entry.blueprint};
-  for k, layout in ipairs(layouts) do
-    local blueprint, problem, check = make(entry, layout, STRAIGHT);
+-- Every layout of `entry` in `orientation`, as `made` keeps them; `told`: what the game's log says of one that can't be.
+local function layouts_of(entry, orientation, told)
+  local result, check = {}, nil;
+  for k, layout in ipairs(type(entry.blueprint) == "table" and entry.blueprint or {entry.blueprint}) do
+    local blueprint, problem, found = make(entry, layout, orientation);
     if(blueprint) then
-      if(k == 1) then
-        listed[#listed + 1] = blueprint;
-        by_name[entry.name] = blueprint;
-        checks[entry.name] = check;
-      end
-      variants[entry.name] = variants[entry.name] or {};
-      table.insert(variants[entry.name], blueprint);
+      result[#result + 1] = blueprint;
+      if(k == 1) then result.first, check = blueprint, found; end
     else
-      log("AIMod: blueprint " .. tostring(entry.name) .. " (" .. tostring(layout) .. ") left out of the library: " .. problem);
+      log("AIMod: blueprint " .. tostring(entry.name) .. " (" .. tostring(layout) .. ") " .. told .. ": " .. problem);
     end
   end
+  return result, check;
+end
+
+-- The layouts of `name` turned and mirrored as asked, made when first asked for (nil: not in the library).
+local function oriented(name, orientation)
+  orientation = orientation or Orientation.base();
+  local key = Orientation.key(orientation);
+  made[key] = made[key] or {};
+  if(not made[key][name] and checks[name]) then
+    local result = layouts_of(entries[name], orientation, "can't be made in orientation " .. key);
+    -- A mirror turns the way an entity faces but not where a burner drill drops (to the left of its
+    -- front, whichever way it faces): a layout with one has no mirrored form, and is made turned only.
+    if(orientation.mirror and not result.first) then
+      result = oriented(name, {turns=orientation.turns, mirror=false});
+    end
+    made[key][name] = result;
+  end
+  return made[key][name];
+end
+
+-- Puts `entry` (as in blueprints/library.lua; the tests' own: tests/lib/fixtures.lua) into the library.
+function BlueprintLibrary.add(entry)
+  entries[entry.name] = entry;
+  local result, check = layouts_of(entry, Orientation.normal(nil), "left out of the library");
+  if(result.first) then
+    listed[#listed + 1] = entry.name;
+    checks[entry.name] = check;
+  end
+  made = {[STRAIGHT]=made[STRAIGHT]};
+  made[STRAIGHT][entry.name] = result;
 end
 
 for i, entry in ipairs(LIBRARY.entries) do
-  add(entry);
-end
-
--- The library turned and mirrored: orientation key -> {by_name=, variants=, listed=}, made when asked for.
-local turned = {};
-local oriented_library;
-function oriented_library(orientation)
-  local key = Orientation.key(orientation);
-  if(Orientation.is_identity(orientation)) then
-    return {by_name=by_name, variants=variants, listed=listed};
-  end
-  if(not turned[key]) then
-    local library = {by_name={}, variants={}, listed={}};
-    for i, canonical in ipairs(listed) do
-      local entry = entries[canonical.name];
-      local layouts = type(entry.blueprint) == "table" and entry.blueprint or {entry.blueprint};
-      for k, layout in ipairs(layouts) do
-        local blueprint, problem = make(entry, layout, orientation);
-        if(blueprint) then
-          if(k == 1) then
-            library.listed[#library.listed + 1] = blueprint;
-            library.by_name[entry.name] = blueprint;
-          end
-          library.variants[entry.name] = library.variants[entry.name] or {};
-          table.insert(library.variants[entry.name], blueprint);
-        else
-          log("AIMod: blueprint " .. tostring(entry.name) .. " (" .. tostring(layout) .. ") can't be made in orientation " .. key .. ": " .. problem);
-        end
-      end
-    end
-    -- A mirror turns the way an entity faces but not where a burner drill drops (to the left of its
-    -- front, whichever way it faces): a layout with one has no mirrored form, and is made turned only.
-    if(orientation.mirror) then
-      local straight = oriented_library{turns=orientation.turns, mirror=false};
-      for i, canonical in ipairs(listed) do
-        local name = canonical.name;
-        if(not library.by_name[name]) then
-          library.by_name[name] = straight.by_name[name];
-          library.variants[name] = straight.variants[name];
-          table.insert(library.listed, i, straight.by_name[name]);
-        end
-      end
-    end
-    turned[key] = library;
-  end
-  return turned[key];
+  BlueprintLibrary.add(entry);
 end
 
 -- the one code and tests refer to by name
-BurnerToFurnaceBlueprint = by_name.BurnerToFurnace;
-
--- One more blueprint, as in the list (the tests' own: tests/lib/fixtures.lua).
-function BlueprintLibrary.add(entry)
-  add(entry);
-  turned = {};
-end
+BurnerToFurnaceBlueprint = made[STRAIGHT].BurnerToFurnace.first;
 
 -- The blueprint `name` in orientation `orientation` ({turns=, mirror=}; default: the base's, see
--- util/orientation.lua): every layout turned and mirrored as asked, made once. The canonical one
--- (turns 0, no mirror) is the library's own.
+-- util/orientation.lua): every layout turned and mirrored as asked, made once.
 function BlueprintLibrary.get(name, orientation)
-  return oriented_library(orientation or Orientation.base()).by_name[name];
+  local layouts = oriented(name, orientation);
+  return layouts and layouts.first;
 end
 
 -- Every layout of the blueprint `name` (one but for an entry with several), in the orientation.
 function BlueprintLibrary.variants(name, orientation)
-  return oriented_library(orientation or Orientation.base()).variants[name] or {};
+  return oriented(name, orientation) or {};
 end
 
 -- Every blueprint of the library, in its order, in the orientation.
 function BlueprintLibrary.listed(orientation)
-  return oriented_library(orientation or Orientation.base()).listed;
+  local list = {};
+  for i, name in ipairs(listed) do
+    list[#list + 1] = BlueprintLibrary.get(name, orientation);
+  end
+  return list;
 end
 
 -- The checks of a listed blueprint: {errors=, warnings=, flows=} (of the canonical layout).

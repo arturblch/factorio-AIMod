@@ -13,14 +13,6 @@ require 'controllers/tasks/hand_smelt_task'
 ]]
 HandSmeltResourceSource = ResourceSource:new();
 
-function HandSmeltResourceSource:compute_types()
-  self.types = {{type=self.item}};
-end
-
-function HandSmeltResourceSource:is_valid()
-  return true;
-end
-
 function HandSmeltResourceSource:gather(opts)
   opts.machine:pushSingle(HandSmeltTask:new{item=opts.type, qty=opts.qty});
 end

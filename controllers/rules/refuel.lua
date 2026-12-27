@@ -1,5 +1,6 @@
 require 'util'
 require 'util/inventories'
+require 'util/nearest'
 require 'controllers/rules/rule'
 -- (the tasks they hand out are loaded by MilestoneGoalTask: requiring them here would be circular)
 
@@ -110,7 +111,7 @@ function Refuel:run(context)
         sources[#sources + 1] = {blueprint=blueprint, position=outputs[1].entity.position};
       end
     end
-    table.sort(sources, function(a, b) return util.distance(at, a.position) < util.distance(at, b.position); end);
+    Nearest.sort(sources, at);
     -- totals: the reserved fuel stays in the inventory besides the round's
     for i, source in ipairs(sources) do
       tasks[#tasks + 1] = CollectBlueprintOutputTask:new{blueprint=source.blueprint, type=fuel, qty=reserved + wanted,

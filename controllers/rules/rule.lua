@@ -34,15 +34,31 @@ function Rule:applies(player)
   return self.when == nil or self.when(player);
 end
 
--- The blueprints of ours that stand.
+local kept; -- while the rules are asked (Rule.round): {[resource manager] = its Rule.blueprints}, else nil
+
+-- The blueprints of ours that stand, in the order they were built; the list is not the caller's to change. Every
+-- building is looked at, 0.4-1.4 ms a call.
 function Rule.blueprints(player)
   local manager = storage.resource_managers and storage.resource_managers[player.index];
+  if(not manager) then return {}; end
+  if(kept and kept[manager]) then return kept[manager]; end
   local result = {};
-  for i, source in ipairs(manager and manager.sources or {}) do
+  for i, source in ipairs(manager.sources or {}) do
     if(source.blueprint and source:is_valid()) then
       result[#result + 1] = source.blueprint;
     end
   end
+  if(kept) then kept[manager] = result; end
+  return result;
+end
+
+-- Returns `ask(...)`, which asks rule after rule: Rule.blueprints, wanted a dozen times, is worked out once
+-- meanwhile. A rule only hands out tasks: it builds nothing and takes nothing down itself.
+function Rule.round(ask, ...)
+  if(kept) then return ask(...); end
+  kept = {};
+  local result = ask(...);
+  kept = nil;
   return result;
 end
 

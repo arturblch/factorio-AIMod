@@ -37,10 +37,6 @@ function ResearchResourceSource:provides_type(type)
   return ResearchResourceSource.technology_for(self.player.force, type) ~= nil;
 end
 
-function ResearchResourceSource:is_valid()
-  return true;
-end
-
 -- {type=type, qty=# wanted in inventory, player=player, machine=GoalMachine}
 function ResearchResourceSource:gather(opts)
   local tech = ResearchResourceSource.technology_for(opts.player.force, opts.type);

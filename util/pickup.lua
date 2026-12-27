@@ -17,9 +17,8 @@ Pickup = {};
 Pickup.EVERY = 10;      -- ticks between looks around
 Pickup.STACKS = 2;      -- of each item, at most, in the inventory
 Pickup.FREE_SLOTS = 10; -- empty slots left alone
--- blueprints whose first building is further away are skipped without a look
--- at their outputs (a blueprint is a few tiles across, the reach 10 tiles)
-local NEAR = 40;
+-- an output whose building stands further off is out of reach (10 tiles; a building is 9 across at most)
+local NEAR = 20;
 
 -- How many more of `item` the inventory takes on the way.
 function Pickup.room(player, item)
@@ -34,13 +33,26 @@ function Pickup.room(player, item)
   return math.max(0, math.min(Pickup.STACKS * stack - have, partial + free * stack));
 end
 
-local function near(player, blueprint)
-  local entity = blueprint:entity(1);
-  if(not entity) then
-    return true;
+-- Whether an output of `blueprint` may be in reach from `at`. Kept for each blueprint, as buildings don't move: where
+-- its first output stands and how far from that one another may be in reach.
+local around = setmetatable({}, {__mode="k"});
+local function near(at, blueprint)
+  local place = around[blueprint];
+  if(not place) then
+    local first = blueprint.outputs[1];
+    local entity = first and blueprint:entity(first.building);
+    if(not entity) then
+      return first ~= nil;
+    end
+    local from, far = blueprint.buildings[first.building].position, 0;
+    for i, output in ipairs(blueprint.outputs) do
+      far = math.max(far, util.distance(from, blueprint.buildings[output.building].position));
+    end
+    place = {x=entity.position.x, y=entity.position.y, distance=NEAR + far};
+    around[blueprint] = place;
   end
-  local dx, dy = entity.position.x - player.position.x, entity.position.y - player.position.y;
-  return dx * dx + dy * dy <= NEAR * NEAR;
+  local dx, dy = place.x - at.x, place.y - at.y;
+  return dx * dx + dy * dy <= place.distance ^ 2;
 end
 
 -- Takes into the inventory what the outputs of the player's blueprints within
@@ -51,18 +63,19 @@ function Pickup.sweep(player)
   if(not manager or not player.character or not Rules.on(player, "pickup")) then
     return taken;
   end
+  local at = player.position;
   for i, source in ipairs(manager.sources or {}) do
     local blueprint = source.blueprint;
-    -- (near first: whether it stands asks every building of it, and this is asked
-    -- every few ticks of every blueprint)
-    if(blueprint and near(player, blueprint) and source:is_valid()) then
-      local seen = {};
+    if(blueprint and near(at, blueprint)) then
+      local seen, stands = {}, nil;
       for j, output in ipairs(blueprint.outputs) do
         if(not seen[output.type]) then
           seen[output.type] = true;
           for k, found in ipairs(blueprint:outputsForProduct(output.type)) do
             if(found.available > 0 and player.can_reach_entity(found.entity)) then
-              local count = math.min(found.available, Pickup.room(player, output.type));
+              -- (asked only once there is something to take: it looks at every building)
+              if(stands == nil) then stands = source:is_valid(); end
+              local count = stands and math.min(found.available, Pickup.room(player, output.type)) or 0;
               local inserted = count > 0 and player.insert{name=output.type, count=count} or 0;
               if(inserted > 0) then
                 found.inventory.remove{name=output.type, count=inserted};
