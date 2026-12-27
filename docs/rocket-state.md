@@ -12,6 +12,8 @@ Branch `rocket-loop`. Rules of an iteration: `docs/rocket-loop.md`.
 - How it ended: stalled at 404.2 in `land-mine`, the same end as the run before (military packs by hand). The one
   research left on the way is `rocket-silo`, which needs 1000 utility packs nobody makes (5c-5e).
 - `.claude/saves/` is stale: make anew before a step needs one ("Runs from a save"), or use the best run's.
+- 9597283 (2026-12-27, user, outside the rounds): shorter, quicker code, the accepted game to the byte (`.claude/runs/2026-12-27-code-speed/result.md`);
+  best run, saves, snapshots stay valid, compare with 6a0c8ae as before; line numbers in earlier rounds' files are of the old code.
 
 ## Current blocker and checkpoints
 
@@ -46,6 +48,7 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 
 ### The next round's blocker: the bot stalls between two steam engines (`.claude/runs/2026-12-26-battery/`)
 
+- Round under way: `.claude/runs/2026-12-27-bot-stuck/` (`analysis.md` done, the planner at work).
 - An older fault of the accepted code (`verdict.md` section 2, `watch-verdict.md`; proved on the best run's save too): in
   the 0.5 slit between two engines of the power row the pathfinder has no route and `squeeze_out` finds no way; the
   furnace collecting then never ends (a round of 11 takes 70 s, the unreachable mark lasts 60 s).
@@ -137,8 +140,6 @@ Open, holds nothing yet:
   example, (c) no limit but the 20-minute stall. Recommended: (b), asked when it happens.
 
 Answered 2026-12-26:
-- Accept the round with two joins on seed 1? Yes ("Принять врезки"). With the power row on seed 4 that can't be
-  extended, and commit without push? Yes ("Принять раунд").
 - Production science, placement: A (the first try's code) or B (the late stages `bricks` and `production` are placed last and move
   nothing placed before)? B ("Давай вариант Б"): the new placement rule is approved. Taken with it, rule 7 only: seed 4 `all` (did not
   stand before either), seed 1 `labs` loses the red circuit belt, the first try's three gains are gone. Anything else worse is asked anew.
