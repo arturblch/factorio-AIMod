@@ -56,6 +56,25 @@ T.describe("Router", function()
     for _, t in ipairs(path.tiles) do T.falsy(t[1] == 6, "nothing on the wall") end
   end)
 
+  -- (pipes: an end joins the nearest one that looks its way, whoever laid it)
+  T.it("jumps over an end of a pair that stands only across its line", function()
+    for along = 0, 1 do
+      local map = grid()
+      wall(map, 6, 0, 20)
+      map.ends[SiteMap.key(6, 5)] = along
+      local e = { s = { 2, 5 }, sd = 1, g = { 10, 5 }, gd = 1 }
+      local path = Router.route(map, net("a", true), e, INF)
+      T.truthy(path, "a way")
+      local rows = {}
+      for _, t in ipairs(path.tiles) do if t[4] == "i" then rows[#rows + 1] = t[2] end end
+      T.eq(#rows, 1, "one pair")
+      T.eq(rows[1] == 5, along == 0, "under the wall in row " .. rows[1])
+      for y = 0, 20 do map.ends[SiteMap.key(6, y)] = along end
+      T.eq(Router.route(map, net("a", true), e, INF) ~= nil, along == 0, "with one in every row")
+      T.eq(Router.reach(map, net("a", true), e, 0, 0, 20, 20)(10, 5), along == 0, "reach says the same")
+    end
+  end)
+
   -- a belt can't turn back on its own tile to face the way an underground entrance wants
   T.it("never crosses itself to turn into an underground entrance", function()
     local map = grid()

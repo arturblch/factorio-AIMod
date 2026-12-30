@@ -252,6 +252,8 @@ end
      tail's belt goes on from the row it carries on): not a port
    - stocks: {[n]=item}; (optional) what the chest that is the n-th building is stocked with, for a machine that takes
      two items from chests
+   - joins: {[n]=fluid}; (optional) the n-th building, a pipe or a tank, is joined to the tank of ours that holds the
+     fluid, besides what `fluid_in` brings (rule connect_pipes), kept as data.joins
    - keeps: items; (optional) the ends of these feed only copies of the same
      blueprint (the gears at the end of a science column), kept as
      data.keeps: no other block takes from them
@@ -935,8 +937,9 @@ function BlueprintString.parse(spec)
     if(power and not kinds["offshore-pump"] and not spec.anchor) then
       errors[#errors + 1] = "a power blueprint needs an offshore pump";
     end
-    -- (a shore blueprint without a generator, a chemical plant on a pump, runs on our power as it takes our water)
-    if(power and not kinds["generator"] and not kinds["assembling-machine"]) then
+    -- (a shore blueprint without a generator, a chemical plant on a pump, runs on our power as it takes our water; one with
+    -- neither only sends the water on, `fluid_out`)
+    if(power and not kinds["generator"] and not kinds["assembling-machine"] and not spec.fluid_out) then
       errors[#errors + 1] = "a power blueprint needs a generator (a steam engine)";
     end
     for i, part in ipairs(parts) do
@@ -960,6 +963,12 @@ function BlueprintString.parse(spec)
   if(not power and not kinds["rocket-silo"] and not fluid and not spec.port_of and not spec.fluid_out and not spec.sends and #outputs == 0 and #pack_list == 0 and not kinds["lab"]) then
     errors[#errors + 1] = "nothing ends where the bot can take it (a furnace's result, a chest) or in a lab";
   end
+  for i, fluid in pairs(spec.joins or {}) do
+    local kind = parts[i] and parts[i].kind;
+    if(kind ~= "pipe" and kind ~= "pipe-to-ground" and kind ~= "storage-tank") then
+      errors[#errors + 1] = "no pipe or tank to join to " .. fluid .. " (" .. (parts[i] and label(i) or "building " .. i) .. ")";
+    end
+  end
   if(spec.product) then
     local found = false;
     for i, output in ipairs(outputs) do
@@ -970,7 +979,7 @@ function BlueprintString.parse(spec)
     end
   end
   return {name=spec.name, far=spec.far, port_of=spec.port_of, fluid_in=spec.fluid_in,
-    fluid_in_at=spec.fluid_in_at,
+    fluid_in_at=spec.fluid_in_at, joins=spec.joins,
     fluid_out=spec.fluid_out, resource=spec.resource, geometry=tiles, buildings=buildings, inputs=inputs, outputs=outputs, stock=#stock > 0 and stock or nil,
           partial=spec.partial, tail=spec.tail, carried=spec.carried, lab=spec.lab,
           sends=spec.sends, takes=spec.takes, fed_by=spec.fed_by, takes_from=spec.takes_from, keeps=spec.keeps, port_in=port_in, port_out=port_out, ports=#ports > 0 and ports or nil,

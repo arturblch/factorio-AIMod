@@ -31,6 +31,13 @@ local function oil(name, blueprint, x, y, drains, extra)
   for k, v in pairs(extra or {}) do site[k] = v end
   return site
 end
+-- the lubricant block, its ports likewise: crude a tile east of its pipe, water there too or from `port`
+local function lubricant_block(name, x, y, drains, extra)
+  local site = { name = name, blueprint = "LubricantRefinery", x = x, y = y, drains = drains,
+    sources = { { x = 14.5, y = 3.5, fluid = "crude-oil" }, not (extra and extra.port) and { x = 14.5, y = 5.5, fluid = "water" } or nil } }
+  for k, v in pairs(extra or {}) do site[k] = v end
+  return site
+end
 local function light(rate) return { x = 6.5, y = -0.5, fluid = "light-oil", rate = rate } end
 local function gas(rate) return { x = 10.5, y = 18.5, fluid = "petroleum-gas", rate = rate } end
 local function lubricant(rate) return { x = 6.5, y = 18.5, fluid = "lubricant", rate = rate } end
@@ -170,6 +177,12 @@ local PHASES = {
     -- one refinery on basic processing first, the rest after 5 minutes, on the ground kept
     oil("in two goes, all drained", "RefineryStart", -39, 6, { light(18.3), gas(34.8), lubricant(1.3) },
       { after = { tick = 18000, blueprint = "RefineryRest", recipe = "advanced-oil-processing" } }),
+    -- the block of the order: only its gas taken, as in the base, till its light oil is full (555 crafts); and all of it taken,
+    -- its water from the port on the shore, joined by the script where the bot lays a line
+    lubricant_block("lubricant, only gas", -18, 6, { { x = 5.5, y = -0.5, fluid = "petroleum-gas" } }),
+    lubricant_block("lubricant with its port, all drained", 3, 6, { { x = 5.5, y = -0.5, fluid = "petroleum-gas" },
+      { x = 0.5, y = 1.5, fluid = "light-oil" }, { x = 1.5, y = 9.5, fluid = "lubricant" } },
+      { port = { blueprint = "WaterPort", x = 14, y = 8 }, pipes = { { 14, 7 }, { 14, 6 }, { 14, 5 } } }),
   } },
   -- steel and plastic that leave on belts (of these the order builds SteelFurnaceLine); `measure`: the minutes at the end the rates are taken over
   { name = "bulk", research = "mining-productivity-1", ticks = 72000, measure = 5, sites = {
@@ -367,9 +380,9 @@ end
 
 -- the refineries' crafts and what the machines and tanks hold, a line every 5 minutes
 local function watch_oil(site, minute)
-  local made, tanks = 0, {}
+  local made, most, tanks = 0, 0, {}
   for _, m in ipairs(site.machines) do
-    if m.entity.name == "oil-refinery" then made = made + m.entity.products_finished end
+    if m.entity.name == "oil-refinery" then made, most = made + m.entity.products_finished, most + 60 end
   end
   for _, tank in ipairs(site.tanks) do
     local fluid = tank.get_fluid(1)
@@ -379,8 +392,8 @@ local function watch_oil(site, minute)
   for fluid, n in pairs(site.taken) do out[fluid] = string.format("%.1f", (n - (site.taken_before[fluid] or 0)) / 300) end
   site.taken_before = {}
   for fluid, n in pairs(site.taken) do site.taken_before[fluid] = n end
-  site.log[#site.log + 1] = string.format("  to minute %d: refineries made %d in 5 minutes (180 at full work); out a second %s; tanks %s",
-    minute, made - site.made_before, fmt(out), fmt(tanks))
+  site.log[#site.log + 1] = string.format("  to minute %d: refineries made %d in 5 minutes (%d at full work); out a second %s; tanks %s",
+    minute, made - site.made_before, most, fmt(out), fmt(tanks))
   site.made_before = made
 end
 
@@ -511,6 +524,13 @@ local function make_site(spec)
       direction = defines.direction[belt[3]] }
   end
   for _, p in ipairs(spec.pipes or {}) do Lab.entity("pipe", { spec.x + p[1] + 0.5, spec.y + p[2] + 0.5 }) end
+  if spec.port then -- (a second blueprint beside it, on a shore made for it)
+    local at = { name = spec.name, blueprint = spec.port.blueprint, x = spec.x + spec.port.x, y = spec.y + spec.port.y }
+    for _, tile in ipairs(BlueprintLibrary.get(at.blueprint).geometry) do
+      if tile.tile == "water" then Lab.water(at.x + tile.position.x, at.y + tile.position.y) end
+    end
+    if not build(at) then return nil end
+  end
   pole_beside(spec)
   if spec.pole then
     local source = Lab.entity("electric-energy-interface", { spec.x + spec.pole.x - 2, spec.y + spec.pole.y })

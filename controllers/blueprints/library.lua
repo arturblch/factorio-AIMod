@@ -148,6 +148,7 @@ local function make(entry, layout, orientation)
     port_of=entry.port_of,
     fluid_in=entry.fluid_in,
     fluid_in_at=entry.fluid_in_at,
+    joins=entry.joins,
     fluid_out=entry.fluid_out,
     product=entry.product,
     partial=entry.partial,

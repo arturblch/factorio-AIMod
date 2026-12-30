@@ -11,6 +11,9 @@
    - fluid_in, fluid_out: (optional) the fluid its machine takes by pipe, and the one its tank holds: rule
      connect_pipes lays the pipe from the one to the other
    - fluid_in_at: (optional) which of its buildings the pipe joins (a pipe of its own); else its machine
+   - joins: (optional) more pipes to it, {[which of its buildings, a pipe or a tank]=fluid}: each is joined to the tank of ours
+     that holds the fluid (a tank of the block's own gives to that one as well as it takes). It gets its `fluid_in` only once
+     all of these are joined
    - far: (optional) how far, in tiles, its resource is looked for once none is found near; the map is
      generated that far round first (crude oil lies 200 to 450 tiles out)
    - product: (optional) what it is there for; checked against its outputs
@@ -189,6 +192,9 @@ local BLUEPRINTS = {
   -- utility science (tools/make-utility-science.js)
   ["utility-science-line"] = "0eNql2d1u4ygUB/BXQVzblfEX2Psce7UajbBDE7QOWIC3E1V595GTJulsTH2Oe1W1SX+2gf85gbzTbpjU6LQJtH2ng+zUQFv6d9CDDifie61Mr1oiDVGD6oPTPVFmr40iR9kf5p+dCm9KGRLeLHl18nh/xSdEklH2/97fOpmdckTJ/vAX6WQIyun5Xb12/aSDTz5on5DR2V55r82eTEYHT6TZkcG+kZ0y/nJnwU19mJzyxBrSqSF4Eg4ykL0l1iRkmDqne2kC6U7zbehRXV93k5nf6ey0PyTEB6UG8urskUjSH5QPyeWWPdEm2NvfaEJ1UEfafhqthOreGk/bf96p13sjh3kAjTwq2tLpOn7px/ilM0nPCdVmp37Rlp1/JFSZoINWV+Hyy+mnmY6dcrRlyU2abzwNNt07O5kdTehovQ7amvlqv2ibvVQJPdGWZS/VOaE77VR/fZnl5+QJzu9wcNL40bqQzoMXh5/ccoEtwCzDsCWYzTFsBWYLDFuD2RLDcjBbYVgBZmsM24BZjmFZBnYFymVgt0G58KAxVNJYgU4wA7klOsIwt0JnGObW6BDDXI5OMcwV6BjD3AadY5CbZ+ggw1yGDjLMzdFBhrkFPsgw+BG4y8eia4NfiXL+JCc0nMYZ0WacAl26UIW4ULF+ITuF2JXwHTAHDRW+BcJcfA+EuQ1ixPk3prbIEBdi2XfmtmD4vgPKQZHjGw8MLvCdBwaX+NYDgyt874HBNb75wGCO7z4wWODbDwxu8P0HBJcZvgHBYLahA8Fk/G6QgQpgid8PAmH8jhAI4/eEQBjfE4EwvikCYXxXBML4vSEMrvCbQyCM3x0C4Q3bQ6D8iJ70Xh27QZt9+nEAl+bxxVH9XxcJdarXl88Ft7O/9HpAl85nckufEqpHPrXxygXl4uu8eKnOS8YjioM1+/QgzU7t0rhXr3iPBGpnTXo70YuMQ0zh4CO5m8QjkkBLzdPcLLkN2C2ih4aL51rZH/AXhStbfuKarQDVGpCvAPUaUIDHhuMOVOsSLLMMN+wVat2KyJPXyHpwa8jl5R7vFeB1OM3/6GxnQ3o55l/Kf80B+Wef9iFLhkDmP1/xGqRXfKoE66ezGeCJi1iNXRQZYgzr5Wfm+cZZF3/OeuR7jOfrFYh7fl7+S+WMlxuXAZCvNq4KASoL/BE7f5TDkN476GgHFdfLyHzybVwT4QRyeTTfKQq8ASyO5usQiww5XWLFY0iPx4rC4vSLHPDIPFYVlskCMYqRsiDKjfO+sSyICnHPsNyKeuNCAPJ847oQoO/cBC7G/OuqIJpt3KUq/Ejof8r5y6tVnTdVmZdNU7OS5+fzbyhFh5I=",
   ["battery-plant"] = "0eNqVlNFunDAQRX/FmmezWhvYZHnMb1RVZcx0sWRsyx7arlb8e2VINk0DEfvIjO+Ze8XYN2jtiCEaR9DcwKoWLTTwoogwXlmwylHDFNM9DkYru1SYd0stEfM/mYne5QZhYsp1zDvMZe1DwPja4KydmQbTom7RzmLq0UTmfzvOlDYda69MsWACMuoVsTi6xKiPfrz0wMEQDtD8Y5qD0d4laL7dIJmLUzbncGrAfGyJARMH4zr8A42YvnNAR4YMLqL54/rDjUOLERrB38RvkYs5MnAIPhky3uUBGXWoOVyhKQ/1xKEzEfXSfeYQUZvw0cGnSfI+Kaf9zD++8utDPa3Iyw/ygnxxiX503bbR+n+jQq5wq93ccotbrWDrOzZvSzHvzrbV43rm0y6I/Bry9A5xCSNh3PYh1hHPOxDya8T5AcTGBojjnUFRuRR8pCJfq+1dOu35VULs5oqHuHI3Vz7ELXdzy4e471chDcraAi1qikYXwVvchucHIT8zvzCmuVuf5LmuZHU+n0T1JKfpL7kgy7A=",
+  -- water for a block inland, and the lubricant block by the crude tank (tools/make-lubricant.js draws them)
+  ["water-port"] = "0eNptkNFqwzAMRX9F6NkdJE064h/ZwxhDaZRWLJGN7awrIf8+nK6lkD0JIc65kmZsh4l9EE1oZxyo5QEtvlHiAN6FZIEUXN/HswsMfho9kHZA4MUziCYHBIn0y0DvAlzOlCAm0i6C6EDaoUFJPKJ9SjIoR6cR7fuMUU5KQw5XGhktXnI2LgZFO/5BWywfBlmTJOEbsjbXT53GlgPawtzRmFygE+/yPmjQuyhJnGZ5Fr3UBq9rXRaz0ZQPTT5ti+//8PJ/fP/A79/a5W9tPdWTx2AngY+3aZUP/eYQ164+lE1dlVXTHIrqtVyWX0CijNQ=",
+  ["lubricant-refinery"] = "0eNqVk11uwyAQhK+C9hlHseOfhjP0BlVVEbx1VsVgAYkaRb57RWKnae0q7iNi+WZndjnDTh+wc2QCiDNouUMNAp4PO0dKmiCYZA7fyaA7MWuYrI/SKKxZ56xC78k0nEmm9tiSkpp1WpoQCyl4tkd5PDFLOpYEaT4YSrVn79YxPQpwpqnZh1jFpKlZIz1woIAtiLveOJCyxoN4OYOnxkgd2zWyRRBwg0HPgUyNnyDS/pUDmkCB8Prscji9mUO7Qwci5eNz30qtE9SogiOVdFYjcOisp0DWRJ3IWxUcTiDWq6Lv+YSW3WiWdDImNoNZD5x8VfQcanKortdpxsGhoi5CxpiTSPuOGmaUN98+gnWywSQmPVXOBuHqt3A+A81v0HGyyWWyU2wxYIsJ9s7O/YAmWsVNq4vVE4VqUCjnky8X+i8HTDqPqX50kQSbNM4eTP13P/mSIJ8WYzd/L8YMd7vQ9bi2m3nX6fp/v6B6gEsfzDLdPABkSwFx3+IXP6Lzl+uizLZFnuXbbZnmVdb3XzqImHw=",
 };
 
 return {
@@ -406,6 +412,13 @@ return {
     -- plant is in the order, its plates from chests the bot stocks: 667 of each for all 1000 packs of `rocket-silo`)
     {name="BatteryPlant", blueprint="battery-plant", sends="battery",
       stocks={[5]="iron-plate", [6]="copper-plate"}, fluid_in="sulfuric-acid", fluid_in_at=4},
+    -- the lubricant (2026-12-27; tools/make-lubricant.js), not by RefineryAdvanced (three refineries, 60 crude a second, water it has no
+    -- line for): one refinery of its own beside the crude tank, its water from a port on the shore. The block's gas tank is joined to the
+    -- common one (`joins`): a cycle gives 55 gas for the 45 of basic processing, so the plastic has no less on the same crude.
+    -- Its light oil fills a tank nothing empties yet; full (555 cycles), it stops the refinery, with 13 900 lubricant made
+    {name="WaterPort", blueprint="water-port", resource="water", fluid_out="water"},
+    {name="LubricantRefinery", blueprint="lubricant-refinery", fluid_in="crude-oil", fluid_in_at=11, fluid_out="lubricant",
+      joins={[12]="water", [6]="petroleum-gas"}},
     {name="UtilityScienceLine", blueprint="utility-science-line",
       takes={"battery", "electronic-circuit", "engine-unit", "processing-unit", "low-density-structure"},
       sends={"battery", "electronic-circuit", "engine-unit", "processing-unit", "low-density-structure"},

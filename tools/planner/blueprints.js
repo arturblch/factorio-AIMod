@@ -314,6 +314,10 @@ const Blueprints = (() => {
       useAt(sentFrom, tail, lane);
       ports.push({ index: tail, item, kind: 'out', lane });
     }
+    for (const [i, name] of Object.entries(spec.joins || {})) {
+      const p = parts[i - 1];
+      if (!p || !['pipe', 'pipe-to-ground', 'storage-tank'].includes(p.type)) return { problem: `no pipe or tank to join to ${name} (${p ? p.name + ' ' + i : 'building ' + i})` };
+    }
     // what the belts on from belt i carry in the end: what its own line adds further on belongs on it too
     const leads = i => {
       const seen = new Set([i]), todo = [i], items = new Set();

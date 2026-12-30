@@ -206,6 +206,10 @@ return {
           build = {"BatteryPlant"},
           on_top = true,
           needs = {researched = {"battery"}, stages = {"processors"}}},
+        {key = "lubricant",
+          build = {"WaterPort", "LubricantRefinery"},
+          on_top = true,
+          needs = {researched = {"lubricant"}, stages = {"batteries"}}},
       }},
   },
 };

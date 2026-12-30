@@ -20,6 +20,8 @@ local log = Logger.makeLogger("ConnectPipes");
   tile it broke at; one there was no way for is
   planned anew; TRIES times at most. A tank no way leaves any more (all its outlets taken or shut in) gives a further
   taker its fluid from a pipe that is on it already (`branch`).
+  A blueprint with `joins` (LubricantRefinery: water, and its gas into the common tanks) gets its `fluid_in` last.
+  A line keeps off the open end of a row that is still to grow (`open_ends`) while there is another way.
 ]]
 ConnectPipes = Rule:new{name="connect_pipes", kind="upkeep", field=true,
   does="pipes the crude of a pumpjack into the oil port's tank, mostly underground"};
@@ -55,27 +57,26 @@ local function joints(entity)
   return result;
 end
 
--- Whether the crude of `pumpjack` gets into `tank`: a pumpjack is in no fluid
--- segment itself, what stands at its output is.
-function ConnectPipes.joined(pumpjack, tank)
-  local segment = tank.get_fluid_segment_id(1);
-  if(pumpjack.type == "pipe") then return pumpjack.get_fluid_segment_id(1) == segment; end
-  for i, connection in ipairs(pumpjack.get_fluid_box_pipe_connections(1)) do
-    local into = connection.target;
-    if(into and into.get_fluid_segment_id(connection.target_fluidbox_index) == segment) then return true; end
-  end
-  return false;
-end
-
--- what carries a fluid and joins what stands beside it
-ConnectPipes.FLUID = {"pipe", "pipe-to-ground", "storage-tank", "pump", "assembling-machine", "mining-drill"};
-
 -- The fluid segment of `entity`'s box `index`, or nil (a machine's boxes have none).
 local function segment_of(entity, index)
   if(entity.fluids_count < (index or 1)) then return nil; end
   local ok, id = pcall(entity.get_fluid_segment_id, index or 1);
   return ok and id or nil;
 end
+
+-- Whether the crude of `pumpjack` gets into `tank`: a pumpjack is in no fluid
+-- segment itself, what stands at its output is.
+function ConnectPipes.joined(pumpjack, tank)
+  local segment, own = tank.get_fluid_segment_id(1), segment_of(pumpjack);
+  if(own) then return own == segment; end
+  for i, connection in ipairs(pumpjack.get_fluid_box_pipe_connections(1)) do
+    if(connection.target and segment_of(connection.target, connection.target_fluidbox_index) == segment) then return true; end
+  end
+  return false;
+end
+
+-- what carries a fluid and joins what stands beside it
+ConnectPipes.FLUID = {"pipe", "pipe-to-ground", "storage-tank", "pump", "assembling-machine", "mining-drill"};
 
 -- plain pipes of the tank's segment a pumpjack's line is tried into, besides the tank, and routes tried at most
 local TAPS = 4;
@@ -100,8 +101,8 @@ end
 -- takes them, over the ground the plan of the base holds for nothing; nil when
 -- there is no way. A pumpjack is left turned the way the line starts. `tap`
 -- (optional): into a pipe of the tank's segment too, as a pumpjack's line does
--- (what is left of one starts at a pipe).
-function ConnectPipes.path(player, from, to, tap)
+-- (what is left of one starts at a pipe). `keep` (optional, {[SiteMap.key] = true}): ground no piece goes on.
+function ConnectPipes.path(player, from, to, tap, keep)
   -- {from, to} joints of every way the line may start and end
   local ends = sinks(player, from, to, tap or from.type == "mining-drill");
   local goals = {};
@@ -142,6 +143,20 @@ function ConnectPipes.path(player, from, to, tap)
       end
     end
   end
+  -- nor a pair over a pipe end that stands or within a pair, along the same line: an end joins the nearest one that looks
+  -- its way (the crude line of the lubricant block went over the end of its gas line and joined that, 2026-12-27)
+  for i, piece in ipairs(player.surface.find_entities_filtered{area=area, force=player.force, type="pipe-to-ground"}) do
+    local side = piece.direction / 4; -- (it joins on that side, and goes under ground the other way)
+    local step, far = STEP[(side + 2) % 4], NET.ug_max;
+    for j, connection in ipairs(piece.get_fluid_box_pipe_connections(1)) do
+      local mate = connection.connection_type == "underground" and connection.target;
+      if(mate) then far = math.abs(mate.position.x - piece.position.x) + math.abs(mate.position.y - piece.position.y); end
+    end
+    for n = 0, far do
+      local k = SiteMap.key(math.floor(piece.position.x) + n * step[1], math.floor(piece.position.y) + n * step[2]);
+      map.ends[k] = (map.ends[k] == nil or map.ends[k] == side % 2) and side % 2 or true;
+    end
+  end
   -- nor on a nest or a worm, nor right by one: its biters stand about, and the game takes no piece under
   -- them (two lines of the far wells broke off there, 2026-12-11)
   for i, nest in ipairs(player.surface.find_entities_filtered{area=area, force="enemy", type={"unit-spawner", "turret"}}) do
@@ -178,6 +193,7 @@ function ConnectPipes.path(player, from, to, tap)
       end
     end
   end
+  for k in pairs(keep or {}) do map.blocked[k] = true; end
   local pairs_ = {};
   for i, s in ipairs(starts) do
     for j, g in ipairs(goals) do
@@ -219,6 +235,65 @@ function ConnectPipes.path(player, from, to, tap)
     pieces[i] = piece;
   end
   return pieces;
+end
+
+-- A row is ROW machines or more, each within NEAR tiles of another, and it goes on over the free ground past its ends, FAR
+-- tiles at most: what stands within SKIN tiles of an end does not close it, the first thing beyond them does (as
+-- tools/why-room.js --grow measures it).
+local ROW, NEAR, SKIN, FAR = 4, 14, 12, 72;
+
+-- Puts the free lines past both ends of `row` (entities), each as long as the row is wide, into `keep`, {[SiteMap.key] = true}.
+-- A pole is no hindrance.
+local function keep_ends(player, row, keep)
+  local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge;
+  for i, entity in ipairs(row) do
+    local b = entity.bounding_box;
+    x0, y0 = math.min(x0, math.floor(b.left_top.x)), math.min(y0, math.floor(b.left_top.y));
+    x1, y1 = math.max(x1, math.ceil(b.right_bottom.x) - 1), math.max(y1, math.ceil(b.right_bottom.y) - 1);
+  end
+  local across = x1 - x0 >= y1 - y0; -- (it runs east-west)
+  local ground = SiteMap.scan(player.surface, player.force, across and {x0=x0 - FAR, y0=y0, x1=x1 + FAR, y1=y1} or
+    {x0=x0, y0=y0 - FAR, x1=x1, y1=y1 + FAR}, function(entity) return entity.type == "electric-pole"; end);
+  for side = -1, 1, 2 do
+    for n = 1, FAR do
+      local line, free = {}, true;
+      for i = across and y0 or x0, across and y1 or x1 do
+        local k = across and SiteMap.key(side < 0 and x0 - n or x1 + n, i) or SiteMap.key(i, side < 0 and y0 - n or y1 + n);
+        line[#line + 1], free = k, free and not (ground.water[k] or ground.blocked[k]);
+      end
+      for i, k in ipairs(free and line or {}) do keep[k] = true; end
+      if(not free and n > SKIN) then break; end
+    end
+  end
+end
+
+-- The open ends of the rows still to grow, labs and power (rule 7 of the root CLAUDE.md): {[SiteMap.key] = true}. That is from
+-- the first stage of a phase whose goal has no rate on (blueprints/base.lua; the order gives it no `power`): it wants more of both
+-- than the order has, and for what is in no plan no ground is held (Floorplan.avoid). The other phases have all of theirs in it.
+-- (seed 4, 2026-12-27: the crude line of the lubricant block took one of the 9 tiles left past the sixteen labs)
+function ConnectPipes.open_ends(player)
+  local keep, order = {}, storage.floorplan_order;
+  local stage = order and MilestoneGoalTask.stages(order)[Floorplan.stage_now(player)];
+  if(not stage) then return keep; end
+  for i, section in ipairs(MilestoneGoalTask.ORDERS[order]) do
+    if(section.milestone == stage.milestone and section.power) then return keep; end
+  end
+  for i, types in ipairs({{"lab"}, {"boiler", "generator"}}) do
+    local left = player.surface.find_entities_filtered{force=player.force, type=types};
+    while(#left > 0) do
+      local row = {table.remove(left)};
+      for j, one in ipairs(row) do -- (the list grows meanwhile)
+        for n = #left, 1, -1 do
+          local at = left[n].position;
+          if(math.abs(at.x - one.position.x) <= NEAR and math.abs(at.y - one.position.y) <= NEAR) then
+            row[#row + 1] = table.remove(left, n);
+          end
+        end
+      end
+      if(#row >= ROW) then keep_ends(player, row, keep); end
+    end
+  end
+  return keep;
 end
 
 -- Our buildings of `type` that stand (asked of the game: going through every
@@ -269,7 +344,9 @@ end
 -- The lines wanted: {{from=, to=}, ...}, `to` being the end that joins `from`'s fluid segment (a tank):
 -- every pumpjack into the oil port, the tank of every further blueprint with the same `fluid_out` onto the first one's
 -- (each Refinery has a tank of its own, and what takes the gas is piped to the first: the second would feed nothing,
--- 2026-12-24), and the machine of every blueprint with a `fluid_in` onto its tank.
+-- 2026-12-24), the `joins` of every blueprint that has some, each from the tank of its fluid, and the machine of every
+-- blueprint with a `fluid_in` onto its tank, once all its `joins` are made: with no water, or no way out for its gas, a
+-- refinery would only keep crude from the others.
 local function wanted(player)
   local lines = {};
   local port = of_blueprint(player, "port_of", "crude-oil", function(e) return e.type == "storage-tank"; end) or
@@ -295,7 +372,20 @@ local function wanted(player)
     end
   end
   for i, blueprint in ipairs(Rule.blueprints(player)) do
-    local tank = blueprint.fluid_in and ConnectPipes.tank(player, blueprint.fluid_in);
+    local joined = true;
+    for j, building in ipairs(blueprint.joins and blueprint.buildings or {}) do
+      local fluid, entity = blueprint.joins[j], building.entity;
+      if(fluid) then
+        local tank = ConnectPipes.tank(player, fluid);
+        if(tank and entity and entity.valid) then
+          lines[#lines + 1] = {taker=entity, tank=tank, from=tank, to=entity};
+          joined = joined and ConnectPipes.joined(entity, tank);
+        else
+          joined = false;
+        end
+      end
+    end
+    local tank = joined and blueprint.fluid_in and ConnectPipes.tank(player, blueprint.fluid_in);
     if(tank) then
       for j, building in ipairs(blueprint.buildings) do
         local entity = building.entity;
@@ -340,7 +430,7 @@ end
 -- The way to `to` from a pipe that `tank` is on already, for when no way leaves the tank itself: {path, the pipe}, or nil.
 -- (seed 4, 2026-12-26: two of the acid tank's four outlets are on water, the plant and the first line have the others, so the
 -- second taker of the acid got none.) Of the plain pipes with a free side the nearest to `to` are tried.
-function ConnectPipes.branch(player, tank, to)
+function ConnectPipes.branch(player, tank, to, keep)
   local segment = tank.get_fluid_segment_id(1);
   local pipes = {};
   for i, pipe in ipairs(player.surface.find_entities_filtered{force=player.force, type="pipe"}) do
@@ -359,10 +449,17 @@ function ConnectPipes.branch(player, tank, to)
     return a.unit_number < b.unit_number;
   end);
   for i = 1, math.min(#pipes, TAPS) do
-    local path = ConnectPipes.path(player, pipes[i], to);
+    local path = ConnectPipes.path(player, pipes[i], to, nil, keep);
     if(path) then return path, pipes[i]; end
   end
   return nil;
+end
+
+-- The way of `line` from `from`: {path, the piece it starts at}, or nil.
+local function way_of(player, from, line, keep)
+  local path = ConnectPipes.path(player, from, line.to, line.from.type == "mining-drill", keep);
+  if(not path and from.type == "storage-tank") then return ConnectPipes.branch(player, from, line.to, keep); end
+  return path, from;
 end
 
 function ConnectPipes:run(context)
@@ -385,16 +482,13 @@ function ConnectPipes:run(context)
       state.tries, state.again = state.tries + 1, nil;
       -- (from where the fluid got to on what was laid before; nothing of it, from the start)
       local from = end_of(player, state.path, line.from) or line.from;
-      local path = ConnectPipes.path(player, from, line.to, line.from.type == "mining-drill");
-      if(not path and from.type == "storage-tank") then
-        local pipe;
-        path, pipe = ConnectPipes.branch(player, from, line.to);
-        from = pipe or from;
-      end
+      local keep = ConnectPipes.open_ends(player);
+      local path, start = way_of(player, from, line, keep);
+      if(not path and next(keep)) then path, start = way_of(player, from, line); end -- (the only way)
       if(path) then
         for j, piece in ipairs(path) do state.path[#state.path + 1] = piece; end
-        log("A line of " .. #path .. " pipe pieces from the " .. from.name .. " at " .. from.position.x ..
-          ", " .. from.position.y .. " to the " .. line.to.name .. " at " .. line.to.position.x .. ", " ..
+        log("A line of " .. #path .. " pipe pieces from the " .. start.name .. " at " .. start.position.x ..
+          ", " .. start.position.y .. " to the " .. line.to.name .. " at " .. line.to.position.x .. ", " ..
           line.to.position.y, "INFO");
         return {LayBeltTask:new{type="pipe", path=path, line=id}};
       end

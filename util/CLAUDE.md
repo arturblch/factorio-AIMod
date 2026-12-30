@@ -48,7 +48,7 @@ Known and left: a state of the router is (tile, way) and does not tell a tile re
 
 **Drill pairs stand side by side with no lane** (2026-12-15/16). A lane of one tile between drill columns was tried in the planner and dropped: the pairs of R44 found no spot at all on seeds 1 and 4, one of two on 42. The bot builds a column from its ends instead where its side is not free (`PlaceBuildingTask.sideSpot`, `controllers/CLAUDE.md`).
 
-`tools/planner/chip.js` ports `site_map.lua`, `router.lua` and `floorplan.lua`, `blueprints.js` the blueprint parsing and shapes: keep them in step (`tools/CLAUDE.md`). `ratios.lua` gives the single rates the plan counts flows by; the planner's `RATE`/`MW` repeat them.
+`tools/planner/chip.js` ports `site_map.lua`, `router.lua` and `floorplan.lua`, `blueprints.js` the blueprint parsing and shapes: keep them in step (`tools/CLAUDE.md`). One layer is the game's alone: `SiteMap.ends` (2026-12-27), the ends of pipes that stand and what lies between two of a pair; the router leads no pair along the same line over them. Only `ConnectPipes.path` fills it. `ratios.lua` gives the single rates the plan counts flows by; the planner's `RATE`/`MW` repeat them.
 
 **Orientation** (`orientation.lua`): the whole base turned by quarters and/or mirrored (`storage.orientation`); a blueprint with a burner drill is never mirrored (its drop point is not symmetric). Smoke-run only.
 

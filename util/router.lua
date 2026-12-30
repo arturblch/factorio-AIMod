@@ -10,7 +10,7 @@ require 'util/site_map'
   direction), a tile 1 (ore Router.ORE: drills want it later), a turn
   Router.TURN more; with n.ug underground pairs, jumping straight 2..UG_MAX
   tiles over anything for UG_PEN more, never right after an exit, nor over
-  another pair's end. `pres`: what a tile another net takes costs more
+  another pair's end (of pipes that stand, `map.ends`, only one along the same line). `pres`: what a tile another net takes costs more
   (math.huge: closed). Directions 0..3 are north, east, south, west.
   Returns {tiles={{x, y, dir, kind}}, ug=, ug_at={[key]=true}} (kind "b" a
   belt, "i"/"o" the entrance and exit of an underground pair) or nil.
@@ -60,7 +60,8 @@ end
 
 -- The tiles of a window for net n, numbered along its rows with a rim round it as wide as the longest jump, closed: so a
 -- move is one addition (STEP) and needs no look at the edge. Returns `cost`, what each costs (INF: closed), and `ends`,
--- those with an end of another net's pair, both filled by look(t), once a search; STEP, W and the first tile's place.
+-- those with an end of another net's pair (true; 0 or 1: SiteMap's `ends`, in the way only of a pair that goes the same way,
+-- d % 2), both filled by look(t), once a search; STEP, W and the first tile's place.
 local function ground(map, n, pres, x0, y0, x1, y1)
   local ORE, ug_max = Router.ORE, n.ug_max or Router.UG_MAX;
   local W, ox, oy = x1 - x0 + 1 + 2 * ug_max, x0 - ug_max, y0 - ug_max;
@@ -73,6 +74,7 @@ local function ground(map, n, pres, x0, y0, x1, y1)
     if(x >= x0 and x <= x1 and y >= y0 and y <= y1) then
       local k = key(x, y);
       local c = 0;
+      ends[t] = map.ends[k];
       if(map.use[k]) then
         c = map:others(n, k);
         if(map:ug_end(n, k)) then ends[t] = true; end
@@ -180,7 +182,7 @@ function Router.route(map, n, e, pres, wide)
       if(n.ug and not jumped) then
         local u = t + STEP[d];
         for m = 2, ug_max do
-          if(ends[u]) then break; end   -- (another pair's end between)
+          if(ends[u] and ends[u] ~= (d + 1) % 2) then break; end   -- (another pair's end between)
           u = u + STEP[d];
           local c = cost[u] or look(u);
           if(c < INF and not (u == goal_t and d ~= gd)) then
@@ -239,7 +241,7 @@ function Router.reach(map, n, e, x0, y0, x1, y1)
     end
     local u = t + STEP[d];
     for m = 2, n.ug and ug_max or 0 do
-      if(ends[u]) then break; end
+      if(ends[u] and ends[u] ~= (d + 1) % 2) then break; end
       u = u + STEP[d];
       if((cost[u] or look(u)) < INF) then
         got[u] = true;

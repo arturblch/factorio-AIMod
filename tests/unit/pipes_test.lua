@@ -174,6 +174,122 @@ T.describe("Pipes from a well to the port", function()
   end)
 end)
 
+-- (rule 7 of the root CLAUDE.md; the ground is measured as tools/why-room.js --grow does it)
+T.describe("Pipes and the open end of a row", function()
+  T.before_each(function()
+    Lab.reset()
+    storage.resource_managers[1] = ResourceManager:new()
+    storage.pipes_laid, storage.pipes_broke, storage.bad_spots, storage.pipes_look = nil, nil, nil, nil
+  end)
+
+  -- The bot at a stage of a phase the order has all labs and power for (`sized`), or of one whose goal has no rate.
+  local function at_stage(sized)
+    local order, phase = AIMod.DEFAULT_ORDER, {}
+    for _, section in ipairs(MilestoneGoalTask.ORDERS[order]) do phase[section.milestone] = section.power ~= nil end
+    storage.floorplan_order = order
+    storage.floorplan = { { cells = {}, nets = {}, reserved = {}, stage_index = {} } }
+    for i, stage in ipairs(MilestoneGoalTask.stages(order)) do
+      if phase[stage.milestone] == sized then storage.floorplan_stage = { i } end
+    end
+  end
+  local function it(name, test)
+    T.it(name, function()
+      local ok, err = pcall(test)
+      storage.floorplan, storage.floorplan_order, storage.floorplan_stage = nil, nil, nil
+      if not ok then error(err, 0) end
+    end)
+  end
+
+  local function put(name, x, y, direction)
+    local made = Lab.surface().create_entity{ name = name, position = { x + 0.5, y + 0.5 }, direction = direction, force = "player" }
+    T.truthy(made, name .. " at " .. x .. ", " .. y)
+    return made
+  end
+  -- eight labs, tiles -4 to 4 across and -36 to -25 along: it ends at y -25 and goes on from -24
+  local function row()
+    for y = -35, -26, 3 do put("lab", -3, y); put("lab", 3, y) end
+  end
+  -- a pumpjack west of the row's way on and a tank for its crude, by the tile of its middle; the line the rule lays
+  local function line(x, y)
+    Lab.ore("crude-oil", -21, 0)
+    local pumpjack, tank = put("pumpjack", -21, 0), put("storage-tank", x, y)
+    local tasks = ConnectPipes:run{ player = Fakes.player{ surface = Lab.surface() } }
+    T.truthy(tasks, "a line")
+    return tasks[1].path, pumpjack, tank
+  end
+  -- the pieces of `path` past the end of the row, as wide as it is
+  local function in_way(path)
+    local n = 0
+    for _, step in ipairs(path) do
+      if math.abs(step.position.x - 0.5) < 5 and step.position.y > -24 then n = n + 1 end
+    end
+    return n
+  end
+
+  it("is the free ground past it, as wide as the row, to what stands more than 12 tiles off", function()
+    row()
+    for x = -8, 8 do put("transport-belt", x, -20, defines.direction.east); put("transport-belt", x, -5, defines.direction.east) end
+    put("small-electric-pole", 0, -10)
+    for x = -30, -21, 3 do put("steam-engine", x, 30) end -- (tiles -31 to -20 and 28 to 32: a row that runs east-west)
+    put("stone-wall", 10, 30)
+    for x = 24, 30, 3 do put("lab", x, -30) end -- (three are no row)
+    at_stage(true)
+    local player = Fakes.player{ surface = Lab.surface() }
+    T.eq(next(ConnectPipes.open_ends(player)), nil, "kept while the plan holds what is to come")
+    at_stage(false)
+    local ends = ConnectPipes.open_ends(player)
+    local function kept(x0, y0, x1, y1)
+      local n = 0
+      for x = x0, x1 do
+        for y = y0, y1 do if ends[SiteMap.key(x, y)] then n = n + 1 end end
+      end
+      return n
+    end
+    T.eq(kept(-4, -24, 4, -21), 9 * 4, "to the first belt")
+    T.eq(kept(-4, -20, 4, -20), 0, "on it")
+    T.eq(kept(-4, -19, 4, -6), 9 * 14, "from it to the second, the pole in it")
+    T.eq(kept(-4, -5, 4, 27), 0, "past that")
+    T.eq(kept(-19, 28, 9, 32), 29 * 5, "past the engines, to the wall")
+    T.eq(kept(10, 28, 40, 32), 0, "past the wall")
+    T.eq(kept(-40, -24, 40, 27), 9 * 18, "nowhere else between the two rows")
+  end)
+
+  it("is kept from a line that can go round or under it", function()
+    row()
+    at_stage(true)
+    local path = line(21, 0)
+    T.truthy(in_way(path) > 0, "taken while the plan holds what is to come")
+    storage.pipes_laid, storage.pipes_look = nil, nil
+    Lab.reset()
+    row()
+    at_stage(false)
+    local pumpjack, tank
+    path, pumpjack, tank = line(21, 0)
+    T.eq(in_way(path), 0, "pieces in the row's way")
+    for _, step in ipairs(path) do
+      T.truthy(Lab.surface().create_entity{ name = step.type or "pipe", position = step.position, direction = step.direction, force = "player" }, "stands")
+    end
+    T.truthy(ConnectPipes.joined(pumpjack, tank), "joined")
+  end)
+
+  it("is taken by a line that has no other way", function()
+    row()
+    at_stage(false)
+    -- the tank below it, walled in on the other sides further than a pair reaches
+    for y = 2, 28 do
+      for x = -14, 14 do
+        if math.abs(x) > 4 or y > 18 then put("stone-wall", x, y) end
+      end
+    end
+    local path, pumpjack, tank = line(0, 15)
+    T.truthy(in_way(path) > 0, "through it")
+    for _, step in ipairs(path) do
+      T.truthy(Lab.surface().create_entity{ name = step.type or "pipe", position = step.position, direction = step.direction, force = "player" }, "stands")
+    end
+    T.truthy(ConnectPipes.joined(pumpjack, tank), "joined")
+  end)
+end)
+
 T.describe("Oil port", function()
   T.it("stands at the building of the base nearest the pumpjack", function()
     Lab.reset()

@@ -12,7 +12,9 @@
    - prt[k]: {cell=, item=, out=} the tile ahead of a cell's open end (out) or
      behind its head, where its line runs; nothing else goes there;
    - use[k]: the nets (belts) laid over the tile, hist[k]: how often the tile
-     was fought over (PathFinder).
+     was fought over (PathFinder);
+   - ends[k]: an end of a pair of pipes stands here, or the pair passes below: 0 one that runs north-south, 1 east-west, true
+     both. No other pair along the same line goes over it (rule connect_pipes; the plan has none).
   A cell or net stands from stage `from` until stage `till` (not including it);
   two only collide when they stand at the same time (SiteMap.overlaps).
   Not stored in `storage`: made anew from the surface when needed.
@@ -40,7 +42,7 @@ local overlaps = SiteMap.overlaps;
 -- An empty map of the box {x0=, y0=, x1=, y1=} (tiles, both ends in it).
 function SiteMap.new(box)
   return setmetatable({x0=box.x0, y0=box.y0, x1=box.x1, y1=box.y1,
-    water={}, ore={}, blocked={}, hold={}, bld={}, prt={}, use={}, hist={}}, SiteMap);
+    water={}, ore={}, blocked={}, hold={}, ends={}, bld={}, prt={}, use={}, hist={}}, SiteMap);
 end
 
 function SiteMap:inside(x, y)

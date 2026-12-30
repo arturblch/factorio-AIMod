@@ -1,0 +1,41 @@
+{
+ "blueprint": {
+  "label": "Water port: an offshore pump and a pipe into a tank, for what stands inland",
+  "item": "blueprint",
+  "icons": [
+   {
+    "signal": {
+     "name": "water"
+    },
+    "index": 1
+   }
+  ],
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "storage-tank",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    }
+   },
+   {
+    "entity_number": 2,
+    "name": "pipe",
+    "position": {
+     "x": 3.5,
+     "y": 2.5
+    }
+   },
+   {
+    "entity_number": 3,
+    "name": "offshore-pump",
+    "position": {
+     "x": 4.5,
+     "y": 2.5
+    },
+    "direction": 4
+   }
+  ]
+ }
+}

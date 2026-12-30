@@ -51,6 +51,7 @@ const OVER = 1.15;
 // stood four times what a game drew (6.7 of 26.1 MW at minute 134, seed 4: most machines stand with full output). The game
 // drew 0.9-2.1 MW more than the rate says (minutes 93-134), and a block just built fills its belts at full work.
 const POWER_OVER = 2;
+const PUMP = 1200;   // water a second of an offshore pump
 const list = v => v == null ? [] : Array.isArray(v) ? v : [v];
 const EPS = 1e-9;
 
@@ -163,7 +164,10 @@ function blockOf(name, change) {
       if (makes[ore]) delete makes[ore]; else add(wants, ore, smelted * per);
     }
   }
-  if (bp.buildings.some(b => b.type === 'offshore-pump')) delete wants.water;
+  if (bp.buildings.some(b => b.type === 'offshore-pump')) {
+    delete wants.water;
+    if (entry.fluid_out === 'water') { makes.water = PUMP; fluids.add('water'); }
+  }
   const gives = [], asks = [];
   for (const [item, n] of Object.entries(makes)) {
     const left = n - (wants[item] || 0);
