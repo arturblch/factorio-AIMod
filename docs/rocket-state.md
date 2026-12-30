@@ -33,7 +33,7 @@ to be reached: a maker before its taker; among equals, the one that needs least 
 | 5a | low density structure made by machines, its plastic brought by belt | 1 | reached, e943b28: 108 made (first 79 at 300); then stands full, nobody takes it before 5e |
 | 5b | processing unit made by machines | 1 | reached, 6a0c8ae: 34 made (first by 301); then both machines stand full, nobody takes units before 5e |
 | 5c | battery made by machines | 1 | reached, c5ccb9a: 12 made (11 by 321); then full output, nobody takes them before 5e |
-| 5d | lubricant in a tank, made by the base | 1 | new: advanced oil, water by pipe, two fluids into one blueprint, several out (`oil-mod-needs.txt`); may need splitting by its own planner |
+| 5d | lubricant in a tank, made by the base | 1 | round under way (`.claude/runs/2026-12-27-lubricant/`): the change is in 08ab2de, committed at the user's word (2026-12-30), **not accepted**. Returned once on rule 7 and mended; to come: the second check (step 5), the game from the start, the verdict. Best run stays c5ccb9a; if rejected, revert 08ab2de |
 | 5e | first utility pack in a lab (the old 5) | 1 | new: green circuits on a belt (no blueprint yet), frames, `UtilityScienceLine` |
 | 4b | production packs, 8 a minute, 20 min mean | unchanged (the old 4) | open, later; b42945b: 7.95 (159 packs in 280-300), does not last (6.9 at 320, 6.0 at 340) |
 | 5f | utility packs go on | from the first pack made, one or more made by machines in every 10 minutes for 60 minutes | new: crude, copper, red circuits |
