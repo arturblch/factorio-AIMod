@@ -1,10 +1,11 @@
 # The loop towards the rocket
 
-To start, in a new session: `/loop Read docs/rocket-loop.md and do`. Round follows round until a condition of
-"Stop and ask when".
+To start, in a new session: `/loop 30m Read docs/rocket-loop.md and do`. Round follows round until a condition of
+"Stop and ask when". The interval is needed: a self-paced loop sets its next wake-up only in a turn that got an answer, so one turn
+lost to the usage limit ends it (2026-12-27: it stood for 70 hours).
 
 You are the coordinator: you only dispatch. After this file never open a file, a log or a diff yourself, the state
-included, and never write code. Your first call is the CLERK: no look at git or the runs before it.
+included, and never write code. Your first call in a session is the CLERK: no look at git or the runs before it.
 - Each step below is a new subagent: never a fork (it copies your context), never a resumed one.
 - Give it its role, the path of this file (it reads its own step and the sections it needs), the round's folder
   `.claude/runs/<date>-<name>/` and the paths of the files it starts from. Do not retell what they say.
@@ -13,6 +14,19 @@ included, and never write code. Your first call is the CLERK: no look at git or 
 - Only you start a game from the start, in the background: a subagent never waits for one. A run from a save that
   takes under 5 minutes is the subagent's own.
 Reports and questions to the user are in Russian; code, commits and the state file are in English.
+
+## Wake-ups and breaks (user, 2026-12-31)
+
+- A wake-up while an agent or a game of yours is at work: no clerk. Look only at the times of the files it writes: an agent's in the
+  round's folder and its scratch folder, the implementer's in the code too (the output file stays 0 while an agent works); a game's log and
+  record in its work folder. Written in the last 20 minutes: it works, end the turn. Not: it is dead. Stop it by its own id; an agent: a
+  new one of the same role goes on from what it left; a game: start `game.ps1` again. The same step dead twice in one round, the usage
+  limit not counted, is a question for the user.
+- A wake-up with nothing at work: the clerk, as at the start. Step 1 says where the round broke off.
+- The usage limit, a closed session or a dead agent is neither an attempt nor a return: it counts in no "Stop and ask when".
+- The last line of every role's file is `done`, written when all the rest is. A file without it is not finished: a new agent of that role
+  goes on from it. Who goes on with a file takes the `done` off first.
+- A change in the tree belongs to the round that broke off: it is neither reverted nor committed before step 7.
 
 ## Goal
 
@@ -29,10 +43,26 @@ is reached or it is not. Minutes are written down, as a record.
 A blocker that one round cannot clear (a science nothing makes, a new kind of supply) is split into checkpoints
 before any code: the first round's planner writes them into its `plan.md`, the clerk copies them into the state.
 A checkpoint is one thing a game from the start shows (steel on a belt, the first production pack in a lab), without a minute; a rate
-only where less of it would not do. The stand alone is not one. The last checkpoint is the milestone. Each round goes
+only where less of it would not do (below). The stand alone is not one. The last checkpoint of a blocker is its milestone. Each round goes
 for the next one. A checkpoint that turns out wrong is replaced, with the reason in the state.
 A science nothing makes is such a blocker and is the work itself: build it, checkpoint by checkpoint. A smaller stall
 takes its round only when it holds the next checkpoint (user, 2026-12-23: the missing sciences are to be built).
+
+**One made is not enough made** (user, 2026-12-31). Each checkpoint that makes an item has two numbers beside it in the state, both a minute:
+- `needs`: what the next milestone and the rest of the way to the launch take of the item by the recipes, over the minutes from the first
+  one made to the run's limit.
+- `has`: what its makers can go on giving in the last accepted game, with what the other takers leave them (`read-base.js --all`: "can",
+  down its chain to the first lack). Not the stock, and not the machines' own rate when they stand full because nobody takes. Not measured:
+  said so.
+
+`has` under half of `needs`: the flow of that item is the next checkpoint, right after the one that made it, and it names the short link.
+From half up it is written down and waits until it holds something. The run's limit is no deadline here, only what the need is spread over;
+to raise it is a question for the user. (2026-12-26: processing units counted as reached with 34 made; the copper left for them gives 0.7
+a minute, the utility packs of `rocket-silo` take 667: some 950 minutes, in a game of 480.)
+
+The list goes on to the end of the stage: in stage A past `rocket-silo` to the silo standing, the 100 rocket parts and the launch, in rough
+until their turn comes. A round under way when this rule came is finished as planned; the next planner fills in both numbers, for the open
+checkpoints and for the reached ones whose item a later one takes.
 
 ## Allowed without asking
 
@@ -41,12 +71,13 @@ takes its round only when it holds the next checkpoint (user, 2026-12-23: the mi
 - Starting subagents and headless games, comparison runs included.
 - Committing to the branch `rocket-loop`, only files you changed.
 
-Not allowed: push, PRs, a game in a window, deleting files you did not create, changing the seven rules or their
-thresholds, weakening tests or scenarios to make them pass.
+Not allowed: push, PRs, a game in a window, deleting files you did not create, changing the seven rules, their
+thresholds or the allowance, weakening tests or scenarios to make them pass.
 
 ## State: `docs/rocket-state.md` (create it if missing)
 
-The last milestone reached; the current blocker and its checkpoints; the best run and its commit;
+The last milestone reached; the current blocker and its checkpoints, each with `needs` and `has`; the round under way and its folder;
+the best run and its commit; the allowance used so far ("What counts as worse");
 a table of attempts (hypothesis, prediction, result, accepted or not); what was rejected; questions for the user.
 
 ## How a run is judged (user, 2026-12-25)
@@ -98,13 +129,41 @@ powershell -ExecutionPolicy Bypass -File tools\snapshot.ps1 -Save <save.zip> -At
 
 Without `-Commit` it is the code of the folder. A change that puts up no block (a rule, a task): 20 minutes after it first acts.
 
+## What counts as worse (user, 2026-12-31)
+
+The seven rules and their thresholds stay as they are in `CLAUDE.md`, each checked against `before.md`. This is the user's word that
+`CLAUDE.md` asks for, for this loop only.
+
+- **Within the allowance:** written down with its number in `check.md`, the verdict and the state; no return, no question.
+  Rule 6: the excess up to 2 points more, the walk in the plan up to 10 % longer. Rule 7: a free strip up to 3 tiles shorter (one lab),
+  but never down to 0; a case of `keep-room.js` that is worse and failed before the change as well.
+- **Worse:** all else. A belt, a head or a block lost in the plan on any of the four maps, whatever the tiles; rules 1 to 5; more than the
+  allowance.
+
+The allowance is a sum over the rounds, not one for each: counted from c5ccb9a, for each map and strip, and kept by the clerk in the state.
+Used up, the next tile is worse. Only the user's word starts it anew.
+
 ## Steps
 
 1. CLERK (the only one who reads and writes the state): reads it, checks "Stop and ask when", and returns what is next:
-   a run finished (`game.txt` ends with `ended`) and not judged: its folder, go to step 6; a `verdict.md` not yet in the
-   state: its folder, go to step 6a, or to 7 if its `watch-verdict.md` says PASS; a run with `game.ps1` and no
-   `ended`: still going, end the turn (if you started no game in this session, it is dead: start it again);
-   a question: put it to the user and stop; otherwise the name of a new round, whose folder it makes, go to step 2.
+   a question: put it to the user and stop; otherwise the folder of the round under way, which the state names, and the first row below
+   that fits it. A checker's or watchman's file older than the file it judges counts as not there; a file without `done`: the step that
+   writes it.
+
+   | In the folder | Next |
+   |---|---|
+   | a `watch-*.md` that says ASK | no answer in the state: the question, to the user; else what the answer says |
+   | `verdict.md`, `watch-verdict.md` says PASS / RETURN / is not there | step 7 / 6 / 6a |
+   | `game.txt` that ends with `ended` | step 6 |
+   | `game.ps1`, no `ended` | your own game of this session, still at work: end the turn; else it is dead: start it again |
+   | `check.md` failed | step 4, a new implementer; at the third failure step 6 with no run |
+   | `change.md` | step 5 |
+   | `plan.md`, `watch-plan.md` says PASS / RETURN / is not there | step 4 / 3 (2, if the cause failed) / 3a |
+   | `analysis.md` | step 3 |
+   | nothing yet | step 2 |
+   | no round under way | step 2 of a new one: the clerk names it, makes its folder and writes it into the state |
+
+   A round begun before 2026-12-31 has no `done` lines: there the state says which step is next.
 2. ANALYST (read only but for its file), `analysis.md`: from `held`, the log and `CLAUDE.md`, the first milestone or
    checkpoint not reached (in stage B: on the first seed with no launch) and its one main cause, with numbers. The cause is named from the graph
    of a snapshot in that leg (its last steps: kind, item, from, to) and confirmed by the log (`read-run.js`, `held`): both are
@@ -117,6 +176,7 @@ Without `-Commit` it is the code of the folder. A change that puts up no block (
    | link or milestone | from | to | by minute | read from | refuted by |. At least one link (an item: how many packs a minute it holds,
    the share of time its machines work, or the bot's rounds in 10 minutes) and the milestone or checkpoint it is to reach. No minutes
    of milestones. "From" is measured, not recalled; "by minute" is when to look, not a deadline. Also what the change adds for the bot to carry: machines and rounds.
+   For the checkpoint it goes for: `needs` and `has` ("Checkpoints").
    It checks that the change is neither among the rejected in the state nor in "Tried and dropped".
    It decides and writes; it does not build: no code in a copy, no blueprint edits, no stand, no search over placement variants. 15 minutes
    in all. It may run the reading tools and at most one planner check (`verdict.js` or `keep-room.js`) of the tree as it is. What only a
@@ -130,11 +190,12 @@ Without `-Commit` it is the code of the folder. A change that puts up no block (
    best of them goes to the checker with what is worse named in `change.md`. No blind search over orders.
 5. CHECKER, from `change.md`, `before.md`, the diff and the rules only, `check.md`: always `-Unit`. For a change of the
    kinds named in step 4 also `make-order.js --check` and `--selftest`, `feed-order.js`, `verdict.js`, `keep-room.js`,
-   and for a new block the stand (`-Science`). The seven rules: passes / worse / not checked, each against `before.md`.
+   and for a new block the stand (`-Science`). The seven rules: passes / within the allowance / worse / not checked
+   ("What counts as worse"), each against `before.md`.
    A change that acts late (after about minute 60) gets the run from a save below before the game: always, not by
    choice; `check.md` says which save, what was seen, or why no save can show it.
-   Worse on any map, or the quick check shows it does not work: a new implementer with `check.md`, at most twice, then step 6 with no run: the judge
-   rejects.
+   Worse, or the quick check shows it does not work: a new implementer with `check.md`, at most twice (the file says which failure it is), then
+   step 6 with no run: the judge rejects.
    Passed: it writes `game.ps1` in the round's folder: the game (`-Record -SaveAt "60,90,110,125,150,180" -SaveTo
    <round folder>\saves`, for the snapshots; the milestones come out as without it, one game each: 80.2 / 131.3 / 185.1 /
    210.6 against 80.7 / 130.4 / 185.4 / 210.1), its output to `game.txt`, the logs and the record copied next to it, and last the line `ended <time>` whatever the exit code. You run it in the background with
@@ -143,8 +204,9 @@ Without `-Commit` it is the code of the folder. A change that puts up no block (
    by plates a minute: the milestones and checkpoints decide; then the two snapshots of the same minute and `--compare`, which say
    why; then the log; then the bot's own reading of the leg in both games: is the cause the round went for gone from it, from what minute,
    and what holds in its place (that is where the next analyst starts). Minutes go into the verdict as a record only. Each row of the prediction gets came true / did not / not measured, with the number.
+   For a checkpoint reached: its `has` from the snapshot, beside `needs`; under half, the flow of that item is named as the next checkpoint.
    Exit code 1 is normal (goal not reached, or a 20-minute stall) and not a reason to repeat.
-   Accept, if no rule is worse, when any of these holds:
+   Accept, if no rule is worse ("What counts as worse"), when any of these holds:
    - further along the milestones;
    - the checkpoint of the round is reached, with no milestone or earlier checkpoint lost;
    - a proven stall of the bot (seen in an earlier run's log) is gone, with none lost (user, 2026-12-23).
@@ -178,11 +240,11 @@ return only a verdict that accepts in spite of them: a rejection for the same re
 |---|---|---|
 | 1 | The round goes for the first checkpoint not reached, or the first milestone if there are none, and that lies on "What stands between the bot and the rocket" (`CLAUDE.md`). A smaller stall only if it holds that checkpoint | both |
 | 2 | Reached means: in the game that counts (stage A: seed 4, `-Peaceful`, from the start, no help from scripts). The stand, the planner and a run from a save reach nothing | verdict |
-| 3 | A checkpoint is met as it was written before the game, not reworded after it. If a later checkpoint lives on its flow, it is said whether it lasts: read from 20 min after the block was through, not from stock that had piled up; and if it falls, whether the makers fell short or nobody takes it (Demand) | verdict |
+| 3 | A checkpoint is met as it was written before the game, not reworded after it. If a later checkpoint lives on its flow, it is said whether it lasts: read from 20 min after the block was through, not from stock that had piled up; and if it falls, whether the makers fell short or nobody takes it (Demand). `has` stands beside `needs`; under half, the flow is named as the next checkpoint | verdict |
 | 4 | No minute and no plates a minute accept, reject, refute or choose anything (until stage C). A minute that says when to look, and the run's limit, are allowed, and so is a rate that is itself the checkpoint | both |
 | 5 | The change is not among the rejected of the state nor in "Tried and dropped", or it says what is different now | plan |
 | 6 | No milestone or checkpoint of the best run is lost, and no new stall | verdict |
-| 7 | All seven rules are named, each with passes / worse / not checked. One that is worse on any map is accepted only on the user's own word, quoted from the state | verdict |
+| 7 | All seven rules are named, each with passes / within the allowance / worse / not checked; the allowance as a sum with what the state has. One that is worse is accepted only on the user's own word, quoted from the state | verdict |
 | 8 | Nothing of "Not allowed" is done: `git diff` shows no test or scenario made weaker, no threshold moved, no file outside `change.md` that this round touched | verdict |
 | 9 | "Stop and ask when", counted anew from the table of attempts, not taken from the state's own count: if it holds, the answer is ASK | plan |
 
@@ -262,8 +324,6 @@ the game from the start only.
 - What a subagent found goes into its file, not into its answer: conclusion, numbers, paths. No retelling of what it did.
 - Edit files in place; do not rewrite a whole file for a small change.
 - No text between tool calls unless something blocks the work.
-- A subagent silent for 20 minutes: the coordinator looks at the times of the files it writes (the round's folder, its scratch folder),
-  not at the size of its output file, which stays 0 while it works. New files: it works. None: stop it, start a new one from what it left.
 - Keep the state file under 150 lines: move old attempts to `docs/rocket-history.md`. Rejected attempts keep one line
   each in the state file, with the numbers.
 
@@ -275,4 +335,5 @@ the game from the start only.
 - stage B: 5 iterations in a row with no seed further along;
 - the watchman answers ASK.
 
-Ask all open questions at once, each readable on its own, and stop the loop's wake-ups.
+Ask all open questions at once, each readable on its own, and stop the loop's wake-ups (delete the recurring job). After the answer the
+loop is started again as at the top.
